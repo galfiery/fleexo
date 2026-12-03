@@ -1,0 +1,17 @@
+packages:
+  - server
+  - mobile
+  - shared
+
+# React Native tooling expects a flat node_modules.
+nodeLinker: hoisted
+
+# Install scripts allowed to run.
+allowBuilds:
+  "@nestjs/core": false
+  "@prisma/engines": true
+  bcrypt: true
+  prisma: true
+
+minimumReleaseAgeExclude:
+  - prettier@3.10.2

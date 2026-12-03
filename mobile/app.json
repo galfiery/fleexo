@@ -1,0 +1,126 @@
+{
+  "expo": {
+    "name": "Fleexo",
+    "slug": "Fleexo",
+    "version": "1.4.6",
+    "orientation": "portrait",
+    "icon": "./assets/images/fleexo-icon-03.png",
+    "scheme": "com.unrealfarm.fleexo",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "buildNumber": "32",
+      "supportsTablet": false,
+      "bundleIdentifier": "com.unrealfarm.fleexo",
+      "infoPlist": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLSchemes": ["fleexo"]
+          }
+        ],
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.unrealfarm.fleexo",
+      "versionCode": 29,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "data": [
+            {
+              "scheme": "fleexo"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        },
+        {
+          "action": "VIEW",
+          "data": [
+            {
+              "scheme": "https",
+              "host": "fleexo.app",
+              "pathPrefix": "/invite"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        },
+        {
+          "action": "VIEW",
+          "data": [
+            {
+              "scheme": "https",
+              "host": "fleexo.app",
+              "pathPrefix": "/reset-password"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#475876ff",
+        "foregroundImage": "./assets/images/fleexo-icon-03.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "static",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-localization",
+      "expo-font",
+      "expo-web-browser",
+      "@react-native-google-signin/google-signin",
+      "expo-apple-authentication",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableProguardInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "# React Native core\n-keep,allowobfuscation @interface com.facebook.proguard.annotations.DoNotStrip\n-keep,allowobfuscation @interface com.facebook.proguard.annotations.KeepGettersAndSetters\n-keep,allowobfuscation @interface com.facebook.common.internal.DoNotStrip\n\n-keep @com.facebook.proguard.annotations.DoNotStrip class *\n-keepclassmembers class * {\n    @com.facebook.proguard.annotations.DoNotStrip *;\n    @com.facebook.common.internal.DoNotStrip *;\n}\n\n-keepclassmembers @com.facebook.proguard.annotations.KeepGettersAndSetters class * {\n  void set*(***);\n  *** get*();\n}\n\n-keep class * extends com.facebook.react.bridge.JavaScriptModule { *; }\n-keep class * extends com.facebook.react.bridge.NativeModule { *; }\n-keepclassmembers,includedescriptorclasses class * { native <methods>; }\n-keepclassmembers class * { @com.facebook.react.uimanager.annotations.ReactProp <methods>; }\n-keepclassmembers class * { @com.facebook.react.uimanager.annotations.ReactPropGroup <methods>; }\n\n-keep class com.facebook.react.bridge.** { *; }\n-keep class com.facebook.react.uimanager.** { *; }\n-keep class com.facebook.react.fabric.** { *; }\n-keep class com.facebook.react.turbomodule.** { *; }\n\n# Hermes / JSI\n-keep class com.facebook.hermes.unicode.** { *; }\n-keep class com.facebook.jni.** { *; }\n\n# Expo modules (reflection-based module registry)\n-keep class expo.modules.** { *; }\n-keep interface expo.modules.** { *; }\n\n# Reanimated\n-keep class com.swmansion.reanimated.** { *; }\n\n# react-native-screens / gesture-handler (used by expo-router navigation)\n-keep class com.swmansion.rnscreens.** { *; }\n-keep class com.swmansion.gesturehandler.** { *; }\n\n# AsyncStorage\n-keep class com.reactnativecommunity.asyncstorage.** { *; }\n\n# Google Sign-In / Play Services\n-keep class com.google.android.gms.** { *; }\n\n# RevenueCat (react-native-purchases)\n-keep class com.revenuecat.purchases.** { *; }\n\n# JNI native method bindings\n-keepclasseswithmembernames class * {\n    native <methods>;\n}\n\n# Enums used by Parcelable/Serializable bridges\n-keepclassmembers enum * {\n    public static **[] values();\n    public static ** valueOf(java.lang.String);\n}\n\n# Parcelable\n-keepclassmembers class * implements android.os.Parcelable {\n    public static final android.os.Parcelable$Creator *;\n}\n\n# Keep file/line info for readable crash reports while still obfuscating names\n-keepattributes SourceFile,LineNumberTable\n-renamesourcefileattribute SourceFile\n"
+          },
+          "ios": {
+            "extraPods": [
+              {
+                "name": "GoogleUtilities",
+                "modular_headers": true
+              },
+              {
+                "name": "RecaptchaInterop",
+                "modular_headers": true
+              }
+            ]
+          }
+        }
+      ],
+      "@react-native-community/datetimepicker",
+      "expo-image",
+      "expo-sharing",
+      "expo-status-bar",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/login_background.png",
+          "resizeMode": "contain",
+          "ios": {
+            "image": "./assets/images/fleexo-logo-official-1.png",
+            "imageWidth": 200,
+            "backgroundColor": "#f9fafb"
+          }
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "60d2e061-c00a-4cb2-99c7-7972057c4e08"
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    ignore:
+      # Pinned on purpose: Prisma 8 is a different major, mysql2 is the app's driver,
+      # Expo SDK packages move together with `expo install`.
+      - dependency-name: prisma
+        update-types: [version-update:semver-major]
+      - dependency-name: mysql2
+      - dependency-name: "expo*"
+      - dependency-name: "react*"
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

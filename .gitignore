@@ -1,0 +1,33 @@
+node_modules/
+.pnpm-store/
+.turbo/
+dist/
+build/
+coverage/
+*.log
+*.tsbuildinfo
+.DS_Store
+.idea/
+.temp/
+.tmp/
+.claude/
+
+# Secrets: never commit. Use the .env.example files as reference.
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+credentials.json
+
+# Database dumps hold user data; migrations are the only SQL here.
+*.sql
+!server/prisma/migrations/**/*.sql

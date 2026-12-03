@@ -1,0 +1,5 @@
+{
+  "redirects": [
+    { "source": "/:path*", "destination": "https://ACCOUNT.github.io/REPO/:path*", "permanent": false }
+  ]
+}

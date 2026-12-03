@@ -1,0 +1,23 @@
+{
+  "group": {
+    "memberJoined": "{actorName} è entrato/a in \"{groupName}\"",
+    "memberAdded": "Sei stato aggiunto a \"{groupName}\"",
+    "memberLeft": "{actorName} ha lasciato \"{groupName}\"",
+    "ownershipTransferred": "Ora sei il proprietario di \"{groupName}\"",
+    "expenseAdded": "{actorName} ha aggiunto una nuova spesa a \"{groupName}\": {amount}",
+    "expenseDeleted": "{actorName} ha eliminato una spesa da \"{groupName}\": {amount}",
+    "deleted": "Il gruppo \"{groupName}\" è stato eliminato"
+  },
+  "premium": {
+    "activated": "Benvenuto su Fleexo Premium! Tutte le funzionalità premium sono ora sbloccate."
+  },
+  "recurring": {
+    "deactivatedPremium": "La tua transazione ricorrente \"{description}\" è stata messa in pausa perché il tuo abbonamento Premium è terminato"
+  },
+  "budget": {
+    "thresholdWarning": "Il tuo budget \"{budgetName}\" ha raggiunto il {percent}% del limite ({spent} di {limit})"
+  },
+  "expense": {
+    "monthlyLimitExceeded": "Le tue spese di questo mese ({current}) hanno già superato il totale del mese scorso ({previous})"
+  }
+}

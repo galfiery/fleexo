@@ -1,0 +1,277 @@
+import { ForbiddenException } from '@nestjs/common';
+import { ExpenseCategoriesService } from './expense-categories.service';
+
+describe('ExpenseCategoriesService', () => {
+  function buildService() {
+    const categoryRepo: any = {
+      find: jest.fn().mockResolvedValue([]),
+      findOne: jest.fn(),
+      create: jest.fn((x: any) => x),
+      save: jest.fn(async (x: any) => x),
+      update: jest.fn().mockResolvedValue(undefined),
+      delete: jest.fn().mockResolvedValue(undefined),
+    };
+    const expenseRepo: any = {
+      update: jest.fn().mockResolvedValue(undefined),
+    };
+    const budgetRepo: any = {
+      createQueryBuilder: jest.fn().mockReturnValue({
+        select: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        getRawMany: jest.fn().mockResolvedValue([]),
+      }),
+    };
+    const subscriptionsService: any = {
+      getCurrentPlan: jest.fn().mockResolvedValue('PREMIUM'),
+    };
+
+    const service = new ExpenseCategoriesService(
+      categoryRepo,
+      expenseRepo,
+      budgetRepo,
+      subscriptionsService,
+    );
+
+    return { service, categoryRepo, expenseRepo, budgetRepo, subscriptionsService };
+  }
+
+  const cat = (overrides: Partial<any>) => ({
+    id: 'cat-1',
+    ownerId: 'user-1',
+    isIncome: false,
+    description: 'Category',
+    icon: '🛒',
+    color: '#fff',
+    createdAt: new Date('2026-01-01'),
+    ...overrides,
+  });
+
+  describe('assertCategoryUsable', () => {
+    it('rejects a user-owned income category (0 free) once its owner is no longer Premium', async () => {
+      const { service, categoryRepo, subscriptionsService } = buildService();
+      const income = cat({ id: 'cat-income', isIncome: true, description: 'Freelance' });
+      categoryRepo.findOne.mockResolvedValue(income);
+      categoryRepo.find.mockResolvedValue([income]);
+      subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
+
+      await expect(service.assertCategoryUsable('cat-income')).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('allows a user\'s only (first) expense category — the free one — even when not Premium', async () => {
+      const { service, categoryRepo, subscriptionsService } = buildService();
+      const expense = cat({ id: 'cat-1', createdAt: new Date('2026-01-01') });
+      categoryRepo.findOne.mockResolvedValue(expense);
+      categoryRepo.find.mockResolvedValue([expense]);
+      subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
+
+      await expect(service.assertCategoryUsable('cat-1')).resolves.toBeUndefined();
+    });
+
+    it('locks a user\'s second (and later) expense category once not Premium, keeping the oldest one free', async () => {
+      const { service, categoryRepo, subscriptionsService } = buildService();
+      const first = cat({ id: 'cat-1', createdAt: new Date('2026-01-01') });
+      const second = cat({ id: 'cat-2', description: 'Second', createdAt: new Date('2026-02-01') });
+      categoryRepo.find.mockResolvedValue([first, second]);
+      subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
+
+      categoryRepo.findOne.mockResolvedValue(first);
+      await expect(service.assertCategoryUsable('cat-1')).resolves.toBeUndefined();
+
+      categoryRepo.findOne.mockResolvedValue(second);
+      await expect(service.assertCategoryUsable('cat-2')).rejects.toThrow(ForbiddenException);
+    });
+
+    it('allows any number of expense categories while the owner is Premium', async () => {
+      const { service, categoryRepo, subscriptionsService } = buildService();
+      const second = cat({ id: 'cat-2', createdAt: new Date('2026-02-01') });
+      categoryRepo.findOne.mockResolvedValue(second);
+      categoryRepo.find.mockResolvedValue([cat({ id: 'cat-1' }), second]);
+      subscriptionsService.getCurrentPlan.mockResolvedValue('PREMIUM');
+
+      await expect(service.assertCategoryUsable('cat-2')).resolves.toBeUndefined();
+    });
+
+    it('never locks a system default category (no owner)', async () => {
+      const { service, categoryRepo, subscriptionsService } = buildService();
+      categoryRepo.findOne.mockResolvedValue(cat({ id: 'cat-3', ownerId: null, isIncome: true }));
+      subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
+
+      await expect(service.assertCategoryUsable('cat-3')).resolves.toBeUndefined();
+      expect(subscriptionsService.getCurrentPlan).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('createCategory', () => {
+    it('rejects creating an income category (0 free) when the user is not Premium', async () => {
+      const { service, subscriptionsService, categoryRepo } = buildService();
+      subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
+
+      await expect(
+        service.createCategory('user-1', {
+          code: 'FREELANCE', description: 'Freelance', isIncome: true,
+          ownerId: 'user-1', walletId: 'wallet-1', icon: '💼', color: '#fff',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(categoryRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('allows creating a first expense category when the user is not Premium', async () => {
+      const { service, subscriptionsService, categoryRepo } = buildService();
+      subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
+      categoryRepo.find.mockResolvedValue([]);
+
+      await service.createCategory('user-1', {
+        code: 'GROCERIES', description: 'Groceries', isIncome: false,
+        ownerId: 'user-1', walletId: 'wallet-1', icon: '🛒', color: '#fff',
+      });
+
+      expect(categoryRepo.save).toHaveBeenCalled();
+    });
+
+    it('rejects creating a second expense category when the user is not Premium', async () => {
+      const { service, subscriptionsService, categoryRepo } = buildService();
+      subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
+      categoryRepo.find.mockResolvedValue([cat({ id: 'cat-1' })]);
+
+      await expect(
+        service.createCategory('user-1', {
+          code: 'FUN', description: 'Fun', isIncome: false,
+          ownerId: 'user-1', walletId: 'wallet-1', icon: '🎉', color: '#fff',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(categoryRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('allows creating any number of expense categories when the user is Premium', async () => {
+      const { service, subscriptionsService, categoryRepo } = buildService();
+      subscriptionsService.getCurrentPlan.mockResolvedValue('PREMIUM');
+      categoryRepo.find.mockResolvedValue([cat({ id: 'cat-1' }), cat({ id: 'cat-2' })]);
+
+      await service.createCategory('user-1', {
+        code: 'FUN', description: 'Fun', isIncome: false,
+        ownerId: 'user-1', walletId: 'wallet-1', icon: '🎉', color: '#fff',
+      });
+
+      expect(categoryRepo.save).toHaveBeenCalled();
+    });
+  });
+
+  describe('syncCategories', () => {
+    const owner: any = { id: 'user-1' };
+
+    it('rejects adding a new income category when the user is not Premium', async () => {
+      const { service, subscriptionsService } = buildService();
+      subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
+
+      await expect(
+        service.syncCategories(owner, [
+          { id: 'new_1', description: 'Freelance', icon: '💼', color: '#fff', isIncome: true } as any,
+        ]),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('allows adding a first new expense category when the user is not Premium', async () => {
+      const { service, categoryRepo, subscriptionsService } = buildService();
+      subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
+
+      await service.syncCategories(owner, [
+        { id: 'new_1', description: 'Groceries', icon: '🛒', color: '#fff', isIncome: false } as any,
+      ]);
+
+      expect(categoryRepo.save).toHaveBeenCalled();
+    });
+
+    it('rejects adding a second new expense category in the same batch when the user is not Premium', async () => {
+      const { service, categoryRepo, subscriptionsService } = buildService();
+      subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
+
+      await expect(
+        service.syncCategories(owner, [
+          { id: 'new_1', description: 'Groceries', icon: '🛒', color: '#fff', isIncome: false } as any,
+          { id: 'new_2', description: 'Fun', icon: '🎉', color: '#fff', isIncome: false } as any,
+        ]),
+      ).rejects.toThrow(ForbiddenException);
+      expect(categoryRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects adding a new expense category when the owner already has their one free one', async () => {
+      const { service, categoryRepo, subscriptionsService } = buildService();
+      categoryRepo.find.mockResolvedValue([cat({ id: 'cat-1' })]);
+      subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
+
+      await expect(
+        service.syncCategories(owner, [
+          { id: 'new_1', description: 'Fun', icon: '🎉', color: '#fff', isIncome: false } as any,
+        ]),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('rejects editing the locked (second) expense category while leaving the free (first) one editable', async () => {
+      const { service, categoryRepo, subscriptionsService } = buildService();
+      const first = cat({ id: 'cat-1', createdAt: new Date('2026-01-01') });
+      const second = cat({ id: 'cat-2', description: 'Second', createdAt: new Date('2026-02-01') });
+      categoryRepo.find.mockResolvedValue([first, second]);
+      subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
+
+      // Editing the free (first) one succeeds.
+      await service.syncCategories(owner, [
+        { id: 'cat-1', description: 'Groceries (renamed)', icon: '🛒', color: '#fff', isIncome: false } as any,
+      ]);
+      expect(categoryRepo.update).toHaveBeenCalled();
+
+      // Editing the locked (second) one is rejected.
+      await expect(
+        service.syncCategories(owner, [
+          { id: 'cat-2', description: 'Second (renamed)', icon: '🛒', color: '#fff', isIncome: false } as any,
+        ]),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('rejects deleting the locked (second) expense category', async () => {
+      const { service, categoryRepo, subscriptionsService } = buildService();
+      const first = cat({ id: 'cat-1', createdAt: new Date('2026-01-01') });
+      const second = cat({ id: 'cat-2', createdAt: new Date('2026-02-01') });
+      categoryRepo.find.mockResolvedValue([first, second]);
+      subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
+
+      await expect(
+        service.syncCategories(owner, [{ id: 'cat-2', deleted: true } as any]),
+      ).rejects.toThrow(ForbiddenException);
+      expect(categoryRepo.delete).not.toHaveBeenCalled();
+    });
+
+    it('allows replacing the one free expense category — deleting it and adding a new one in the same batch', async () => {
+      const { service, categoryRepo, subscriptionsService } = buildService();
+      const first = cat({ id: 'cat-1', createdAt: new Date('2026-01-01') });
+      categoryRepo.find.mockResolvedValue([first]);
+      subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
+
+      await service.syncCategories(owner, [
+        { id: 'cat-1', deleted: true } as any,
+        { id: 'new_1', description: 'Fun', icon: '🎉', color: '#fff', isIncome: false } as any,
+      ]);
+
+      expect(categoryRepo.delete).toHaveBeenCalled();
+      expect(categoryRepo.save).toHaveBeenCalled();
+    });
+
+    it('allows unrestricted expense category management when the owner is Premium', async () => {
+      const { service, categoryRepo, subscriptionsService } = buildService();
+      categoryRepo.find.mockResolvedValue([
+        cat({ id: 'cat-1', createdAt: new Date('2026-01-01') }),
+        cat({ id: 'cat-2', createdAt: new Date('2026-02-01') }),
+      ]);
+      subscriptionsService.getCurrentPlan.mockResolvedValue('PREMIUM');
+
+      await service.syncCategories(owner, [
+        { id: 'cat-2', description: 'Renamed', icon: '🎉', color: '#fff', isIncome: false } as any,
+        { id: 'new_1', description: 'Third', icon: '🎉', color: '#fff', isIncome: false } as any,
+      ]);
+
+      expect(categoryRepo.update).toHaveBeenCalled();
+      expect(categoryRepo.save).toHaveBeenCalled();
+    });
+  });
+});

@@ -1,0 +1,324 @@
+// Migrations only: the app queries the database through TypeORM, so a schema change
+// also needs the matching entity in src/. New tables: in the generated SQL replace utf8mb4_unicode_ci with utf8mb4_0900_ai_ci.
+
+datasource db {
+  provider = "mysql"
+}
+
+model budgets {
+  id                     String                   @id @db.Char(36)
+  owner_id               String                   @db.Char(36)
+  category_id            String                   @db.Char(36)
+  title                  String                   @db.VarChar(255)
+  amount                 Decimal                  @db.Decimal(10, 2)
+  frequency              String                   @db.VarChar(255)
+  start_date             DateTime                 @db.Date
+  end_date               DateTime                 @db.Date
+  type                   String                   @db.VarChar(255)
+  day_of_week            Boolean? // tinyint(1), but holds a weekday number
+  day_of_month           Int?                     @db.TinyInt
+  threshold_notified     Boolean                  @default(false)
+  is_active              Boolean                  @default(true)
+  created_at             DateTime                 @db.Timestamp(0)
+  updated_at             DateTime                 @db.Timestamp(0)
+  wallet_id              String?                  @db.Char(36)
+  expense_categories     expense_categories       @relation(fields: [category_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "budget_category_fk")
+  users                  users                    @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "budget_owner_fk")
+  wallets                wallets?                 @relation(fields: [wallet_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "wallet_budget_fk")
+  expenses               expenses[]
+  recurring_transactions recurring_transactions[]
+
+  @@index([category_id], map: "budget_category_fk_idx")
+  @@index([owner_id], map: "budget_owner_fk_idx")
+  @@index([wallet_id], map: "wallet_budget_fk")
+}
+
+model currencies {
+  id                     String                   @id @db.Char(36)
+  code                   String                   @db.VarChar(45)
+  description            String                   @db.VarChar(45)
+  created_at             DateTime                 @db.Timestamp(0)
+  updated_at             DateTime                 @db.Timestamp(0)
+  symbol                 String                   @db.Char(10)
+  priority               Int?
+  expenses               expenses[]
+  groups                 groups[]
+  recurring_transactions recurring_transactions[]
+  users                  users[]
+}
+
+model email_verification_tokens {
+  id         String   @id @db.Char(36)
+  email      String   @db.VarChar(255)
+  token      String   @db.VarChar(6)
+  attempts   Int      @default(0) @db.TinyInt
+  expires_at DateTime @db.Timestamp(0)
+  created_at DateTime @db.Timestamp(0)
+
+  @@index([email])
+}
+
+model expense_categories {
+  id                     String                   @id @db.Char(36)
+  code                   String                   @db.VarChar(45)
+  description            String                   @db.VarChar(45)
+  owner_id               String?                  @db.Char(36)
+  wallet_id              String?                  @db.Char(36)
+  icon                   String
+  color                  String                   @db.VarChar(25)
+  is_income              Boolean?
+  created_at             DateTime                 @db.Timestamp(0)
+  updated_at             DateTime                 @db.Timestamp(0)
+  budgets                budgets[]
+  users                  users?                   @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "expense_categories_owner_fk")
+  wallets                wallets?                 @relation(fields: [wallet_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "expense_categories_wallet_fk")
+  expenses               expenses[]
+  recurring_transactions recurring_transactions[]
+
+  @@index([owner_id], map: "expense_categories_owner_fk")
+  @@index([wallet_id], map: "expense_categories_wallet_fk")
+}
+
+model expense_has_users {
+  id         String   @id @db.Char(36)
+  expense_id String   @db.Char(36)
+  user_id    String   @db.Char(36)
+  created_at DateTime @db.Timestamp(0)
+  updated_at DateTime @db.Timestamp(0)
+  expenses   expenses @relation(fields: [expense_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "expense_has_users_expense_id_fk")
+  users      users    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "expense_has_users_user_id_fk")
+
+  @@index([expense_id], map: "expense_fk_idx")
+  @@index([user_id], map: "user_fk_idx")
+}
+
+model expenses {
+  id                       String                  @id @db.Char(36)
+  description              String?                 @db.VarChar(255)
+  owner_id                 String                  @db.Char(36)
+  category_id              String                  @db.Char(36)
+  amount                   Decimal                 @db.Decimal(10, 2)
+  is_income                Boolean?
+  wallet_id                String?                 @db.Char(36)
+  currency_id              String                  @db.Char(36)
+  date                     DateTime                @db.Date
+  group_id                 String?                 @db.Char(36)
+  created_at               DateTime                @db.Timestamp(0)
+  updated_at               DateTime                @db.Timestamp(0)
+  is_recurrent             Boolean
+  recurring_transaction_id String?                 @db.Char(36)
+  budget_id                String?                 @db.Char(36)
+  expense_has_users        expense_has_users[]
+  budgets                  budgets?                @relation(fields: [budget_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "expense_budget_fk")
+  expense_categories       expense_categories      @relation(fields: [category_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "expense_category_fk")
+  currencies               currencies              @relation(fields: [currency_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "expense_currency_fk")
+  groups                   groups?                 @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "expense_group_fk")
+  users                    users                   @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "expense_owner_fk")
+  recurring_transactions   recurring_transactions? @relation(fields: [recurring_transaction_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "expense_recurring_fk")
+  wallets                  wallets?                @relation(fields: [wallet_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "expenses_wallet_fk")
+
+  @@unique([recurring_transaction_id, date], map: "expense_recurring_occurrence_unique")
+  @@index([category_id], map: "category_fk_idx")
+  @@index([currency_id], map: "currency_fk_idx")
+  @@index([budget_id], map: "expense_budget_fk")
+  @@index([wallet_id], map: "expenses_wallet_fk")
+  @@index([group_id], map: "group_fk_idx")
+  @@index([owner_id], map: "owner_fk_idx")
+}
+
+model group_has_users {
+  id         String   @id @db.Char(36)
+  group_id   String   @db.Char(36)
+  user_id    String   @db.Char(36)
+  created_at DateTime @db.Timestamp(0)
+  updated_at DateTime @db.Timestamp(0)
+  groups     groups   @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "group_has_users_group_fk")
+  users      users    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "group_has_users_user_fk")
+
+  @@index([group_id], map: "group_fk_idx")
+  @@index([user_id], map: "user_fk_idx")
+}
+
+model groups {
+  id                     String                   @id @db.Char(36)
+  name                   String                   @db.VarChar(255)
+  icon                   String
+  color                  String                   @db.VarChar(25)
+  description            String?                  @db.VarChar(255)
+  created_at             DateTime                 @db.Timestamp(0)
+  updated_at             DateTime                 @db.Timestamp(0)
+  owner_id               String                   @db.Char(36)
+  currency_id            String                   @db.Char(36)
+  expenses               expenses[]
+  group_has_users        group_has_users[]
+  currencies             currencies               @relation(fields: [currency_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "group_currency_fk")
+  users                  users                    @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "user_group_fk")
+  recurring_transactions recurring_transactions[]
+
+  @@index([currency_id], map: "group_currency_fk")
+  @@index([owner_id], map: "user_group_fk_idx")
+}
+
+/// Left over from TypeORM, unused. Kept so adopting Prisma drops nothing.
+model migrations {
+  id        Int    @id @default(autoincrement())
+  timestamp BigInt
+  name      String @db.VarChar(255)
+}
+
+model notifications {
+  id         String    @id @db.Char(36)
+  user_id    String    @db.Char(36)
+  type       String    @db.VarChar(50)
+  params     Json?
+  is_read    Boolean   @default(false)
+  read_at    DateTime? @db.Timestamp(0)
+  created_at DateTime  @db.Timestamp(0)
+  users      users     @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "notifications_user_fk")
+
+  @@index([user_id, created_at], map: "notifications_user_created_idx")
+  @@index([user_id, is_read], map: "notifications_user_unread_idx")
+}
+
+model password_reset_tokens {
+  id         String   @id @db.Char(36)
+  user_id    String   @db.Char(36)
+  token      String   @unique(map: "token_unique_idx") @db.Char(36)
+  expires_at DateTime @db.Timestamp(0)
+  used       Boolean  @default(false)
+  created_at DateTime @db.Timestamp(0)
+  users      users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "user_reset_token_fk")
+
+  @@index([user_id], map: "user_reset_token_fk_idx")
+}
+
+model recurring_transactions {
+  id                   String             @id @db.Char(36)
+  owner_id             String             @db.Char(36)
+  category_id          String             @db.Char(36)
+  description          String?            @db.VarChar(255)
+  amount               Decimal            @db.Decimal(10, 2)
+  is_income            Boolean            @default(false)
+  currency_id          String             @db.Char(36)
+  wallet_id            String?            @db.Char(36)
+  group_id             String?            @db.Char(36)
+  budget_id            String?            @db.Char(36)
+  frequency            String             @db.VarChar(20)
+  start_date           DateTime           @db.Date
+  next_occurrence_date DateTime           @db.Date
+  is_active            Boolean            @default(true)
+  created_at           DateTime           @db.Timestamp(0)
+  updated_at           DateTime           @db.Timestamp(0)
+  expenses             expenses[]
+  budgets              budgets?           @relation(fields: [budget_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "recurring_budget_fk")
+  expense_categories   expense_categories @relation(fields: [category_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "recurring_category_fk")
+  currencies           currencies         @relation(fields: [currency_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "recurring_currency_fk")
+  groups               groups?            @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "recurring_group_fk")
+  users                users              @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "recurring_owner_fk")
+  wallets              wallets?           @relation(fields: [wallet_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "recurring_wallet_fk")
+
+  @@index([budget_id], map: "recurring_budget_fk_idx")
+  @@index([category_id], map: "recurring_category_fk_idx")
+  @@index([currency_id], map: "recurring_currency_fk_idx")
+  @@index([is_active, next_occurrence_date], map: "recurring_due_idx")
+  @@index([group_id], map: "recurring_group_fk_idx")
+  @@index([owner_id], map: "recurring_owner_fk_idx")
+  @@index([wallet_id], map: "recurring_wallet_fk_idx")
+}
+
+model subscriptions {
+  id                   String    @id @db.Char(36)
+  user_id              String    @unique(map: "subscriptions_user_unique") @db.Char(36)
+  status               String    @db.VarChar(255)
+  started_at           DateTime  @db.Timestamp(0)
+  canceled_at          DateTime? @db.Timestamp(0)
+  last_event_at        DateTime? @db.Timestamp(0)
+  current_period_end   DateTime  @db.Timestamp(0)
+  payment_provider     String    @db.VarChar(255)
+  provider_sub_id      String    @db.VarChar(255)
+  provider_app_user_id String?   @db.VarChar(255)
+  store                String?   @db.VarChar(20)
+  environment          String?   @db.VarChar(20)
+  billing_period       String?   @db.VarChar(10)
+  price                Decimal?  @db.Decimal(10, 2)
+  currency             String?   @db.VarChar(3)
+  created_at           DateTime  @db.Timestamp(0)
+  updated_at           DateTime  @db.Timestamp(0)
+  plan_id              String    @db.VarChar(100)
+  users                users     @relation(fields: [user_id], references: [id], onDelete: Cascade, map: "fk_subscriptions_user")
+}
+
+model user_settings {
+  id             String   @id @db.Char(36)
+  weekly_budget  Decimal  @db.Decimal(10, 2)
+  monthly_budget Decimal  @db.Decimal(10, 2)
+  yearly_budget  Decimal  @db.Decimal(10, 2)
+  created_at     DateTime @db.Timestamp(0)
+  updated_at     DateTime @db.Timestamp(0)
+}
+
+model users {
+  id                     String                   @id @db.Char(36)
+  alias                  String?                  @db.VarChar(200)
+  first_name             String                   @db.VarChar(150)
+  last_name              String                   @db.VarChar(150)
+  email                  String                   @db.VarChar(255)
+  password               String?                  @db.VarChar(255)
+  created_at             DateTime                 @db.Timestamp(0)
+  updated_at             DateTime                 @db.Timestamp(0)
+  is_active              Int                      @db.TinyInt
+  currency_id            String                   @db.Char(36)
+  google_id              String?                  @db.VarChar(255)
+  apple_id               String?                  @db.VarChar(255)
+  app_version            String?                  @db.VarChar(20)
+  budgets                budgets[]
+  expense_categories     expense_categories[]
+  expense_has_users      expense_has_users[]
+  expenses               expenses[]
+  group_has_users        group_has_users[]
+  groups                 groups[]
+  notifications          notifications[]
+  password_reset_tokens  password_reset_tokens[]
+  recurring_transactions recurring_transactions[]
+  subscriptions          subscriptions?
+  currencies             currencies               @relation(fields: [currency_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "user_currency_fk")
+  wallets                wallets[]
+  webhook_events         webhook_events[]
+
+  @@index([currency_id], map: "user_currency_fk")
+}
+
+model wallets {
+  id                     String                   @id @db.Char(36)
+  title                  String                   @db.VarChar(255)
+  is_default             Boolean                  @default(false)
+  owner_id               String                   @db.Char(36)
+  created_at             DateTime                 @db.Timestamp(0)
+  updated_at             DateTime                 @db.Timestamp(0)
+  budgets                budgets[]
+  expense_categories     expense_categories[]
+  expenses               expenses[]
+  recurring_transactions recurring_transactions[]
+  users                  users                    @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "wallets_owner_fk")
+
+  @@index([owner_id], map: "wallets_owner_fk")
+}
+
+model webhook_events {
+  id                String    @id @db.Char(36)
+  provider          String    @db.VarChar(50)
+  provider_event_id String    @db.VarChar(255)
+  event_type        String    @db.VarChar(100)
+  raw_app_user_id   String?   @db.VarChar(255)
+  user_id           String?   @db.Char(36)
+  status            String    @db.VarChar(20)
+  error_message     String?   @db.Text
+  payload           Json?
+  created_at        DateTime  @db.Timestamp(0)
+  processed_at      DateTime? @db.Timestamp(0)
+  users             users?    @relation(fields: [user_id], references: [id], onUpdate: NoAction, map: "webhook_events_user_fk")
+
+  @@unique([provider, provider_event_id], map: "webhook_events_provider_event_unique")
+  @@index([status])
+  @@index([user_id])
+}

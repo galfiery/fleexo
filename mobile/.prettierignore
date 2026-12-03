@@ -1,0 +1,4 @@
+# .gitignore entries are already skipped by Prettier
+google-services.json
+assets/
+.claude/

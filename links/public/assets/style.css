@@ -1,0 +1,15 @@
+:root { color-scheme: light dark; --bg: #f9fafb; --fg: #1e293b; --muted: #64748b; --accent: #7c3aed; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0f172a; --fg: #f1f5f9; --muted: #94a3b8; --accent: #a78bfa; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+[hidden] { display: none !important; }
+.card { min-height: 100vh; max-width: 26rem; margin: 0 auto; padding: 2rem 1.5rem; display: flex; flex-direction: column; justify-content: center; gap: 1rem; text-align: center; }
+.card img { width: 96px; height: 96px; border-radius: 24px; margin: 0 auto; }
+.card h1 { margin: 0; font-size: 1.6rem; }
+.card p { margin: 0; color: var(--muted); }
+#valid { display: grid; gap: 1rem; }
+.button { display: block; padding: .9rem; border-radius: 14px; background: #7c3aed; color: #fff; font-weight: 700; text-decoration: none; }
+.stores, .links { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; justify-content: center; }
+.text { max-width: 48rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+.text .date { color: var(--muted); }
