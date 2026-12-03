@@ -1,5 +1,6 @@
 {
   "redirects": [
-    { "source": "/:path*", "destination": "https://ACCOUNT.github.io/REPO/:path*", "permanent": false }
+    { "source": "/:lang(it|en|es|fr)", "destination": "https://galfiery.github.io/fleexo/", "permanent": false },
+    { "source": "/:path*", "destination": "https://galfiery.github.io/fleexo/:path*", "permanent": false }
   ]
 }

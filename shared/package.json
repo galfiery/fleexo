@@ -1,6 +1,8 @@
 {
   "name": "@fleexo/shared",
-  "version": "0.0.0",
+  "description": "Code shared between the Fleexo app and server.",
+  "author": "Galfiery",
+  "version": "0.0.1",
   "private": true,
   "license": "AGPL-3.0-only"
 }

@@ -1,5 +1,7 @@
 {
   "name": "fleexo",
+  "description": "Personal and group expense tracker: Expo mobile app and NestJS backend.",
+  "author": "Galfiery",
   "private": true,
   "license": "AGPL-3.0-only",
   "packageManager": "pnpm@12.26.0",
