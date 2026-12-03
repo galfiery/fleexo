@@ -10,7 +10,7 @@ import {
   StyleProp,
   StyleSheet,
   View,
-  ViewStyle
+  ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -115,7 +115,11 @@ export default function AuthScreenShell({
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-        ></ScrollView>
+        >
+          <Animated.View style={[containerStyle, { opacity: fadeAnim }]}>
+            {children}
+          </Animated.View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </View>
   );
@@ -126,10 +130,4 @@ const styles = StyleSheet.create({
   // Explicit size: otherwise the asset's intrinsic dimensions win over absoluteFill.
   background: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
   flexGrow: { flexGrow: 1 },
-  footer: { alignItems: "center", marginTop: 28 },
-  footerText: {
-    fontSize: 12,
-    color: "rgba(80, 60, 120, 0.35)",
-    fontWeight: "500",
-  },
 });
