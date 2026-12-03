@@ -33,7 +33,7 @@
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/throttler": "^6.8.0",
     "@nestjs/typeorm": "^11.0.0",
-    "apple-signin-auth": "^2.0.0",
+    "apple-signin-auth": "^2.1.0",
     "axios": "^1.13.2",
     "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",
