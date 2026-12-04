@@ -132,6 +132,7 @@ sequenceDiagram
 ```
 
 - Unknown, expired, revoked and used tokens all get the same 404.
+- Marking the invite used and adding the member run in one transaction: if either fails, the invite stays unused and the link still works. The `GROUP_MEMBER_JOINED` notifications are created only after the commit, best-effort: if they fail, the join still succeeds and a warning is logged.
 - The owner can revoke every pending invite of the group: `DELETE /groups/{groupId}/invites` (the "Disable invite links" action).
 - When a member leaves or the owner removes them, the invites they created are revoked, so they can't get back in with a link they shared.
 - Dead invites of a group (used, revoked, expired) are deleted lazily when a new one is created.

@@ -64,6 +64,10 @@ function buildService(overrides: { group?: any } = {}) {
     revokeCreatedBy: jest.fn().mockResolvedValue(0),
     deleteByGroupId: jest.fn().mockResolvedValue(undefined),
   };
+  const manager: any = { tx: true };
+  const dataSource: any = {
+    transaction: jest.fn((work: (m: any) => Promise<unknown>) => work(manager)),
+  };
 
   const service = new GroupsService(
     groupsRepo,
@@ -74,6 +78,7 @@ function buildService(overrides: { group?: any } = {}) {
     currenciesService,
     notificationsService,
     groupInvitesService,
+    dataSource,
   );
 
   return {
@@ -85,6 +90,8 @@ function buildService(overrides: { group?: any } = {}) {
     currenciesService,
     notificationsService,
     groupInvitesService,
+    dataSource,
+    manager,
   };
 }
 
@@ -571,6 +578,7 @@ describe('GroupsService invites', () => {
         groupUsersService,
         groupInvitesService,
         notificationsService,
+        manager,
       } = buildService();
       groupUsersService.isUserInGroup.mockResolvedValue(false);
       groupUsersService.addUsersToGroup = jest.fn();
@@ -580,16 +588,72 @@ describe('GroupsService invites', () => {
       expect(groupInvitesService.consume).toHaveBeenCalledWith(
         'invite-1',
         'member-1',
+        manager,
       );
       expect(groupUsersService.addUsersToGroup).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'group-1' }),
         [expect.objectContaining({ id: 'member-1' })],
+        manager,
       );
       expect(notificationsService.createForUsers).toHaveBeenCalledWith(
         ['owner-1'],
         NotificationType.GROUP_MEMBER_JOINED,
         { actorName: 'Member', groupName: 'Trip' },
       );
+    });
+
+    it('notifies only after the commit, and a failed notification does not fail the join', async () => {
+      const { service, groupUsersService, notificationsService, dataSource } =
+        buildService();
+      groupUsersService.isUserInGroup.mockResolvedValue(false);
+      groupUsersService.addUsersToGroup = jest.fn();
+      let committed = false;
+      dataSource.transaction.mockImplementation(async (work: any) => {
+        await work({});
+        committed = true;
+      });
+      notificationsService.createForUsers.mockImplementation(async () => {
+        expect(committed).toBe(true);
+        throw new Error('notifications down');
+      });
+
+      await expect(
+        service.acceptInvite('token', 'member-1'),
+      ).resolves.toMatchObject({ id: 'group-1' });
+      expect(notificationsService.createForUsers).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends no notification when the transaction fails', async () => {
+      const { service, groupUsersService, notificationsService } =
+        buildService();
+      groupUsersService.isUserInGroup.mockResolvedValue(false);
+      groupUsersService.addUsersToGroup = jest
+        .fn()
+        .mockRejectedValue(new Error('db down'));
+
+      await expect(service.acceptInvite('token', 'member-1')).rejects.toThrow(
+        'db down',
+      );
+      expect(notificationsService.createForUsers).not.toHaveBeenCalled();
+    });
+
+    it('uses up the invite in the same transaction that adds the member', async () => {
+      const { service, groupUsersService, groupInvitesService, dataSource } =
+        buildService();
+      groupUsersService.isUserInGroup.mockResolvedValue(false);
+      groupUsersService.addUsersToGroup = jest
+        .fn()
+        .mockRejectedValue(new Error('db down'));
+
+      await expect(service.acceptInvite('token', 'member-1')).rejects.toThrow(
+        'db down',
+      );
+      // Both writes ran inside the one transaction, so the failure rolls
+      // the invite back to unused.
+      expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+      const [manager] = groupInvitesService.consume.mock.calls[0].slice(2);
+      expect(manager).toBeDefined();
+      expect(groupUsersService.addUsersToGroup.mock.calls[0][2]).toBe(manager);
     });
 
     it('rejects an unknown, expired, used or revoked token', async () => {

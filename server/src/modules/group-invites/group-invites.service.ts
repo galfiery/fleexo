@@ -1,7 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomBytes } from 'node:crypto';
-import { IsNull, LessThanOrEqual, MoreThan, Not, Repository } from 'typeorm';
+import {
+  EntityManager,
+  IsNull,
+  LessThanOrEqual,
+  MoreThan,
+  Not,
+  Repository,
+} from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 
 import { GroupInvite } from './entities/group-invite.entity';
@@ -76,11 +83,19 @@ export class GroupInvitesService {
   /**
    * Marks the invite used by `userId`. A single conditional UPDATE, so two
    * concurrent requests can't both use the same token: only the one that
-   * changed the row gets true.
+   * changed the row gets true. Pass `manager` to run it inside the
+   * caller's transaction, so a failure later on gives the invite back.
    */
-  async consume(inviteId: string, userId: string): Promise<boolean> {
+  async consume(
+    inviteId: string,
+    userId: string,
+    manager?: EntityManager,
+  ): Promise<boolean> {
+    const repo = manager
+      ? manager.getRepository(GroupInvite)
+      : this.invitesRepo;
     const now = new Date();
-    const result = await this.invitesRepo
+    const result = await repo
       .createQueryBuilder()
       .update(GroupInvite)
       .set({ usedAt: now, usedBy: userId })

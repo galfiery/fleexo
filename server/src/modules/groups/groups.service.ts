@@ -2,10 +2,11 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 
 import { Group } from './entities/groups.entity';
@@ -37,6 +38,8 @@ import {
 
 @Injectable()
 export class GroupsService {
+  private readonly logger = new Logger(GroupsService.name);
+
   constructor(
     @InjectRepository(Group)
     private readonly groupsRepo: Repository<Group>,
@@ -47,6 +50,7 @@ export class GroupsService {
     private readonly currenciesService: CurrenciesService,
     private readonly notificationsService: NotificationsService,
     private readonly groupInvitesService: GroupInvitesService,
+    private readonly dataSource: DataSource,
   ) {}
 
   /** Best-effort display name for notification text — never the raw
@@ -601,25 +605,43 @@ export class GroupsService {
     if (await this.groupUsersService.isUserInGroup(group.id, userId))
       return group;
 
-    const consumed = await this.groupInvitesService.consume(invite.id, userId);
-    if (!consumed) throw new NotFoundException('Invite not found or expired');
-
     const existingMembers = await this.groupUsersService.getUsersByGroupId(
       group.id,
     );
-    await this.groupUsersService.addUsersToGroup(group, [user]);
-
     const recipientIds = [
       group.ownerId,
       ...existingMembers.map((m) => m.id),
     ].filter((id) => id !== userId);
 
-    if (recipientIds.length) {
-      await this.notificationsService.createForUsers(
-        recipientIds,
-        NotificationType.GROUP_MEMBER_JOINED,
-        { actorName: this.displayName(user), groupName: group.name },
+    // One transaction: if adding the member fails, the invite is not used
+    // up and the same link still works on retry.
+    await this.dataSource.transaction(async (manager) => {
+      const consumed = await this.groupInvitesService.consume(
+        invite.id,
+        userId,
+        manager,
       );
+      if (!consumed) throw new NotFoundException('Invite not found or expired');
+
+      await this.groupUsersService.addUsersToGroup(group, [user], manager);
+    });
+
+    // Only after the commit, and best-effort: the user is already in the
+    // group, so a failed notification must not fail the request.
+    if (recipientIds.length) {
+      try {
+        await this.notificationsService.createForUsers(
+          recipientIds,
+          NotificationType.GROUP_MEMBER_JOINED,
+          { actorName: this.displayName(user), groupName: group.name },
+        );
+      } catch (err) {
+        this.logger.warn(
+          `GROUP_MEMBER_JOINED notification failed for group ${group.id}: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+      }
     }
 
     return group;
