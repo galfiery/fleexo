@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomBytes } from 'node:crypto';
 import {
   EntityManager,
+  In,
   IsNull,
   LessThanOrEqual,
   MoreThan,
@@ -15,6 +16,13 @@ import { GroupInvite } from './entities/group-invite.entity';
 
 /** How long an invite link stays valid. */
 export const GROUP_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Most pending invites one member can have for one group. Every share
+ * creates one (even if the share sheet is then dismissed), so without a
+ * cap the table grows without bound; past it the oldest ones stop working.
+ */
+export const MAX_PENDING_INVITES_PER_CREATOR = 20;
 
 /** 32 random bytes in base64url: 43 characters, no padding. */
 const TOKEN_FORMAT = /^[A-Za-z0-9_-]{43}$/;
@@ -46,6 +54,7 @@ export class GroupInvitesService {
   ): Promise<CreatedGroupInvite> {
     // No cron: dead invites of this group are cleaned up here instead.
     await this.deleteDeadInvites(groupId);
+    await this.deleteOldestBeyondCap(groupId, createdBy);
 
     const token = randomBytes(32).toString('base64url');
     const now = new Date();
@@ -137,6 +146,33 @@ export class GroupInvitesService {
     );
 
     return result.affected ?? 0;
+  }
+
+  /**
+   * Makes room for the invite about to be created: keeps the creator's
+   * newest MAX - 1 pending invites for the group and deletes the rest.
+   * Deleting the oldest rather than refusing, because a member can't
+   * revoke their own links and would otherwise be stuck for days.
+   */
+  private async deleteOldestBeyondCap(
+    groupId: string,
+    createdBy: string,
+  ): Promise<void> {
+    const excess = await this.invitesRepo.find({
+      select: { id: true },
+      where: {
+        groupId,
+        createdBy,
+        usedAt: IsNull(),
+        revokedAt: IsNull(),
+        expiresAt: MoreThan(new Date()),
+      },
+      order: { createdAt: 'DESC', id: 'DESC' },
+      skip: MAX_PENDING_INVITES_PER_CREATOR - 1,
+    });
+    if (!excess.length) return;
+
+    await this.invitesRepo.delete({ id: In(excess.map((i) => i.id)) });
   }
 
   private async deleteDeadInvites(groupId: string): Promise<void> {

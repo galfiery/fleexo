@@ -1,4 +1,7 @@
-import { GroupInvitesService } from './group-invites.service';
+import {
+  GroupInvitesService,
+  MAX_PENDING_INVITES_PER_CREATOR,
+} from './group-invites.service';
 
 function buildService() {
   const qb: any = {};
@@ -9,6 +12,7 @@ function buildService() {
   const repo: any = {
     insert: jest.fn().mockResolvedValue(undefined),
     findOne: jest.fn().mockResolvedValue(null),
+    find: jest.fn().mockResolvedValue([]),
     update: jest.fn().mockResolvedValue({ affected: 3 }),
     delete: jest.fn().mockResolvedValue(undefined),
     createQueryBuilder: jest.fn(() => qb),
@@ -59,6 +63,42 @@ describe('GroupInvitesService', () => {
     const criteria = repo.delete.mock.calls[0][0];
     expect(criteria).toHaveLength(3);
     for (const where of criteria) expect(where.groupId).toBe('group-1');
+  });
+
+  it('keeps at most the cap of pending invites per creator', async () => {
+    const { service, repo } = buildService();
+    repo.find.mockResolvedValue([{ id: 'old-1' }, { id: 'old-2' }]);
+
+    await service.create('group-1', 'user-1');
+
+    const query = repo.find.mock.calls[0][0];
+    expect(query.where).toMatchObject({
+      groupId: 'group-1',
+      createdBy: 'user-1',
+    });
+    expect(query.where).toHaveProperty('usedAt');
+    expect(query.where).toHaveProperty('revokedAt');
+    expect(query.where).toHaveProperty('expiresAt');
+    expect(query.order).toMatchObject({ createdAt: 'DESC' });
+    // Room for the new one: the newest MAX - 1 stay.
+    expect(query.skip).toBe(MAX_PENDING_INVITES_PER_CREATOR - 1);
+
+    expect(repo.delete).toHaveBeenCalledTimes(2);
+    const { id } = repo.delete.mock.calls[1][0];
+    expect(id.value).toEqual(['old-1', 'old-2']);
+    // Deleted before the new invite is stored.
+    expect(repo.delete.mock.invocationCallOrder[1]).toBeLessThan(
+      repo.insert.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('deletes nothing more while under the cap', async () => {
+    const { service, repo } = buildService();
+
+    await service.create('group-1', 'user-1');
+
+    // Only the dead-invite cleanup.
+    expect(repo.delete).toHaveBeenCalledTimes(1);
   });
 
   it('never queries a malformed token', async () => {
