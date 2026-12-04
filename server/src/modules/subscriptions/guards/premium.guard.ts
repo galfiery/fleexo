@@ -1,4 +1,9 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import { SubscriptionsService } from '../subscriptions.service';
 import { SubscriptionPlan } from '../dto/subscription.dto';
 
@@ -9,17 +14,19 @@ import { SubscriptionPlan } from '../dto/subscription.dto';
  */
 @Injectable()
 export class PremiumGuard implements CanActivate {
-    constructor(private readonly subscriptionsService: SubscriptionsService) {}
+  constructor(private readonly subscriptionsService: SubscriptionsService) {}
 
-    async canActivate(context: ExecutionContext): Promise<boolean> {
-        const request = context.switchToHttp().getRequest();
-        const userId = request.user?.id;
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context
+      .switchToHttp()
+      .getRequest<{ user: { id: string } }>();
+    const userId = request.user?.id;
 
-        const plan = await this.subscriptionsService.getCurrentPlan(userId);
-        if (plan !== SubscriptionPlan.PREMIUM) {
-            throw new ForbiddenException('This feature requires Fleexo Premium.');
-        }
-
-        return true;
+    const plan = await this.subscriptionsService.getCurrentPlan(userId);
+    if (plan !== SubscriptionPlan.PREMIUM) {
+      throw new ForbiddenException('This feature requires Fleexo Premium.');
     }
+
+    return true;
+  }
 }

@@ -1,5 +1,17 @@
-import { InternalServerErrorException, NotFoundException } from '@nestjs/common';
-import { EntityManager, In, IsNull, Not } from 'typeorm';
+import {
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  EntityManager,
+  EntityTarget,
+  FindOptionsSelect,
+  FindOptionsWhere,
+  In,
+  IsNull,
+  Not,
+  ObjectLiteral,
+} from 'typeorm';
 import { Budget } from '../budgets/entities/budget.entity';
 import { ExpenseCategory } from '../expense-categories/entities/expense-category.entity';
 import { ExpenseHasUsers } from '../expense-has-users/entities/expense-has-users.entity';
@@ -26,7 +38,10 @@ import { PasswordResetToken } from './entities/password-reset-token.entity';
  *
  * Hardly any foreign key cascades (see `Database changelogs`), so order matters.
  */
-export async function deleteAccountData(manager: EntityManager, userId: string): Promise<void> {
+export async function deleteAccountData(
+  manager: EntityManager,
+  userId: string,
+): Promise<void> {
   const user = await manager.findOne(User, { where: { id: userId } });
   if (!user) throw new NotFoundException('User not found');
 
@@ -34,7 +49,10 @@ export async function deleteAccountData(manager: EntityManager, userId: string):
   await deleteRecurring(manager, userId, abandonedGroupIds);
 
   if (abandonedGroupIds.length) {
-    await deleteExpenses(manager, await findIds(manager, Expense, { groupId: In(abandonedGroupIds) }));
+    await deleteExpenses(
+      manager,
+      await findIds(manager, Expense, { groupId: In(abandonedGroupIds) }),
+    );
     await manager.delete(GroupHasUsers, { groupId: In(abandonedGroupIds) });
     await manager.delete(Group, { id: In(abandonedGroupIds) });
   }
@@ -85,7 +103,10 @@ export async function deleteAccountData(manager: EntityManager, userId: string):
 }
 
 /** Returns the ids of the owned groups nobody else belongs to. */
-async function handOverOwnedGroups(manager: EntityManager, userId: string): Promise<string[]> {
+async function handOverOwnedGroups(
+  manager: EntityManager,
+  userId: string,
+): Promise<string[]> {
   const groups = await manager.find(Group, { where: { ownerId: userId } });
   const abandoned: string[] = [];
 
@@ -100,9 +121,16 @@ async function handOverOwnedGroups(manager: EntityManager, userId: string): Prom
       continue;
     }
 
-    await manager.update(Group, { id: group.id }, { ownerId: successor.userId });
+    await manager.update(
+      Group,
+      { id: group.id },
+      { ownerId: successor.userId },
+    );
     // An owner has no membership row (same as transferOwnershipToEarliestMember).
-    await manager.delete(GroupHasUsers, { groupId: group.id, userId: successor.userId });
+    await manager.delete(GroupHasUsers, {
+      groupId: group.id,
+      userId: successor.userId,
+    });
   }
 
   return abandoned;
@@ -127,14 +155,20 @@ async function deleteRecurring(
   await manager.delete(RecurringTransaction, { id: In(ids) });
 }
 
-async function deleteExpenses(manager: EntityManager, ids: string[]): Promise<void> {
+async function deleteExpenses(
+  manager: EntityManager,
+  ids: string[],
+): Promise<void> {
   if (!ids.length) return;
 
   await manager.delete(ExpenseHasUsers, { expenseId: In(ids) });
   await manager.delete(Expense, { id: In(ids) });
 }
 
-async function deleteBudgets(manager: EntityManager, userId: string): Promise<void> {
+async function deleteBudgets(
+  manager: EntityManager,
+  userId: string,
+): Promise<void> {
   const ids = await findIds(manager, Budget, { ownerId: userId });
   if (!ids.length) return;
 
@@ -143,44 +177,68 @@ async function deleteBudgets(manager: EntityManager, userId: string): Promise<vo
   await manager.delete(Budget, { id: In(ids) });
 }
 
-async function deleteCategories(manager: EntityManager, userId: string): Promise<void> {
+async function deleteCategories(
+  manager: EntityManager,
+  userId: string,
+): Promise<void> {
   const ids = await findIds(manager, ExpenseCategory, { ownerId: userId });
   if (!ids.length) return;
 
   // Kept group expenses may use these: move them to the system "none" one.
   for (const entity of [Expense, RecurringTransaction, Budget]) {
-    if (!(await manager.exists(entity, { where: { categoryId: In(ids) } }))) continue;
+    if (!(await manager.exists(entity, { where: { categoryId: In(ids) } })))
+      continue;
 
     const none = await manager.findOne(ExpenseCategory, {
       where: { code: 'NONE', ownerId: IsNull() },
     });
-    if (!none) throw new InternalServerErrorException('System category NONE not found');
+    if (!none)
+      throw new InternalServerErrorException('System category NONE not found');
 
-    await manager.update(entity, { categoryId: In(ids) }, { categoryId: none.id });
+    await manager.update(
+      entity,
+      { categoryId: In(ids) },
+      { categoryId: none.id },
+    );
   }
 
   await manager.delete(ExpenseCategory, { id: In(ids) });
 }
 
-async function deleteWallets(manager: EntityManager, userId: string): Promise<void> {
+async function deleteWallets(
+  manager: EntityManager,
+  userId: string,
+): Promise<void> {
   const ids = await findIds(manager, Wallet, { ownerId: userId });
   if (!ids.length) return;
 
   // Includes rows of other users that point at these wallets.
-  for (const entity of [Expense, RecurringTransaction, Budget, ExpenseCategory]) {
+  for (const entity of [
+    Expense,
+    RecurringTransaction,
+    Budget,
+    ExpenseCategory,
+  ]) {
     await setNull(manager, entity, 'walletId', ids);
   }
   await manager.delete(Wallet, { id: In(ids) });
 }
 
-async function findIds(manager: EntityManager, entity: any, where: any): Promise<string[]> {
-  const rows = await manager.find<any>(entity, { where, select: { id: true } });
+async function findIds<T extends { id: string }>(
+  manager: EntityManager,
+  entity: EntityTarget<T>,
+  where: FindOptionsWhere<T> | FindOptionsWhere<T>[],
+): Promise<string[]> {
+  const rows = await manager.find(entity, {
+    where,
+    select: { id: true } as FindOptionsSelect<T>,
+  });
   return rows.map((row) => row.id);
 }
 
 async function setNull(
   manager: EntityManager,
-  entity: any,
+  entity: EntityTarget<ObjectLiteral>,
   property: string,
   ids: string[],
 ): Promise<void> {

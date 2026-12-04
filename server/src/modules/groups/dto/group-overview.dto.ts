@@ -1,12 +1,12 @@
-import { UserBase } from "src/modules/users/dto/user.dto";
+import { UserBase } from 'src/modules/users/dto/user.dto';
 
 export interface GroupMember extends UserBase {
-    balance: number;
+  balance: number;
 }
 
 export interface GroupOverview {
-    totalExpenses: number;
-    userBalance: number;
-    totalExpended: number;
-    members: GroupMember[];
+  totalExpenses: number;
+  userBalance: number;
+  totalExpended: number;
+  members: GroupMember[];
 }

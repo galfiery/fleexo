@@ -1,3 +1,3 @@
 export class CreateWalletRequestDto {
-    title: string;
+  title: string;
 }

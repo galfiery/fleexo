@@ -1,4 +1,13 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { WalletsService } from './wallets.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -12,53 +21,56 @@ import { RequirePremium } from '../subscriptions/decorators/require-premium.deco
 @Controller('wallets')
 @UseGuards(JwtAuthGuard)
 export class WalletsController {
-    constructor(private readonly walletsService: WalletsService) {}
+  constructor(private readonly walletsService: WalletsService) {}
 
-    @Get()
-    async getAll(@CurrentUser() user: User): Promise<WalletBase[]> {
-        return this.walletsService.getWalletsByOwner(user.id);
-    }
+  @Get()
+  async getAll(@CurrentUser() user: User): Promise<WalletBase[]> {
+    return this.walletsService.getWalletsByOwner(user.id);
+  }
 
-    @Get(':walletId/expenses')
-    getExpenses(
-        @CurrentUser() user: User,
-        @Param('walletId') walletId: string,
-    ): Promise<ExpenseBase[]> {
-        return this.walletsService.getWalletExpenses(walletId, user.id);
-    }
+  @Get(':walletId/expenses')
+  getExpenses(
+    @CurrentUser() user: User,
+    @Param('walletId') walletId: string,
+  ): Promise<ExpenseBase[]> {
+    return this.walletsService.getWalletExpenses(walletId, user.id);
+  }
 
-    @RequirePremium()
-    @Post()
-    async create(
-        @CurrentUser() user: User,
-        @Body() dto: CreateWalletRequestDto,
-    ): Promise<WalletBase> {
-        return this.walletsService.createWallet({ title: dto.title, ownerId: user.id });
-    }
+  @RequirePremium()
+  @Post()
+  async create(
+    @CurrentUser() user: User,
+    @Body() dto: CreateWalletRequestDto,
+  ): Promise<WalletBase> {
+    return this.walletsService.createWallet({
+      title: dto.title,
+      ownerId: user.id,
+    });
+  }
 
-    @Patch(':id')
-    async update(
-        @Param('id') walletId: string,
-        @CurrentUser() user: User,
-        @Body() dto: UpdateWalletRequestDto,
-    ): Promise<WalletBase> {
-        return this.walletsService.updateWallet(user.id, walletId, dto);
-    }
+  @Patch(':id')
+  async update(
+    @Param('id') walletId: string,
+    @CurrentUser() user: User,
+    @Body() dto: UpdateWalletRequestDto,
+  ): Promise<WalletBase> {
+    return this.walletsService.updateWallet(user.id, walletId, dto);
+  }
 
-    @RequirePremium()
-    @Patch(':id/default')
-    async setDefault(
-        @Param('id') walletId: string,
-        @CurrentUser() user: User,
-    ): Promise<WalletBase> {
-        return this.walletsService.setDefaultWallet(user.id, walletId);
-    }
+  @RequirePremium()
+  @Patch(':id/default')
+  async setDefault(
+    @Param('id') walletId: string,
+    @CurrentUser() user: User,
+  ): Promise<WalletBase> {
+    return this.walletsService.setDefaultWallet(user.id, walletId);
+  }
 
-    @Delete(':id')
-    async delete(
-        @Param('id') walletId: string,
-        @CurrentUser() user: User,
-    ): Promise<void> {
-        return this.walletsService.deleteWallet(user.id, walletId);
-    }
+  @Delete(':id')
+  async delete(
+    @Param('id') walletId: string,
+    @CurrentUser() user: User,
+  ): Promise<void> {
+    return this.walletsService.deleteWallet(user.id, walletId);
+  }
 }

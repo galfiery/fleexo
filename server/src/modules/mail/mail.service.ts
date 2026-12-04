@@ -16,7 +16,11 @@ export class MailService {
     });
   }
 
-  async sendPasswordResetEmail(email: string, firstName: string, resetLink: string) {
+  async sendPasswordResetEmail(
+    email: string,
+    firstName: string,
+    resetLink: string,
+  ) {
     await this.transporter.sendMail({
       from: `"Fleexo Team" <developerunrealfarm@gmail.com>`,
       to: email,
@@ -82,7 +86,11 @@ export class MailService {
       .replace(/'/g, '&#39;');
   }
 
-  async sendFeedbackEmail(userId: string, userEmail: string, message: string): Promise<boolean> {
+  async sendFeedbackEmail(
+    userId: string,
+    userEmail: string,
+    message: string,
+  ): Promise<boolean> {
     const safeMessage = this.escapeHtml(message).replace(/\n/g, '<br/>');
     const submittedAt = new Date().toISOString();
 

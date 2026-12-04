@@ -8,18 +8,18 @@
  * (see NotificationsService.render).
  */
 export enum NotificationType {
-    GROUP_MEMBER_JOINED = 'group.memberJoined',
-    GROUP_MEMBER_ADDED = 'group.memberAdded',
-    GROUP_MEMBER_LEFT = 'group.memberLeft',
-    GROUP_OWNERSHIP_TRANSFERRED = 'group.ownershipTransferred',
-    GROUP_EXPENSE_ADDED = 'group.expenseAdded',
-    GROUP_EXPENSE_DELETED = 'group.expenseDeleted',
-    GROUP_DELETED = 'group.deleted',
-    PREMIUM_ACTIVATED = 'premium.activated',
-    RECURRING_DEACTIVATED_PREMIUM = 'recurring.deactivatedPremium',
-    BUDGET_THRESHOLD_WARNING = 'budget.thresholdWarning',
-    MONTHLY_EXPENSE_LIMIT_EXCEEDED = 'expense.monthlyLimitExceeded',
-    ADMIN_BROADCAST = 'admin.broadcast',
+  GROUP_MEMBER_JOINED = 'group.memberJoined',
+  GROUP_MEMBER_ADDED = 'group.memberAdded',
+  GROUP_MEMBER_LEFT = 'group.memberLeft',
+  GROUP_OWNERSHIP_TRANSFERRED = 'group.ownershipTransferred',
+  GROUP_EXPENSE_ADDED = 'group.expenseAdded',
+  GROUP_EXPENSE_DELETED = 'group.expenseDeleted',
+  GROUP_DELETED = 'group.deleted',
+  PREMIUM_ACTIVATED = 'premium.activated',
+  RECURRING_DEACTIVATED_PREMIUM = 'recurring.deactivatedPremium',
+  BUDGET_THRESHOLD_WARNING = 'budget.thresholdWarning',
+  MONTHLY_EXPENSE_LIMIT_EXCEEDED = 'expense.monthlyLimitExceeded',
+  ADMIN_BROADCAST = 'admin.broadcast',
 }
 
 /** Interpolation values for a notification's message template. Every value
@@ -32,19 +32,19 @@ export type NotificationParams = Record<string, string>;
  * keyed by language code (e.g. "en", "it"). Written directly via a SQL
  * INSERT (see the admin-broadcast query templates), not through any API. */
 export interface AdminBroadcastParams {
-    translations: Record<string, string>;
+  translations: Record<string, string>;
 }
 
 /** A notification as returned to the client — already rendered into plain
  * text in the language the caller asked for via `?lang=`. */
 export interface NotificationView {
-    id: string;
-    type: NotificationType;
-    message: string;
-    isRead: boolean;
-    createdAt: Date;
+  id: string;
+  type: NotificationType;
+  message: string;
+  isRead: boolean;
+  createdAt: Date;
 }
 
 export interface UnreadCountResponse {
-    count: number;
+  count: number;
 }

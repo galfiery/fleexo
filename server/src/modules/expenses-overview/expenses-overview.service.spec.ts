@@ -7,7 +7,9 @@ describe('ExpensesOverviewService.downloadStatistics', () => {
       getExpenses: jest.fn().mockResolvedValue([]),
     };
     const usersService: any = {
-      findById: jest.fn().mockResolvedValue({ id: 'user-1', currency: { id: 'eur' } }),
+      findById: jest
+        .fn()
+        .mockResolvedValue({ id: 'user-1', currency: { id: 'eur' } }),
     };
     const fileExportService: any = {
       exportToCsv: jest.fn().mockResolvedValue({
@@ -32,7 +34,13 @@ describe('ExpensesOverviewService.downloadStatistics', () => {
       subscriptionsService,
     );
 
-    return { service, expensesService, usersService, fileExportService, subscriptionsService };
+    return {
+      service,
+      expensesService,
+      usersService,
+      fileExportService,
+      subscriptionsService,
+    };
   }
 
   const baseDto = (overrides: Partial<any> = {}) => ({
@@ -84,7 +92,10 @@ describe('ExpensesOverviewService.downloadStatistics', () => {
     const { service, subscriptionsService, fileExportService } = buildService();
     subscriptionsService.getCurrentPlan.mockResolvedValue('PREMIUM');
 
-    await service.downloadStatistics('user-1', baseDto({ format: 'year', fileType: 'pdf' }));
+    await service.downloadStatistics(
+      'user-1',
+      baseDto({ format: 'year', fileType: 'pdf' }),
+    );
 
     expect(fileExportService.exportToPdf).toHaveBeenCalled();
   });
@@ -93,8 +104,8 @@ describe('ExpensesOverviewService.downloadStatistics', () => {
     const { service, usersService } = buildService();
     usersService.findById.mockResolvedValue(null);
 
-    await expect(service.downloadStatistics('missing-user', baseDto())).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(
+      service.downloadStatistics('missing-user', baseDto()),
+    ).rejects.toThrow(NotFoundException);
   });
 });

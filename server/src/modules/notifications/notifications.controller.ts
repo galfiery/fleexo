@@ -1,4 +1,11 @@
-import { Controller, Get, Param, Patch, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../users/entities/users.entity';
@@ -18,28 +25,31 @@ import { NotificationView, UnreadCountResponse } from './dto/notification.dto';
 @Controller('notifications')
 @UseGuards(JwtAuthGuard)
 export class NotificationsController {
-    constructor(private readonly notificationsService: NotificationsService) {}
+  constructor(private readonly notificationsService: NotificationsService) {}
 
-    @Get()
-    getAll(
-        @CurrentUser() user: User,
-        @Query('lang') lang: string = 'en',
-    ): Promise<NotificationView[]> {
-        return this.notificationsService.findForUser(user.id, lang);
-    }
+  @Get()
+  getAll(
+    @CurrentUser() user: User,
+    @Query('lang') lang: string = 'en',
+  ): Promise<NotificationView[]> {
+    return this.notificationsService.findForUser(user.id, lang);
+  }
 
-    @Get('unread-count')
-    getUnreadCount(@CurrentUser() user: User): Promise<UnreadCountResponse> {
-        return this.notificationsService.getUnreadCount(user.id);
-    }
+  @Get('unread-count')
+  getUnreadCount(@CurrentUser() user: User): Promise<UnreadCountResponse> {
+    return this.notificationsService.getUnreadCount(user.id);
+  }
 
-    @Patch(':id/read')
-    markAsRead(@CurrentUser() user: User, @Param('id') id: string): Promise<void> {
-        return this.notificationsService.markAsRead(user.id, id);
-    }
+  @Patch(':id/read')
+  markAsRead(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+  ): Promise<void> {
+    return this.notificationsService.markAsRead(user.id, id);
+  }
 
-    @Patch('read-all')
-    markAllAsRead(@CurrentUser() user: User): Promise<void> {
-        return this.notificationsService.markAllAsRead(user.id);
-    }
+  @Patch('read-all')
+  markAllAsRead(@CurrentUser() user: User): Promise<void> {
+    return this.notificationsService.markAllAsRead(user.id);
+  }
 }

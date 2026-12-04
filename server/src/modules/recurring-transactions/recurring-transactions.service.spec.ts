@@ -1,4 +1,8 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { RecurringTransactionsService } from './recurring-transactions.service';
 
 describe('RecurringTransactionsService', () => {
@@ -44,18 +48,24 @@ describe('RecurringTransactionsService', () => {
     const getById = jest.fn().mockResolvedValue({ id: 'eur', code: 'EUR' });
     const currenciesService: any = {
       getById,
-      resolveCurrencyId: jest.fn(async (requested: string | null | undefined, fallback?: string) => {
-        const trimmed = requested?.trim();
-        if (!trimmed) {
-          if (fallback) return fallback;
-          throw new BadRequestException(`Currency '${requested ?? ''}' does not exist`);
-        }
-        const currency = await getById(trimmed);
-        if (!currency) {
-          throw new BadRequestException(`Currency '${trimmed}' does not exist`);
-        }
-        return trimmed;
-      }),
+      resolveCurrencyId: jest.fn(
+        async (requested: string | null | undefined, fallback?: string) => {
+          const trimmed = requested?.trim();
+          if (!trimmed) {
+            if (fallback) return fallback;
+            throw new BadRequestException(
+              `Currency '${requested ?? ''}' does not exist`,
+            );
+          }
+          const currency = await getById(trimmed);
+          if (!currency) {
+            throw new BadRequestException(
+              `Currency '${trimmed}' does not exist`,
+            );
+          }
+          return trimmed;
+        },
+      ),
     };
 
     const service = new RecurringTransactionsService(
@@ -190,7 +200,9 @@ describe('RecurringTransactionsService', () => {
 
       await service.generateDueOccurrencesForUser('user-1');
 
-      const insertedDates = expensesRepo.insert.mock.calls.map((c: any) => c[0].date);
+      const insertedDates = expensesRepo.insert.mock.calls.map(
+        (c: any) => c[0].date,
+      );
       expect(insertedDates).toEqual(['2026-09-01', '2026-09-02', '2026-09-03']);
       expect(recurringRepo.update).toHaveBeenCalledWith(
         'rt-3',
@@ -268,7 +280,9 @@ describe('RecurringTransactionsService', () => {
 
       await service.generateDueOccurrencesForUser('user-1');
 
-      const insertedDates = expensesRepo.insert.mock.calls.map((c: any) => c[0].date);
+      const insertedDates = expensesRepo.insert.mock.calls.map(
+        (c: any) => c[0].date,
+      );
       expect(insertedDates).toEqual(['2024-01-31', '2024-02-29']);
     });
 
@@ -292,14 +306,26 @@ describe('RecurringTransactionsService', () => {
 
       await service.generateDueOccurrencesForUser('user-1');
 
-      const insertedDates = expensesRepo.insert.mock.calls.map((c: any) => c[0].date);
-      expect(insertedDates).toEqual(['2026-09-01', '2026-09-08', '2026-09-15', '2026-09-22']);
+      const insertedDates = expensesRepo.insert.mock.calls.map(
+        (c: any) => c[0].date,
+      );
+      expect(insertedDates).toEqual([
+        '2026-09-01',
+        '2026-09-08',
+        '2026-09-15',
+        '2026-09-22',
+      ]);
     });
 
-    it('deactivates and skips generation once the owner is no longer a member of the recurring transaction\'s group', async () => {
+    it("deactivates and skips generation once the owner is no longer a member of the recurring transaction's group", async () => {
       jest.useFakeTimers().setSystemTime(new Date('2026-09-05T09:00:00.000Z'));
-      const { service, recurringRepo, expensesRepo, groupsRepo, groupHasUsersService } =
-        buildService();
+      const {
+        service,
+        recurringRepo,
+        expensesRepo,
+        groupsRepo,
+        groupHasUsersService,
+      } = buildService();
 
       const template = {
         id: 'rt-8',
@@ -315,7 +341,10 @@ describe('RecurringTransactionsService', () => {
         groupId: 'group-1',
       };
       mockDueTemplates(recurringRepo, [template]);
-      groupsRepo.findOne.mockResolvedValue({ id: 'group-1', ownerId: 'someone-else' });
+      groupsRepo.findOne.mockResolvedValue({
+        id: 'group-1',
+        ownerId: 'someone-else',
+      });
       groupHasUsersService.isUserInGroup.mockResolvedValue(false);
 
       await service.generateDueOccurrencesForUser('user-1');
@@ -437,7 +466,7 @@ describe('RecurringTransactionsService', () => {
       );
     });
 
-    it('throws ForbiddenException when another user tries to read/update someone else\'s recurring transaction', async () => {
+    it("throws ForbiddenException when another user tries to read/update someone else's recurring transaction", async () => {
       const { service, recurringRepo } = buildService();
       recurringRepo.findOne.mockResolvedValue({
         id: 'rt-9',
@@ -693,7 +722,7 @@ describe('RecurringTransactionsService', () => {
       expect(recurringRepo.update).not.toHaveBeenCalled();
     });
 
-    it('rejects resuming another user\'s recurrence', async () => {
+    it("rejects resuming another user's recurrence", async () => {
       const { service, recurringRepo } = buildService();
       recurringRepo.findOne.mockResolvedValue({
         id: 'rt-1',
@@ -701,7 +730,9 @@ describe('RecurringTransactionsService', () => {
         isActive: false,
       });
 
-      await expect(service.resume('rt-1', 'someone-else')).rejects.toThrow(ForbiddenException);
+      await expect(service.resume('rt-1', 'someone-else')).rejects.toThrow(
+        ForbiddenException,
+      );
       expect(recurringRepo.update).not.toHaveBeenCalled();
     });
   });
@@ -709,24 +740,35 @@ describe('RecurringTransactionsService', () => {
   describe('remove', () => {
     it('detaches every expense the template generated before deleting the template row', async () => {
       const { service, recurringRepo, expensesRepo } = buildService();
-      recurringRepo.findOne.mockResolvedValue({ id: 'rt-1', ownerId: 'user-1' });
+      recurringRepo.findOne.mockResolvedValue({
+        id: 'rt-1',
+        ownerId: 'user-1',
+      });
       recurringRepo.delete = jest.fn().mockResolvedValue(undefined);
 
       await service.remove('rt-1', 'user-1');
 
       expect(expensesRepo.update).toHaveBeenCalledWith(
         { recurringTransactionId: 'rt-1' },
-        expect.objectContaining({ recurringTransactionId: null, isRecurrent: false }),
+        expect.objectContaining({
+          recurringTransactionId: null,
+          isRecurrent: false,
+        }),
       );
       expect(recurringRepo.delete).toHaveBeenCalledWith('rt-1');
     });
 
-    it('rejects deleting another user\'s recurrence, and never touches the row', async () => {
+    it("rejects deleting another user's recurrence, and never touches the row", async () => {
       const { service, recurringRepo, expensesRepo } = buildService();
-      recurringRepo.findOne.mockResolvedValue({ id: 'rt-1', ownerId: 'real-owner' });
+      recurringRepo.findOne.mockResolvedValue({
+        id: 'rt-1',
+        ownerId: 'real-owner',
+      });
       recurringRepo.delete = jest.fn().mockResolvedValue(undefined);
 
-      await expect(service.remove('rt-1', 'someone-else')).rejects.toThrow(ForbiddenException);
+      await expect(service.remove('rt-1', 'someone-else')).rejects.toThrow(
+        ForbiddenException,
+      );
       expect(expensesRepo.update).not.toHaveBeenCalled();
       expect(recurringRepo.delete).not.toHaveBeenCalled();
     });
@@ -735,7 +777,9 @@ describe('RecurringTransactionsService', () => {
       const { service, recurringRepo } = buildService();
       recurringRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.remove('missing', 'user-1')).rejects.toThrow(NotFoundException);
+      await expect(service.remove('missing', 'user-1')).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 
@@ -753,19 +797,28 @@ describe('RecurringTransactionsService', () => {
       ['someone outside the group', { id: 'group-1', ownerId: 'someone-else' }],
       ['a group that does not exist', null],
     ])('rejects %s without saving', async (_label, group) => {
-      const { service, recurringRepo, groupsRepo, groupHasUsersService } = buildService();
+      const { service, recurringRepo, groupsRepo, groupHasUsersService } =
+        buildService();
       groupsRepo.findOne.mockResolvedValue(group);
       groupHasUsersService.isUserInGroup.mockResolvedValue(false);
 
-      await expect(service.create('user-1', dto)).rejects.toThrow(ForbiddenException);
+      await expect(service.create('user-1', dto)).rejects.toThrow(
+        ForbiddenException,
+      );
       expect(recurringRepo.save).not.toHaveBeenCalled();
     });
 
     it('lets a member create it', async () => {
-      const { service, recurringRepo, groupsRepo, groupHasUsersService } = buildService();
-      groupsRepo.findOne.mockResolvedValue({ id: 'group-1', ownerId: 'someone-else' });
+      const { service, recurringRepo, groupsRepo, groupHasUsersService } =
+        buildService();
+      groupsRepo.findOne.mockResolvedValue({
+        id: 'group-1',
+        ownerId: 'someone-else',
+      });
       groupHasUsersService.isUserInGroup.mockResolvedValue(true);
-      recurringRepo.findOne.mockImplementation(async () => recurringRepo.save.mock.calls[0][0]);
+      recurringRepo.findOne.mockImplementation(
+        async () => recurringRepo.save.mock.calls[0][0],
+      );
 
       await service.create('user-1', dto);
 

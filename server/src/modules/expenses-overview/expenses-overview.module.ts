@@ -9,6 +9,6 @@ import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 @Module({
   imports: [ExpensesModule, UsersModule, FileExportModule, SubscriptionsModule],
   providers: [ExpensesOverviewService],
-  controllers: [ExpensesOverviewController]
+  controllers: [ExpensesOverviewController],
 })
 export class ExpensesOverviewModule {}

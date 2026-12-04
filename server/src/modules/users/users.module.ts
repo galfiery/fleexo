@@ -6,10 +6,7 @@ import { User } from './entities/users.entity';
 import { CurrenciesModule } from '../currencies/currencies.module';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([User]),
-    CurrenciesModule,
-  ],
+  imports: [TypeOrmModule.forFeature([User]), CurrenciesModule],
   providers: [UsersService],
   controllers: [UsersController],
   exports: [UsersService],

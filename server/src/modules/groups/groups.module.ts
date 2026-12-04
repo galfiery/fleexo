@@ -11,17 +11,17 @@ import { CurrenciesModule } from '../currencies/currencies.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-    imports: [
-        TypeOrmModule.forFeature([Group]),
-        UsersModule,
-        GroupHasUsersModule,
-        ExpensesModule,
-        ExpenseHasUserModule,
-        CurrenciesModule,
-        NotificationsModule,
-    ],
-    controllers: [GroupsController],
-    providers: [GroupsService],
-    exports: [GroupsService],
+  imports: [
+    TypeOrmModule.forFeature([Group]),
+    UsersModule,
+    GroupHasUsersModule,
+    ExpensesModule,
+    ExpenseHasUserModule,
+    CurrenciesModule,
+    NotificationsModule,
+  ],
+  controllers: [GroupsController],
+  providers: [GroupsService],
+  exports: [GroupsService],
 })
 export class GroupsModule {}
