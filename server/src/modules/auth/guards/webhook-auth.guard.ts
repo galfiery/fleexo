@@ -1,6 +1,12 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { timingSafeEqual } from 'crypto';
+import type { Request } from 'express';
 
 /**
  * Guards inbound webhooks (e.g. RevenueCat) with a shared-secret bearer
@@ -12,30 +18,30 @@ import { timingSafeEqual } from 'crypto';
  */
 @Injectable()
 export class WebhookAuthGuard implements CanActivate {
-    constructor(private readonly configService: ConfigService) {}
+  constructor(private readonly configService: ConfigService) {}
 
-    canActivate(context: ExecutionContext): boolean {
-        const request = context.switchToHttp().getRequest();
-        const authHeader: string | undefined = request.headers['authorization'];
-        const secret = this.configService.get<string>('REVENUECAT_WEBHOOK_TOKEN');
+  canActivate(context: ExecutionContext): boolean {
+    const request = context.switchToHttp().getRequest<Request>();
+    const authHeader: string | undefined = request.headers.authorization;
+    const secret = this.configService.get<string>('REVENUECAT_WEBHOOK_TOKEN');
 
-        if (!secret) {
-            throw new UnauthorizedException('Webhook secret is not configured.');
-        }
-
-        const expected = `Bearer ${secret}`;
-        if (!authHeader || !this.safeCompare(authHeader, expected)) {
-            throw new UnauthorizedException('Invalid webhook token');
-        }
-
-        return true;
+    if (!secret) {
+      throw new UnauthorizedException('Webhook secret is not configured.');
     }
 
-    private safeCompare(a: string, b: string): boolean {
-        const bufA = Buffer.from(a);
-        const bufB = Buffer.from(b);
-        if (bufA.length !== bufB.length) return false;
-
-        return timingSafeEqual(bufA, bufB);
+    const expected = `Bearer ${secret}`;
+    if (!authHeader || !this.safeCompare(authHeader, expected)) {
+      throw new UnauthorizedException('Invalid webhook token');
     }
+
+    return true;
+  }
+
+  private safeCompare(a: string, b: string): boolean {
+    const bufA = Buffer.from(a);
+    const bufB = Buffer.from(b);
+    if (bufA.length !== bufB.length) return false;
+
+    return timingSafeEqual(bufA, bufB);
+  }
 }

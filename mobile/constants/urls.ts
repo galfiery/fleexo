@@ -1,6 +1,5 @@
-// Public pages (links/). Set it to the GitHub Pages address, without a
-// trailing slash, once they are published there: the paths are the same.
-export const LINKS_BASE_URL = "https://fleexo-app.vercel.app";
+// Public pages (links/), published on GitHub Pages. No trailing slash.
+export const LINKS_BASE_URL = "https://galfiery.github.io/fleexo";
 
 export const WEBSITE_URL = `${LINKS_BASE_URL}/`;
 export const PRIVACY_POLICY_URL = `${LINKS_BASE_URL}/en/privacy`;

@@ -1,5 +1,7 @@
 {
   "name": "@fleexo/mobile",
+  "description": "Fleexo mobile app to manage personal and shared expenses, built with Expo and React Native.",
+  "author": "Galfiery",
   "version": "1.4.6",
   "private": true,
   "license": "AGPL-3.0-only",

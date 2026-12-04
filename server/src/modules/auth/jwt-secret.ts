@@ -11,7 +11,9 @@ export function getJwtSecret(config: ConfigService): string {
   const secret = config.get<string>('JWT_SECRET')?.trim();
 
   if (!secret || secret.length < MIN_LENGTH) {
-    throw new Error(`JWT_SECRET must be set and at least ${MIN_LENGTH} characters long`);
+    throw new Error(
+      `JWT_SECRET must be set and at least ${MIN_LENGTH} characters long`,
+    );
   }
 
   return secret;

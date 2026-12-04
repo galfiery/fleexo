@@ -3,5 +3,10 @@
     "source.fixAll": "explicit",
     "source.organizeImports": "explicit",
     "source.sortMembers": "explicit"
-  }
+  },
+  "editor.formatOnSave": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  // Format only packages with their own Prettier config (server, mobile):
+  // the extension picks up the nearest .prettierrc and the local prettier.
+  "prettier.requireConfig": true
 }

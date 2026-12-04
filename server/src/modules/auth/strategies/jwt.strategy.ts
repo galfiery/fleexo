@@ -5,6 +5,12 @@ import { ConfigService } from '@nestjs/config';
 import { UsersService } from '../../users/users.service';
 import { getJwtSecret } from '../jwt-secret';
 
+/** The claims signed into an access token. */
+interface JwtPayload {
+  sub: string;
+  email: string;
+}
+
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
@@ -18,9 +24,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: any) {
+  async validate(payload: JwtPayload) {
     // A token outlives its account: reject it once that is gone or deactivated.
-    if (!(await this.usersService.isActiveUser(payload.sub))) throw new UnauthorizedException();
+    if (!(await this.usersService.isActiveUser(payload.sub)))
+      throw new UnauthorizedException();
 
     return { id: payload.sub, email: payload.email };
   }

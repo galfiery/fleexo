@@ -1,2 +1,2 @@
 import { UserBase } from '../../users/dto/user.dto';
-export interface GetGroupUsersResponseDto extends UserBase {}
+export type GetGroupUsersResponseDto = UserBase;

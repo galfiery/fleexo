@@ -4,8 +4,8 @@ import { FeedbackController } from './feedback.controller';
 import { FeedbackService } from './feedback.service';
 
 @Module({
-    imports: [MailModule],
-    controllers: [FeedbackController],
-    providers: [FeedbackService],
+  imports: [MailModule],
+  controllers: [FeedbackController],
+  providers: [FeedbackService],
 })
 export class FeedbackModule {}

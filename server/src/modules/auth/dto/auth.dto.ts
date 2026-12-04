@@ -1,4 +1,4 @@
-import { UserDetail } from "src/modules/users/dto/user.dto";
+import { UserDetail } from 'src/modules/users/dto/user.dto';
 
 export class LoginRequestDto {
   email: string;
@@ -49,4 +49,4 @@ export class ResetPasswordDto {
   newPassword: string;
 }
 
-export interface RegisterResponseDto extends LoginResponseDto {}
+export type RegisterResponseDto = LoginResponseDto;

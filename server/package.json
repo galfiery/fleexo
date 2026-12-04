@@ -1,5 +1,7 @@
 {
   "name": "@fleexo/server",
+  "description": "Fleexo REST API for expenses, budgets, groups and wallets, built with NestJS and MySQL.",
+  "author": "Galfiery",
   "version": "1.3.0",
   "private": true,
   "license": "AGPL-3.0-only",

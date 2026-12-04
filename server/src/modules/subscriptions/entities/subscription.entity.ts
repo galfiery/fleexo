@@ -38,7 +38,12 @@ export class Subscription {
   @Column({ type: 'varchar', length: 255 })
   status: SubscriptionStatus;
 
-  @Column({ name: 'payment_provider', type: 'varchar', length: 255, default: 'revenuecat' })
+  @Column({
+    name: 'payment_provider',
+    type: 'varchar',
+    length: 255,
+    default: 'revenuecat',
+  })
   paymentProvider: string;
 
   @Column({ name: 'provider_sub_id', type: 'varchar', length: 255 })
@@ -52,7 +57,12 @@ export class Subscription {
    * a `$RCAnonymousID:...` value if the only events seen so far predate the
    * user being identified to RevenueCat.
    */
-  @Column({ name: 'provider_app_user_id', type: 'varchar', length: 255, nullable: true })
+  @Column({
+    name: 'provider_app_user_id',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+  })
   providerAppUserId: string | null;
 
   @Column({ type: 'varchar', length: 20, nullable: true })
@@ -61,7 +71,12 @@ export class Subscription {
   @Column({ type: 'varchar', length: 20, nullable: true })
   environment: string | null;
 
-  @Column({ name: 'billing_period', type: 'varchar', length: 10, nullable: true })
+  @Column({
+    name: 'billing_period',
+    type: 'varchar',
+    length: 10,
+    nullable: true,
+  })
   billingPeriod: BillingPeriod | null;
 
   @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })

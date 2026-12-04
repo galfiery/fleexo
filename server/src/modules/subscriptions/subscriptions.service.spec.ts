@@ -29,9 +29,13 @@ describe('SubscriptionsService', () => {
       save: jest.fn(async (x: any) => x),
       create: jest.fn((x: any) => x),
     };
-    const notificationsService: any = { create: jest.fn().mockResolvedValue(undefined) };
+    const notificationsService: any = {
+      create: jest.fn().mockResolvedValue(undefined),
+    };
     const usersService: any = {
-      findById: jest.fn(async (id: string) => (id === INTERNAL_USER_ID ? { id: INTERNAL_USER_ID } : null)),
+      findById: jest.fn(async (id: string) =>
+        id === INTERNAL_USER_ID ? { id: INTERNAL_USER_ID } : null,
+      ),
     };
     const configService: any = { get: jest.fn().mockReturnValue(undefined) };
 
@@ -43,7 +47,14 @@ describe('SubscriptionsService', () => {
       configService,
     );
 
-    return { service, subscriptionsRepository, webhookEventsRepository, notificationsService, usersService, configService };
+    return {
+      service,
+      subscriptionsRepository,
+      webhookEventsRepository,
+      notificationsService,
+      usersService,
+      configService,
+    };
   }
 
   afterEach(() => {
@@ -52,7 +63,8 @@ describe('SubscriptionsService', () => {
 
   describe('reconcileWithRevenueCat', () => {
     it('falls back to the local mirror without calling RevenueCat when no secret API key is configured', async () => {
-      const { service, subscriptionsRepository, configService } = buildService();
+      const { service, subscriptionsRepository, configService } =
+        buildService();
       configService.get.mockReturnValue(undefined);
       subscriptionsRepository.findOne.mockResolvedValue(null);
 
@@ -63,7 +75,8 @@ describe('SubscriptionsService', () => {
     });
 
     it('self-heals the local mirror when RevenueCat reports an active entitlement the mirror missed', async () => {
-      const { service, subscriptionsRepository, configService } = buildService();
+      const { service, subscriptionsRepository, configService } =
+        buildService();
       configService.get.mockReturnValue('secret-key');
       subscriptionsRepository.findOne
         .mockResolvedValueOnce(null) // lookup inside upsert
@@ -78,14 +91,18 @@ describe('SubscriptionsService', () => {
           subscriber: {
             entitlements: {
               premium: {
-                expires_date: new Date(Date.now() + 1000 * 60 * 60 * 24 * 20).toISOString(),
+                expires_date: new Date(
+                  Date.now() + 1000 * 60 * 60 * 24 * 20,
+                ).toISOString(),
                 product_identifier: 'monthly_premium',
                 purchase_date: new Date().toISOString(),
               },
             },
             subscriptions: {
               monthly_premium: {
-                expires_date: new Date(Date.now() + 1000 * 60 * 60 * 24 * 20).toISOString(),
+                expires_date: new Date(
+                  Date.now() + 1000 * 60 * 60 * 24 * 20,
+                ).toISOString(),
                 purchase_date: new Date().toISOString(),
                 store: 'app_store',
                 is_sandbox: false,
@@ -99,12 +116,16 @@ describe('SubscriptionsService', () => {
 
       expect(plan).toBe(SubscriptionPlan.PREMIUM);
       expect(subscriptionsRepository.save).toHaveBeenCalledWith(
-        expect.objectContaining({ userId: INTERNAL_USER_ID, status: SubscriptionStatus.ACTIVE }),
+        expect.objectContaining({
+          userId: INTERNAL_USER_ID,
+          status: SubscriptionStatus.ACTIVE,
+        }),
       );
     });
 
     it('leaves the local mirror untouched when RevenueCat has no active entitlement either', async () => {
-      const { service, subscriptionsRepository, configService } = buildService();
+      const { service, subscriptionsRepository, configService } =
+        buildService();
       configService.get.mockReturnValue('secret-key');
       subscriptionsRepository.findOne.mockResolvedValue(null);
 
@@ -120,7 +141,8 @@ describe('SubscriptionsService', () => {
     });
 
     it('falls back to the local mirror when the RevenueCat API call fails', async () => {
-      const { service, subscriptionsRepository, configService } = buildService();
+      const { service, subscriptionsRepository, configService } =
+        buildService();
       configService.get.mockReturnValue('secret-key');
       subscriptionsRepository.findOne.mockResolvedValue(null);
       mockedAxios.get.mockRejectedValue(new Error('network error'));
@@ -133,7 +155,9 @@ describe('SubscriptionsService', () => {
   });
 
   describe('handleWebhookEvent', () => {
-    function buildEvent(overrides: Partial<RevenueCatWebhookEvent> = {}): RevenueCatWebhookEvent {
+    function buildEvent(
+      overrides: Partial<RevenueCatWebhookEvent> = {},
+    ): RevenueCatWebhookEvent {
       return {
         id: 'evt-1',
         type: RevenueCatEventType.INITIAL_PURCHASE,
@@ -172,7 +196,10 @@ describe('SubscriptionsService', () => {
       await service.handleWebhookEvent(buildEvent());
 
       expect(subscriptionsRepository.save).toHaveBeenCalledWith(
-        expect.objectContaining({ createdAt: expect.any(Date), updatedAt: expect.any(Date) }),
+        expect.objectContaining({
+          createdAt: expect.any(Date),
+          updatedAt: expect.any(Date),
+        }),
       );
     });
 
@@ -193,7 +220,9 @@ describe('SubscriptionsService', () => {
         lastEventAt: new Date(Date.now() - 1000 * 60),
       });
 
-      await service.handleWebhookEvent(buildEvent({ id: 'evt-2', type: RevenueCatEventType.RENEWAL }));
+      await service.handleWebhookEvent(
+        buildEvent({ id: 'evt-2', type: RevenueCatEventType.RENEWAL }),
+      );
 
       expect(subscriptionsRepository.update).toHaveBeenCalledWith(
         { id: 'existing-id' },
@@ -208,9 +237,13 @@ describe('SubscriptionsService', () => {
       subscriptionsRepository.findOne.mockResolvedValue(null);
       const dbError = new Error("Data too long for column 'plan_id' at row 1");
       subscriptionsRepository.save.mockRejectedValue(dbError);
-      const errorSpy = jest.spyOn((service as any).logger, 'error').mockImplementation(() => undefined);
+      const errorSpy = jest
+        .spyOn((service as any).logger, 'error')
+        .mockImplementation(() => undefined);
 
-      await expect(service.handleWebhookEvent(buildEvent())).rejects.toThrow(dbError);
+      await expect(service.handleWebhookEvent(buildEvent())).rejects.toThrow(
+        dbError,
+      );
 
       expect(errorSpy).toHaveBeenCalledWith(
         expect.stringContaining('evt-1'),
@@ -219,7 +252,8 @@ describe('SubscriptionsService', () => {
     });
 
     it('ignores events with no app_user_id without touching the subscriptions repository', async () => {
-      const { service, subscriptionsRepository, webhookEventsRepository } = buildService();
+      const { service, subscriptionsRepository, webhookEventsRepository } =
+        buildService();
 
       await service.handleWebhookEvent(buildEvent({ app_user_id: '' }));
 
@@ -232,9 +266,16 @@ describe('SubscriptionsService', () => {
     });
 
     it('does not write a RevenueCat anonymous id into subscriptions.user_id', async () => {
-      const { service, subscriptionsRepository, webhookEventsRepository, usersService } = buildService();
+      const {
+        service,
+        subscriptionsRepository,
+        webhookEventsRepository,
+        usersService,
+      } = buildService();
 
-      await service.handleWebhookEvent(buildEvent({ app_user_id: RC_ANONYMOUS_ID }));
+      await service.handleWebhookEvent(
+        buildEvent({ app_user_id: RC_ANONYMOUS_ID }),
+      );
 
       expect(usersService.findById).not.toHaveBeenCalledWith(RC_ANONYMOUS_ID);
       expect(subscriptionsRepository.save).not.toHaveBeenCalled();
@@ -249,7 +290,10 @@ describe('SubscriptionsService', () => {
       subscriptionsRepository.findOne.mockResolvedValue(null);
 
       await service.handleWebhookEvent(
-        buildEvent({ app_user_id: RC_ANONYMOUS_ID, original_app_user_id: INTERNAL_USER_ID }),
+        buildEvent({
+          app_user_id: RC_ANONYMOUS_ID,
+          original_app_user_id: INTERNAL_USER_ID,
+        }),
       );
 
       expect(usersService.findById).toHaveBeenCalledWith(INTERNAL_USER_ID);
@@ -259,9 +303,12 @@ describe('SubscriptionsService', () => {
     });
 
     it('records unresolved when app_user_id is a well-formed UUID but matches no known user', async () => {
-      const { service, subscriptionsRepository, webhookEventsRepository } = buildService();
+      const { service, subscriptionsRepository, webhookEventsRepository } =
+        buildService();
 
-      await service.handleWebhookEvent(buildEvent({ app_user_id: OTHER_INTERNAL_USER_ID }));
+      await service.handleWebhookEvent(
+        buildEvent({ app_user_id: OTHER_INTERNAL_USER_ID }),
+      );
 
       expect(subscriptionsRepository.save).not.toHaveBeenCalled();
       const [, updatePayload] = webhookEventsRepository.update.mock.calls[0];
@@ -269,7 +316,8 @@ describe('SubscriptionsService', () => {
     });
 
     it('skips a redelivered event that already reached a terminal status, without touching subscriptions', async () => {
-      const { service, subscriptionsRepository, webhookEventsRepository } = buildService();
+      const { service, subscriptionsRepository, webhookEventsRepository } =
+        buildService();
       webhookEventsRepository.save.mockRejectedValue({ code: 'ER_DUP_ENTRY' });
       webhookEventsRepository.findOne.mockResolvedValue({
         id: 'ledger-1',
@@ -284,7 +332,8 @@ describe('SubscriptionsService', () => {
     });
 
     it('reprocesses a redelivered event whose previous attempt only reached FAILED', async () => {
-      const { service, subscriptionsRepository, webhookEventsRepository } = buildService();
+      const { service, subscriptionsRepository, webhookEventsRepository } =
+        buildService();
       webhookEventsRepository.save.mockRejectedValue({ code: 'ER_DUP_ENTRY' });
       webhookEventsRepository.findOne.mockResolvedValue({
         id: 'ledger-1',
@@ -300,7 +349,8 @@ describe('SubscriptionsService', () => {
     });
 
     it('ignores a stale/out-of-order event older than the last event already applied', async () => {
-      const { service, subscriptionsRepository, webhookEventsRepository } = buildService();
+      const { service, subscriptionsRepository, webhookEventsRepository } =
+        buildService();
       const now = Date.now();
       subscriptionsRepository.findOne.mockResolvedValue({
         id: 'existing-id',
@@ -308,7 +358,9 @@ describe('SubscriptionsService', () => {
         lastEventAt: new Date(now),
       });
 
-      await service.handleWebhookEvent(buildEvent({ event_timestamp_ms: now - 1000 * 60 * 60 }));
+      await service.handleWebhookEvent(
+        buildEvent({ event_timestamp_ms: now - 1000 * 60 * 60 }),
+      );
 
       expect(subscriptionsRepository.update).not.toHaveBeenCalled();
       expect(subscriptionsRepository.save).not.toHaveBeenCalled();

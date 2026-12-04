@@ -15,28 +15,40 @@ describe('JWT secret', () => {
     else process.env.JWT_SECRET = original;
   });
 
-  const config = (value?: string) => ({ get: () => value }) as unknown as ConfigService;
+  const config = (value?: string) =>
+    ({ get: () => value }) as unknown as ConfigService;
 
-  it.each([undefined, '', '   ', 'supersecretkey', 'x'.repeat(31), ` ${'x'.repeat(31)} `])(
-    'rejects %p',
-    (value) => {
-      expect(() => getJwtSecret(config(value))).toThrow('JWT_SECRET');
-    },
-  );
+  it.each([
+    undefined,
+    '',
+    '   ',
+    'supersecretkey',
+    'x'.repeat(31),
+    ` ${'x'.repeat(31)} `,
+  ])('rejects %p', (value) => {
+    expect(() => getJwtSecret(config(value))).toThrow('JWT_SECRET');
+  });
 
   it('accepts a long enough secret, without surrounding whitespace', () => {
-    expect(getJwtSecret(config(` ${strong}
-`))).toBe(strong);
+    expect(
+      getJwtSecret(
+        config(` ${strong}
+`),
+      ),
+    ).toBe(strong);
   });
 
   // Uses AuthModule's real JwtModule import, without the rest of the module
   // (which needs a database).
   const boot = () => {
-    const jwtModule = (Reflect.getMetadata('imports', AuthModule) as any[]).find(
-      (i) => i?.module === JwtModule,
-    );
+    const jwtModule = (
+      Reflect.getMetadata('imports', AuthModule) as any[]
+    ).find((i) => i?.module === JwtModule);
     return Test.createTestingModule({
-      imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }), jwtModule],
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+        jwtModule,
+      ],
       providers: [JwtStrategy, { provide: UsersService, useValue: {} }],
     }).compile();
   };
@@ -47,9 +59,11 @@ describe('JWT secret', () => {
 
     const token = module.get(JwtService).sign({ sub: 'user-1' });
     const strategySecret = await new Promise<string>((resolve) =>
-      (module.get(JwtStrategy) as any)._secretOrKeyProvider(null, token, (_e: any, key: string) =>
-        resolve(key),
-      ),
+      module
+        .get(JwtStrategy)
+        ._secretOrKeyProvider(null, token, (_e: any, key: string) =>
+          resolve(key),
+        ),
     );
 
     await expect(

@@ -9,26 +9,21 @@ import { UserDetail } from '../users/dto/user.dto';
 @Controller('user-settings')
 @UseGuards(JwtAuthGuard)
 export class UserSettingsController {
-    constructor(
-        private readonly userSettingsService: UserSettingsService,
-    ) {}
+  constructor(private readonly userSettingsService: UserSettingsService) {}
 
-    @Get()
-    async getAll(
-        @CurrentUser() user: User,
-    ): Promise<UserSettings> {
-        return this.userSettingsService.getUserSettingsByUserId(user.id);
-    }
+  @Get()
+  async getAll(@CurrentUser() user: User): Promise<UserSettings> {
+    return this.userSettingsService.getUserSettingsByUserId(user.id);
+  }
 
-    @Patch()
-    async update(
-        @CurrentUser() user: User,
-        @Body() payload: UpdateUserSettingsDto,
-    ): Promise<UserDetail> {
-        return this.userSettingsService.updateUserSettingsByUserId(
-            user.id,
-            payload,
-        );
-    }
-
+  @Patch()
+  async update(
+    @CurrentUser() user: User,
+    @Body() payload: UpdateUserSettingsDto,
+  ): Promise<UserDetail> {
+    return this.userSettingsService.updateUserSettingsByUserId(
+      user.id,
+      payload,
+    );
+  }
 }

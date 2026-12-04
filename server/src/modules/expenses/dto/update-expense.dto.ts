@@ -13,16 +13,16 @@
  * failed expense_owner_fk).
  */
 export class UpdateExpenseRequestDto {
-    description?: string;
-    categoryId?: string;
-    amount?: number;
-    isIncome?: boolean;
-    /** Optional — omitted, null, or blank keeps the expense's current
-     * currency; see ExpensesService.resolveCurrencyId. Never persisted
-     * as-is when blank: expenses.currency_id is a NOT NULL FK to
-     * currencies.id. */
-    currencyId?: string | null;
-    date?: string;
-    budgetId?: string | null;
-    walletId?: string | null;
+  description?: string;
+  categoryId?: string;
+  amount?: number;
+  isIncome?: boolean;
+  /** Optional — omitted, null, or blank keeps the expense's current
+   * currency; see ExpensesService.resolveCurrencyId. Never persisted
+   * as-is when blank: expenses.currency_id is a NOT NULL FK to
+   * currencies.id. */
+  currencyId?: string | null;
+  date?: string;
+  budgetId?: string | null;
+  walletId?: string | null;
 }

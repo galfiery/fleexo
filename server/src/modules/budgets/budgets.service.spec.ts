@@ -16,7 +16,9 @@ function buildService(overrides: { budget?: any; spentTotal?: string } = {}) {
       select: jest.fn().mockReturnThis(),
       from: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
-      getRawOne: jest.fn().mockResolvedValue({ total: overrides.spentTotal ?? '90' }),
+      getRawOne: jest
+        .fn()
+        .mockResolvedValue({ total: overrides.spentTotal ?? '90' }),
     })),
   };
 
@@ -28,20 +30,29 @@ function buildService(overrides: { budget?: any; spentTotal?: string } = {}) {
 
   const expensesService: any = {};
   const usersService: any = {
-    findById: jest.fn().mockResolvedValue({ id: 'user-1', currency: { symbol: '€' } }),
+    findById: jest
+      .fn()
+      .mockResolvedValue({ id: 'user-1', currency: { symbol: '€' } }),
   };
   const notificationsService: any = {
     create: jest.fn().mockResolvedValue(undefined),
   };
 
-  const service = new BudgetsService(budgetRepository, expensesService, usersService, notificationsService);
+  const service = new BudgetsService(
+    budgetRepository,
+    expensesService,
+    usersService,
+    notificationsService,
+  );
 
   return { service, budgetRepository, usersService, notificationsService };
 }
 
 describe('BudgetsService.checkThreshold', () => {
   it('fires BUDGET_THRESHOLD_WARNING once spend reaches 90% of the limit', async () => {
-    const { service, budgetRepository, notificationsService } = buildService({ spentTotal: '90' });
+    const { service, budgetRepository, notificationsService } = buildService({
+      spentTotal: '90',
+    });
 
     await service.checkThreshold('budget-1');
 
@@ -50,11 +61,15 @@ describe('BudgetsService.checkThreshold', () => {
       NotificationType.BUDGET_THRESHOLD_WARNING,
       expect.objectContaining({ budgetName: 'Groceries', percent: '90' }),
     );
-    expect(budgetRepository.update).toHaveBeenCalledWith('budget-1', { thresholdNotified: true });
+    expect(budgetRepository.update).toHaveBeenCalledWith('budget-1', {
+      thresholdNotified: true,
+    });
   });
 
   it('does not notify when spend is below 90%', async () => {
-    const { service, notificationsService } = buildService({ spentTotal: '89.99' });
+    const { service, notificationsService } = buildService({
+      spentTotal: '89.99',
+    });
 
     await service.checkThreshold('budget-1');
 
@@ -135,7 +150,12 @@ function buildManagementService(budget: any) {
   const usersService: any = { findById: jest.fn() };
   const notificationsService: any = { create: jest.fn() };
 
-  const service = new BudgetsService(budgetRepository, expensesService, usersService, notificationsService);
+  const service = new BudgetsService(
+    budgetRepository,
+    expensesService,
+    usersService,
+    notificationsService,
+  );
 
   return { service, budgetRepository, expensesService, queryBuilder };
 }
@@ -150,7 +170,13 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
     type: 'standard',
     walletId: 'wallet-1',
     categoryId: 'cat-food',
-    category: { id: 'cat-food', code: 'food', description: 'Food', icon: '🍔', color: '#000' },
+    category: {
+      id: 'cat-food',
+      code: 'food',
+      description: 'Food',
+      icon: '🍔',
+      color: '#000',
+    },
     dayOfMonth: 1,
     startDate: new Date('2026-09-01T12:00:00.000Z'),
     endDate: new Date('2026-09-30T12:00:00.000Z'),
@@ -181,7 +207,9 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
 
   describe('update', () => {
     it('updates only the requested fields, leaving ownerId and isActive untouched', async () => {
-      const { service, budgetRepository } = buildManagementService({ ...baseBudget });
+      const { service, budgetRepository } = buildManagementService({
+        ...baseBudget,
+      });
 
       await service.update('budget-1', 'user-1', { amount: 150 } as any);
 
@@ -193,7 +221,9 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
     });
 
     it('ignores an ownerId/isActive injected into the request body — only the whitelisted fields are ever read', async () => {
-      const { service, budgetRepository } = buildManagementService({ ...baseBudget });
+      const { service, budgetRepository } = buildManagementService({
+        ...baseBudget,
+      });
 
       await service.update('budget-1', 'user-1', {
         amount: 200,
@@ -206,8 +236,11 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
       expect(saved.isActive).toBe(true);
     });
 
-    it('rejects modifying another user\'s budget', async () => {
-      const { service } = buildManagementService({ ...baseBudget, ownerId: 'real-owner' });
+    it("rejects modifying another user's budget", async () => {
+      const { service } = buildManagementService({
+        ...baseBudget,
+        ownerId: 'real-owner',
+      });
 
       await expect(
         service.update('budget-1', 'someone-else', { amount: 150 } as any),
@@ -225,7 +258,10 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
 
   describe('pause / resume', () => {
     it('pause deactivates an active budget', async () => {
-      const { service, budgetRepository } = buildManagementService({ ...baseBudget, isActive: true });
+      const { service, budgetRepository } = buildManagementService({
+        ...baseBudget,
+        isActive: true,
+      });
 
       await service.pause('budget-1', 'user-1');
 
@@ -240,10 +276,11 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
     // check ownership and isActive. They now use a lightweight findOne
     // instead, and never touch the heavy createQueryBuilder path at all.
     it('uses the lightweight findOne, not the heavy createQueryBuilder/joins path', async () => {
-      const { service, budgetRepository, queryBuilder } = buildManagementService({
-        ...baseBudget,
-        isActive: true,
-      });
+      const { service, budgetRepository, queryBuilder } =
+        buildManagementService({
+          ...baseBudget,
+          isActive: true,
+        });
 
       await service.pause('budget-1', 'user-1');
       await service.resume('budget-1', 'user-1');
@@ -257,7 +294,10 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
     });
 
     it('pause is a no-op when already paused', async () => {
-      const { service, budgetRepository } = buildManagementService({ ...baseBudget, isActive: false });
+      const { service, budgetRepository } = buildManagementService({
+        ...baseBudget,
+        isActive: false,
+      });
 
       await service.pause('budget-1', 'user-1');
 
@@ -265,7 +305,10 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
     });
 
     it('resume reactivates a paused budget', async () => {
-      const { service, budgetRepository } = buildManagementService({ ...baseBudget, isActive: false });
+      const { service, budgetRepository } = buildManagementService({
+        ...baseBudget,
+        isActive: false,
+      });
 
       await service.resume('budget-1', 'user-1');
 
@@ -276,15 +319,21 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
     });
 
     it('resume is a no-op when already active', async () => {
-      const { service, budgetRepository } = buildManagementService({ ...baseBudget, isActive: true });
+      const { service, budgetRepository } = buildManagementService({
+        ...baseBudget,
+        isActive: true,
+      });
 
       await service.resume('budget-1', 'user-1');
 
       expect(budgetRepository.update).not.toHaveBeenCalled();
     });
 
-    it('rejects pausing another user\'s budget', async () => {
-      const { service, budgetRepository } = buildManagementService({ ...baseBudget, ownerId: 'real-owner' });
+    it("rejects pausing another user's budget", async () => {
+      const { service, budgetRepository } = buildManagementService({
+        ...baseBudget,
+        ownerId: 'real-owner',
+      });
 
       await expect(service.pause('budget-1', 'someone-else')).rejects.toThrow(
         `You don't have access to this budget`,
@@ -292,7 +341,7 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
       expect(budgetRepository.update).not.toHaveBeenCalled();
     });
 
-    it('rejects resuming another user\'s budget', async () => {
+    it("rejects resuming another user's budget", async () => {
       const { service, budgetRepository } = buildManagementService({
         ...baseBudget,
         ownerId: 'real-owner',
@@ -308,7 +357,8 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
 
   describe('remove', () => {
     it('clears budgetId off its expenses before removing the budget', async () => {
-      const { service, budgetRepository, expensesService } = buildManagementService({ ...baseBudget });
+      const { service, budgetRepository, expensesService } =
+        buildManagementService({ ...baseBudget });
 
       await service.remove('budget-1', 'user-1');
 
@@ -316,8 +366,11 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
       expect(budgetRepository.remove).toHaveBeenCalled();
     });
 
-    it('rejects deleting another user\'s budget', async () => {
-      const { service, budgetRepository } = buildManagementService({ ...baseBudget, ownerId: 'real-owner' });
+    it("rejects deleting another user's budget", async () => {
+      const { service, budgetRepository } = buildManagementService({
+        ...baseBudget,
+        ownerId: 'real-owner',
+      });
 
       await expect(service.remove('budget-1', 'someone-else')).rejects.toThrow(
         `You don't have access to this budget`,

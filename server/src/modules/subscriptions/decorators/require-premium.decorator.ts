@@ -9,5 +9,5 @@ import { PremiumGuard } from '../guards/premium.guard';
  * decided, e.g. `@RequirePremium() @Post('export/pdf') ...`.
  */
 export function RequirePremium() {
-    return applyDecorators(UseGuards(JwtAuthGuard, PremiumGuard));
+  return applyDecorators(UseGuards(JwtAuthGuard, PremiumGuard));
 }

@@ -67,8 +67,14 @@ describe('UsersService.createUser', () => {
   ])('keeps the %s of a social sign-up', async (key, value) => {
     const { service, manager } = buildService();
 
-    await service.createUser({ ...base, password: null, [key]: value }, manager);
+    await service.createUser(
+      { ...base, password: null, [key]: value },
+      manager,
+    );
 
-    expect(manager.save.mock.calls[0][1]).toMatchObject({ [key]: value, password: undefined });
+    expect(manager.save.mock.calls[0][1]).toMatchObject({
+      [key]: value,
+      password: undefined,
+    });
   });
 });

@@ -14,7 +14,9 @@ function buildService() {
   };
   const usersService: any = {
     updateUserPassword: jest.fn().mockResolvedValue(true),
-    findById: jest.fn().mockResolvedValue({ id: 'user-1', email: 'a@b.c', firstName: 'A' }),
+    findById: jest
+      .fn()
+      .mockResolvedValue({ id: 'user-1', email: 'a@b.c', firstName: 'A' }),
   };
   const mailService: any = {
     sendPasswordChangedNotification: jest.fn().mockResolvedValue(undefined),
@@ -46,15 +48,18 @@ describe('AuthService.resetPassword', () => {
     ['an array', { token: ['valid-token'] }],
     ['a number', { token: 1 }],
     ['a boolean', { token: true }],
-  ])('rejects a token that is %s, without querying or changing anything', async (_label, body) => {
-    const { service, resetTokenRepo, usersService } = buildService();
+  ])(
+    'rejects a token that is %s, without querying or changing anything',
+    async (_label, body) => {
+      const { service, resetTokenRepo, usersService } = buildService();
 
-    await expect(
-      service.resetPassword({ ...body, newPassword: 'new-password' } as any),
-    ).resolves.toBe(false);
-    expect(resetTokenRepo.findOne).not.toHaveBeenCalled();
-    expect(usersService.updateUserPassword).not.toHaveBeenCalled();
-  });
+      await expect(
+        service.resetPassword({ ...body, newPassword: 'new-password' } as any),
+      ).resolves.toBe(false);
+      expect(resetTokenRepo.findOne).not.toHaveBeenCalled();
+      expect(usersService.updateUserPassword).not.toHaveBeenCalled();
+    },
+  );
 
   it('rejects a missing body', async () => {
     const { service, resetTokenRepo } = buildService();
@@ -67,13 +72,22 @@ describe('AuthService.resetPassword', () => {
     const { service, resetTokenRepo, usersService } = buildService();
 
     await expect(
-      service.resetPassword({ token: 'valid-token', newPassword: 'new-password' }),
+      service.resetPassword({
+        token: 'valid-token',
+        newPassword: 'new-password',
+      }),
     ).resolves.toBe(true);
     expect(resetTokenRepo.findOne).toHaveBeenCalledWith({
       where: { token: 'valid-token', used: false },
     });
-    expect(usersService.updateUserPassword).toHaveBeenCalledWith('user-1', 'new-password');
-    expect(resetTokenRepo.update).toHaveBeenCalledWith({ id: 'rt-1' }, { used: true });
+    expect(usersService.updateUserPassword).toHaveBeenCalledWith(
+      'user-1',
+      'new-password',
+    );
+    expect(resetTokenRepo.update).toHaveBeenCalledWith(
+      { id: 'rt-1' },
+      { used: true },
+    );
   });
 
   it('rejects an expired token', async () => {
@@ -106,9 +120,12 @@ describe('AuthService registration', () => {
   function setup() {
     const manager = {};
     const usersService: any = {
-      createUser: jest.fn().mockResolvedValue({ id: 'new-user', email: 'ada@example.com' }),
+      createUser: jest
+        .fn()
+        .mockResolvedValue({ id: 'new-user', email: 'ada@example.com' }),
     };
-    const plain = (value: any) => String(value).normalize('NFD').replace(/\p{M}/gu, '');
+    const plain = (value: any) =>
+      String(value).normalize('NFD').replace(/\p{M}/gu, '');
     const pending: any = {
       attempts: 0,
       id: 'verification-1',
@@ -120,7 +137,10 @@ describe('AuthService registration', () => {
       // Like TypeORM, ignores undefined/null conditions; like the database, accents.
       find: jest.fn(async ({ where }: any) =>
         Object.entries(where).every(
-          ([key, value]) => value === undefined || value === null || plain(pending[key]) === plain(value),
+          ([key, value]) =>
+            value === undefined ||
+            value === null ||
+            plain(pending[key]) === plain(value),
         )
           ? [pending]
           : [],
@@ -161,7 +181,14 @@ describe('AuthService registration', () => {
       {} as any,
     );
 
-    return { service, usersService, jwtService, manager, emailVerificationRepo, pending };
+    return {
+      service,
+      usersService,
+      jwtService,
+      manager,
+      emailVerificationRepo,
+      pending,
+    };
   }
 
   it('only forwards the registration fields', async () => {
@@ -180,29 +207,38 @@ describe('AuthService registration', () => {
       },
       manager,
     );
-    expect(jwtService.sign).toHaveBeenCalledWith({ sub: 'new-user', email: 'ada@example.com' });
+    expect(jwtService.sign).toHaveBeenCalledWith({
+      sub: 'new-user',
+      email: 'ada@example.com',
+    });
   });
 
-  it.each([[undefined], [null], [''], ['   '], [123456], [{}], [['123456']], ['000000']])(
-    'rejects the code %j without creating an account',
-    async (token: any) => {
-      const { service, usersService } = setup();
+  it.each([
+    [undefined],
+    [null],
+    [''],
+    ['   '],
+    [123456],
+    [{}],
+    [['123456']],
+    ['000000'],
+  ])('rejects the code %j without creating an account', async (token: any) => {
+    const { service, usersService } = setup();
 
-      await expect(service.verifyEmailAndRegister(token, { ...body })).rejects.toThrow(
-        UnauthorizedException,
-      );
-      expect(usersService.createUser).not.toHaveBeenCalled();
-    },
-  );
+    await expect(
+      service.verifyEmailAndRegister(token, { ...body }),
+    ).rejects.toThrow(UnauthorizedException);
+    expect(usersService.createUser).not.toHaveBeenCalled();
+  });
 
   it.each([[undefined], [null], [''], [{}], ['someone@example.com']])(
     'rejects a valid code for the email %j',
     async (email: any) => {
       const { service, usersService } = setup();
 
-      await expect(service.verifyEmailAndRegister('123456', { ...body, email })).rejects.toThrow(
-        UnauthorizedException,
-      );
+      await expect(
+        service.verifyEmailAndRegister('123456', { ...body, email }),
+      ).rejects.toThrow(UnauthorizedException);
       expect(usersService.createUser).not.toHaveBeenCalled();
     },
   );
@@ -211,9 +247,9 @@ describe('AuthService registration', () => {
     const { service, usersService, pending } = setup();
     pending.expiresAt = new Date(Date.now() - 1);
 
-    await expect(service.verifyEmailAndRegister('123456', { ...body })).rejects.toThrow(
-      UnauthorizedException,
-    );
+    await expect(
+      service.verifyEmailAndRegister('123456', { ...body }),
+    ).rejects.toThrow(UnauthorizedException);
     expect(usersService.createUser).not.toHaveBeenCalled();
   });
 
@@ -221,16 +257,18 @@ describe('AuthService registration', () => {
     const { service, usersService, pending } = setup();
     pending.email = 'ada@exämple.com';
 
-    await expect(service.verifyEmailAndRegister('123456', { ...body })).rejects.toThrow(
-      UnauthorizedException,
-    );
+    await expect(
+      service.verifyEmailAndRegister('123456', { ...body }),
+    ).rejects.toThrow(UnauthorizedException);
     expect(usersService.createUser).not.toHaveBeenCalled();
   });
 
   it('accepts the right code after a few wrong ones', async () => {
     const { service, usersService } = setup();
     for (let i = 0; i < 4; i++) {
-      await expect(service.verifyEmailAndRegister('000000', { ...body })).rejects.toThrow();
+      await expect(
+        service.verifyEmailAndRegister('000000', { ...body }),
+      ).rejects.toThrow();
     }
 
     await service.verifyEmailAndRegister('123456', { ...body });
@@ -240,12 +278,14 @@ describe('AuthService registration', () => {
   it('refuses even the right code after five wrong ones', async () => {
     const { service, usersService } = setup();
     for (let i = 0; i < 5; i++) {
-      await expect(service.verifyEmailAndRegister('000000', { ...body })).rejects.toThrow();
+      await expect(
+        service.verifyEmailAndRegister('000000', { ...body }),
+      ).rejects.toThrow();
     }
 
-    await expect(service.verifyEmailAndRegister('123456', { ...body })).rejects.toThrow(
-      UnauthorizedException,
-    );
+    await expect(
+      service.verifyEmailAndRegister('123456', { ...body }),
+    ).rejects.toThrow(UnauthorizedException);
     expect(usersService.createUser).not.toHaveBeenCalled();
   });
 
@@ -254,6 +294,8 @@ describe('AuthService registration', () => {
 
     await service.verifyEmailAndRegister('123456', { ...body });
 
-    expect(emailVerificationRepo.delete).toHaveBeenCalledWith({ email: 'ada@example.com' });
+    expect(emailVerificationRepo.delete).toHaveBeenCalledWith({
+      email: 'ada@example.com',
+    });
   });
 });
