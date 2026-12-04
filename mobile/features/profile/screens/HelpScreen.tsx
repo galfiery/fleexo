@@ -1,7 +1,7 @@
 import GlassCard from "@/components/ui/GlassCard";
 import { useTheme } from "@/features/theme/useTheme";
 import { ChevronDown, ChevronRight, Mail } from "lucide-react-native";
-import React, { useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Linking,
@@ -50,7 +50,7 @@ export default function HelpScreen() {
   };
 
   const handleContactEmail = () => {
-    Linking.openURL("mailto:developerunrealfarm@gmail.com");
+    Linking.openURL("mailto:galfieridev@gmail.com");
   };
 
   return (
@@ -86,7 +86,7 @@ export default function HelpScreen() {
               <Text
                 style={[styles.contactValue, { color: colors.primaryMuted }]}
               >
-                developerunrealfarm@gmail.com
+                galfieridev@gmail.com
               </Text>
             </View>
             <ChevronRight size={18} color={colors.textMuted} />
