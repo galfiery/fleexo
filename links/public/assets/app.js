@@ -9,11 +9,13 @@
     de: { home: 'Verwalte deine Ausgaben, allein oder in der Gruppe.', invite: 'Du wurdest in eine Gruppe eingeladen', reset: 'Passwort zurücksetzen', openHint: 'Falls sich die App nicht von selbst öffnet, tippe auf den Button.', open: 'Fleexo öffnen', install: 'Du hast die App noch nicht? Installiere sie und öffne diesen Link erneut.', invalid: 'Dieser Link ist ungültig oder unvollständig.', privacy: 'Datenschutz', terms: 'Nutzungsbedingungen', support: 'Support' },
   };
 
-  // Only ids we generate may reach the app: nothing else is put in a deep link.
+  // Only tokens we generate may reach the app: nothing else is put in a deep link.
   var UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  // Group invite token: 32 random bytes in base64url (GroupInvitesService).
+  var INVITE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
   var LINKS = {
-    invite: { param: 'groupId', url: 'fleexo://invite/' },
-    reset: { param: 'token', url: 'fleexo://reset-password?token=' },
+    invite: { param: 'token', format: INVITE_TOKEN, url: 'fleexo://invite/' },
+    reset: { param: 'token', format: UUID, url: 'fleexo://reset-password?token=' },
   };
 
   var lang = (navigator.languages || [navigator.language])
@@ -32,7 +34,7 @@
   if (!link) return;
 
   var value = new URLSearchParams(location.search).get(link.param) || '';
-  if (!UUID.test(value)) {
+  if (!link.format.test(value)) {
     document.getElementById('valid').hidden = true;
     document.getElementById('invalid').hidden = false;
     return;

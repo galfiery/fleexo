@@ -9,6 +9,7 @@ import { ExpensesModule } from '../expenses/expenses.module';
 import { ExpenseHasUserModule } from '../expense-has-users/expense-has-users.module';
 import { CurrenciesModule } from '../currencies/currencies.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { GroupInvitesModule } from '../group-invites/group-invites.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     ExpenseHasUserModule,
     CurrenciesModule,
     NotificationsModule,
+    GroupInvitesModule,
   ],
   controllers: [GroupsController],
   providers: [GroupsService],

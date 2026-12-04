@@ -2,7 +2,7 @@
   "expo": {
     "name": "Fleexo",
     "slug": "Fleexo",
-    "version": "1.4.6",
+    "version": "1.4.7",
     "orientation": "portrait",
     "icon": "./assets/images/fleexo-icon-03.png",
     "scheme": "com.unrealfarm.fleexo",
@@ -14,7 +14,9 @@
       "infoPlist": {
         "CFBundleURLTypes": [
           {
-            "CFBundleURLSchemes": ["fleexo"]
+            "CFBundleURLSchemes": [
+              "fleexo"
+            ]
           }
         ],
         "ITSAppUsesNonExemptEncryption": false
@@ -31,7 +33,10 @@
               "scheme": "fleexo"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         },
         {
           "action": "VIEW",
@@ -42,7 +47,10 @@
               "pathPrefix": "/invite"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         },
         {
           "action": "VIEW",
@@ -53,7 +61,10 @@
               "pathPrefix": "/reset-password"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ],
       "adaptiveIcon": {

@@ -86,7 +86,7 @@ export const GroupDetailView = ({
         showsVerticalScrollIndicator={false}
       >
         <View>
-          <ShareInviteButton groupId={selectedGroup.id} />
+          <ShareInviteButton groupId={selectedGroup.id} isOwner={isOwner} />
         </View>
 
         <BalanceCard

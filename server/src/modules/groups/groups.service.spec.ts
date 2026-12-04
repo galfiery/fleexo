@@ -51,6 +51,19 @@ function buildService(overrides: { group?: any } = {}) {
     create: jest.fn().mockResolvedValue(undefined),
     createForUsers: jest.fn().mockResolvedValue(undefined),
   };
+  const groupInvitesService: any = {
+    create: jest.fn().mockResolvedValue({
+      token: 'token',
+      expiresAt: new Date('2027-01-01'),
+    }),
+    findUsable: jest
+      .fn()
+      .mockResolvedValue({ id: 'invite-1', groupId: group.id }),
+    consume: jest.fn().mockResolvedValue(true),
+    revokeAllForGroup: jest.fn().mockResolvedValue(2),
+    revokeCreatedBy: jest.fn().mockResolvedValue(0),
+    deleteByGroupId: jest.fn().mockResolvedValue(undefined),
+  };
 
   const service = new GroupsService(
     groupsRepo,
@@ -60,6 +73,7 @@ function buildService(overrides: { group?: any } = {}) {
     expenseHasUsersService,
     currenciesService,
     notificationsService,
+    groupInvitesService,
   );
 
   return {
@@ -70,6 +84,7 @@ function buildService(overrides: { group?: any } = {}) {
     expenseHasUsersService,
     currenciesService,
     notificationsService,
+    groupInvitesService,
   };
 }
 
@@ -497,5 +512,157 @@ describe('GroupsService members by id', () => {
     await service.updateGroup('group-1', 'owner-1', update(undefined));
 
     expect(groupUsersService.updateUsersForGroup).not.toHaveBeenCalled();
+  });
+});
+
+describe('GroupsService invites', () => {
+  describe('createInvite', () => {
+    it('lets a member create an invite', async () => {
+      const { service, groupInvitesService } = buildService();
+
+      await expect(
+        service.createInvite('group-1', 'member-1'),
+      ).resolves.toEqual({ token: 'token', expiresAt: new Date('2027-01-01') });
+      expect(groupInvitesService.create).toHaveBeenCalledWith(
+        'group-1',
+        'member-1',
+      );
+    });
+
+    it('refuses someone outside the group', async () => {
+      const { service, groupUsersService, groupInvitesService } =
+        buildService();
+      groupUsersService.isUserInGroup.mockResolvedValue(false);
+
+      await expect(
+        service.createInvite('group-1', 'stranger'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(groupInvitesService.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('revokeInvites', () => {
+    it('lets the owner revoke every pending invite', async () => {
+      const { service, groupInvitesService } = buildService();
+
+      await expect(
+        service.revokeInvites('group-1', 'owner-1'),
+      ).resolves.toEqual({ revoked: 2 });
+      expect(groupInvitesService.revokeAllForGroup).toHaveBeenCalledWith(
+        'group-1',
+      );
+    });
+
+    it('refuses anyone but the owner', async () => {
+      const { service, groupsRepo, groupInvitesService } = buildService();
+      groupsRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.revokeInvites('group-1', 'member-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(groupInvitesService.revokeAllForGroup).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('acceptInvite', () => {
+    it('uses up the invite, adds the user and notifies the group', async () => {
+      const {
+        service,
+        groupUsersService,
+        groupInvitesService,
+        notificationsService,
+      } = buildService();
+      groupUsersService.isUserInGroup.mockResolvedValue(false);
+      groupUsersService.addUsersToGroup = jest.fn();
+
+      await service.acceptInvite('token', 'member-1');
+
+      expect(groupInvitesService.consume).toHaveBeenCalledWith(
+        'invite-1',
+        'member-1',
+      );
+      expect(groupUsersService.addUsersToGroup).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'group-1' }),
+        [expect.objectContaining({ id: 'member-1' })],
+      );
+      expect(notificationsService.createForUsers).toHaveBeenCalledWith(
+        ['owner-1'],
+        NotificationType.GROUP_MEMBER_JOINED,
+        { actorName: 'Member', groupName: 'Trip' },
+      );
+    });
+
+    it('rejects an unknown, expired, used or revoked token', async () => {
+      const { service, groupUsersService, groupInvitesService } =
+        buildService();
+      groupInvitesService.findUsable.mockResolvedValue(null);
+      groupUsersService.addUsersToGroup = jest.fn();
+
+      await expect(
+        service.acceptInvite('token', 'member-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(groupUsersService.addUsersToGroup).not.toHaveBeenCalled();
+    });
+
+    it('rejects a token another request used first', async () => {
+      const { service, groupUsersService, groupInvitesService } =
+        buildService();
+      groupUsersService.isUserInGroup.mockResolvedValue(false);
+      groupUsersService.addUsersToGroup = jest.fn();
+      groupInvitesService.consume.mockResolvedValue(false);
+
+      await expect(
+        service.acceptInvite('token', 'member-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(groupUsersService.addUsersToGroup).not.toHaveBeenCalled();
+    });
+
+    it('does not use up the invite for someone already in the group', async () => {
+      const { service, groupInvitesService } = buildService();
+
+      await expect(
+        service.acceptInvite('token', 'member-1'),
+      ).resolves.toMatchObject({ id: 'group-1' });
+      await service.acceptInvite('token', 'owner-1');
+      expect(groupInvitesService.consume).not.toHaveBeenCalled();
+    });
+  });
+
+  it('revokes the invites of a member who leaves', async () => {
+    const { service, groupInvitesService } = buildService();
+
+    await service.leaveGroup('group-1', 'member-1');
+
+    expect(groupInvitesService.revokeCreatedBy).toHaveBeenCalledWith(
+      'group-1',
+      'member-1',
+    );
+  });
+
+  it('revokes the invites of a member the owner removes', async () => {
+    const { service, groupsRepo, groupUsersService, groupInvitesService } =
+      buildService();
+    const qb: any = {};
+    for (const m of ['update', 'set', 'where']) qb[m] = jest.fn(() => qb);
+    qb.execute = jest.fn();
+    groupsRepo.createQueryBuilder = jest.fn(() => qb);
+    groupUsersService.getUsersByGroupId.mockResolvedValue([
+      { id: 'member-1' },
+      { id: 'member-2' },
+    ]);
+    groupUsersService.updateUsersForGroup = jest.fn();
+    (service as any).usersService.findByIds = jest.fn().mockResolvedValue([]);
+
+    await service.updateGroup('group-1', 'owner-1', {
+      name: 'Trip',
+      currencyId: 'eur',
+      usersIds: ['owner-1', 'member-1'],
+    } as any);
+
+    expect(groupInvitesService.revokeCreatedBy).toHaveBeenCalledTimes(1);
+    expect(groupInvitesService.revokeCreatedBy).toHaveBeenCalledWith(
+      'group-1',
+      'member-2',
+    );
   });
 });

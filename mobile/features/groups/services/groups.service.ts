@@ -4,6 +4,7 @@ import { ExpenseGroupDetail } from "@/features/expenses/dto/expenses.dto";
 import { UpdateExpenseGroupRequestDto } from "@/features/expenses/dto/update-expense-group.dto";
 import { api } from "@/services/api";
 import { CreateGroupRequestDto } from "../dto/create-group.dto";
+import { GroupInvite } from "../dto/group-invite.dto";
 import { GroupOverview } from "../dto/group-overview.dto";
 import { GroupBase, GroupDetail } from "../dto/group.dto";
 
@@ -20,8 +21,23 @@ class GroupsService {
     return api.post(`/groups/${groupId}/leave`);
   }
 
-  async inviteToGroup(groupId: string) {
-    const response = await api.post(`/groups/${groupId}/invite`);
+  /** A new single-use invite link token for the group. */
+  async createInvite(groupId: string): Promise<GroupInvite> {
+    const response = await api.post(`/groups/${groupId}/invites`);
+    return response.data;
+  }
+
+  /** Owner only: every pending invite link of the group stops working. */
+  async revokeInvites(groupId: string): Promise<{ revoked: number }> {
+    const response = await api.delete(`/groups/${groupId}/invites`);
+    return response.data;
+  }
+
+  /** Joins the invite's group; returns it. */
+  async acceptInvite(token: string): Promise<{ id: string }> {
+    const response = await api.post(
+      `/groups/invites/${encodeURIComponent(token)}/accept`,
+    );
     return response.data;
   }
 

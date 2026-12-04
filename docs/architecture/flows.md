@@ -94,7 +94,9 @@ sequenceDiagram
 
 The invite link points to the links site rather than straight to the app, so it works in any messaging app and shows a fallback page when the app is not installed.
 
-Implemented in `mobile/constants/urls.ts`, `links/public/assets/app.js`, `mobile/app/invite/[groupId].tsx` and `GroupsService.inviteUserToGroup`.
+Each share creates a new invite: a random token (32 bytes, base64url) that works **once** and **expires after 7 days**. The server stores only its SHA-256 hash in `group_invites`. The group id never appears in the link.
+
+Implemented in `GroupInvitesService` (`server/src/modules/group-invites/`), `GroupsService.createInvite` / `acceptInvite` / `revokeInvites`, `mobile/features/groups/components/ShareInviteButton.tsx`, `links/public/assets/app.js` and `mobile/features/group-detail/screens/AcceptInviteScreen.tsx`.
 
 ```mermaid
 sequenceDiagram
@@ -104,23 +106,35 @@ sequenceDiagram
     participant App as App (B)
     participant API
 
-    A->>B: Shares .../invite/invite-to-group?groupId={uuid}
+    A->>API: POST /groups/{groupId}/invites
+    API->>API: Check A is owner or member, store hash(token), expiry 7 days
+    API-->>A: { token, expiresAt }
+    A->>B: Shares .../invite/invite-to-group?token={token}
     B->>Web: Opens the link
-    Web->>Web: Validate groupId is a UUID
-    Web->>App: Redirect to fleexo://invite/{groupId}
+    Web->>Web: Validate the token format
+    Web->>App: Redirect to fleexo://invite/{token}
     alt B is logged out
-        App->>App: Save groupId in usePendingInviteStore
+        App->>App: Save token in usePendingInviteStore
         App-->>B: Login screen
         B->>App: Logs in
         App->>App: Resume the pending invite
     end
-    App->>API: POST /groups/{groupId}/invite
-    API->>API: Add B to the group if not already a member
-    API->>API: Notify owner and members (GROUP_MEMBER_JOINED)
+    App->>API: POST /groups/invites/{token}/accept
+    API->>API: Find an unused, unrevoked, unexpired invite by hash(token)
+    alt B is already owner or member
+        API-->>App: Group (invite not used up)
+    else
+        API->>API: Mark it used (conditional UPDATE, so only one request wins)
+        API->>API: Add B, notify owner and members (GROUP_MEMBER_JOINED)
+        API-->>App: Group
+    end
     App-->>B: Group detail screen
 ```
 
-Anyone with the link can join the group: the group id acts as the invitation secret.
+- Unknown, expired, revoked and used tokens all get the same 404.
+- The owner can revoke every pending invite of the group: `DELETE /groups/{groupId}/invites` (the "Disable invite links" action).
+- When a member leaves or the owner removes them, the invites they created are revoked, so they can't get back in with a link they shared.
+- Dead invites of a group (used, revoked, expired) are deleted lazily when a new one is created.
 
 ## Password reset
 

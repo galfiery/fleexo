@@ -31,6 +31,11 @@ export class GroupsController {
     return this.groupsService.createGroup(dto, user.id);
   }
 
+  @Post('invites/:token/accept')
+  acceptInvite(@CurrentUser() user: User, @Param('token') token: string) {
+    return this.groupsService.acceptInvite(token, user.id);
+  }
+
   @Get('overview')
   getOverview(@CurrentUser() user: User) {
     return this.groupsService.getGroupsOverview(user.id);
@@ -89,9 +94,14 @@ export class GroupsController {
     return this.groupsService.createExpenseGroup(groupId, dto, user.id);
   }
 
-  @Post(':id/invite')
-  async inviteUser(@CurrentUser() user: User, @Param('id') groupId: string) {
-    return this.groupsService.inviteUserToGroup(groupId, user.id);
+  @Post(':groupId/invites')
+  createInvite(@CurrentUser() user: User, @Param('groupId') groupId: string) {
+    return this.groupsService.createInvite(groupId, user.id);
+  }
+
+  @Delete(':groupId/invites')
+  revokeInvites(@CurrentUser() user: User, @Param('groupId') groupId: string) {
+    return this.groupsService.revokeInvites(groupId, user.id);
   }
 
   @Post(':groupId/leave')
