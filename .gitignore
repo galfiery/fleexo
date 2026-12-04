@@ -10,7 +10,9 @@ coverage/
 .idea/
 .temp/
 .tmp/
-.claude/
+# Claude Code: local settings stay private, shared skills are committed.
+**/.claude/*
+!**/.claude/skills/
 
 # Secrets: never commit. Use the .env.example files as reference.
 .env
