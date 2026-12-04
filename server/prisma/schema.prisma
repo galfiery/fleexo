@@ -135,6 +135,7 @@ model group_has_users {
   groups     groups   @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "group_has_users_group_fk")
   users      users    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "group_has_users_user_fk")
 
+  @@unique([group_id, user_id], map: "group_has_users_group_user_unique")
   @@index([group_id], map: "group_fk_idx")
   @@index([user_id], map: "user_fk_idx")
 }

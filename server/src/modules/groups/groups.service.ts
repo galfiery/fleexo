@@ -9,6 +9,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 
+import { isDuplicateKeyError } from '../../common/database-errors';
+
 import { Group } from './entities/groups.entity';
 import { GroupHasUsersService } from '../group-has-users/group-has-users.service';
 import { UsersService } from '../users/users.service';
@@ -615,16 +617,26 @@ export class GroupsService {
 
     // One transaction: if adding the member fails, the invite is not used
     // up and the same link still works on retry.
-    await this.dataSource.transaction(async (manager) => {
-      const consumed = await this.groupInvitesService.consume(
-        invite.id,
-        userId,
-        manager,
-      );
-      if (!consumed) throw new NotFoundException('Invite not found or expired');
+    try {
+      await this.dataSource.transaction(async (manager) => {
+        const consumed = await this.groupInvitesService.consume(
+          invite.id,
+          userId,
+          manager,
+        );
+        if (!consumed)
+          throw new NotFoundException('Invite not found or expired');
 
-      await this.groupUsersService.addUsersToGroup(group, [user], manager);
-    });
+        await this.groupUsersService.addUsersToGroup(group, [user], manager);
+      });
+    } catch (err) {
+      // A concurrent request (e.g. another invite link to the same group)
+      // added the user first: the unique (group_id, user_id) index refused
+      // this row and the rollback gave the invite back. They're in, and
+      // that request already notified the group.
+      if (isDuplicateKeyError(err)) return group;
+      throw err;
+    }
 
     // Only after the commit, and best-effort: the user is already in the
     // group, so a failed notification must not fail the request.

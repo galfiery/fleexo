@@ -174,7 +174,7 @@ erDiagram
 | Table               | Purpose                                                                                                        |
 | ------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `groups`            | Shared group with one owner and its own currency                                                               |
-| `group_has_users`   | Group members. Join order decides who inherits ownership                                                       |
+| `group_has_users`   | Group members, one row per (group, user). Join order decides who inherits ownership                            |
 | `group_invites`     | Single-use invite links: SHA-256 of the token, expiry, used/revoked timestamps. Cascade-deleted with the group |
 | `expense_has_users` | Participants of a group expense. The amount is split equally among them                                        |
 

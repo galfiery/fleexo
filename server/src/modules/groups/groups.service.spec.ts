@@ -623,6 +623,22 @@ describe('GroupsService invites', () => {
       expect(notificationsService.createForUsers).toHaveBeenCalledTimes(1);
     });
 
+    it('treats a concurrent join of the same user as already in the group', async () => {
+      const { service, groupUsersService, notificationsService } =
+        buildService();
+      groupUsersService.isUserInGroup.mockResolvedValue(false);
+      groupUsersService.addUsersToGroup = jest.fn().mockRejectedValue(
+        Object.assign(new Error('Duplicate entry'), {
+          driverError: { code: 'ER_DUP_ENTRY' },
+        }),
+      );
+
+      await expect(
+        service.acceptInvite('token', 'member-1'),
+      ).resolves.toMatchObject({ id: 'group-1' });
+      expect(notificationsService.createForUsers).not.toHaveBeenCalled();
+    });
+
     it('sends no notification when the transaction fails', async () => {
       const { service, groupUsersService, notificationsService } =
         buildService();
