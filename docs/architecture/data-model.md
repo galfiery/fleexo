@@ -6,10 +6,10 @@ Fleexo stores its data in MySQL. All primary keys are UUIDs (`CHAR(36)`) generat
 
 Two tools share the database, each with one job:
 
-| Tool | Role | Files |
-| --- | --- | --- |
-| **Prisma Migrate** | Owns the schema: defines tables and applies migrations | `server/prisma/schema.prisma`, `server/prisma/migrations/` |
-| **TypeORM** | Runs every query at runtime. `synchronize` is off: it never changes the schema | `server/src/modules/*/entities/*.entity.ts` |
+| Tool               | Role                                                                           | Files                                                      |
+| ------------------ | ------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| **Prisma Migrate** | Owns the schema: defines tables and applies migrations                         | `server/prisma/schema.prisma`, `server/prisma/migrations/` |
+| **TypeORM**        | Runs every query at runtime. `synchronize` is off: it never changes the schema | `server/src/modules/*/entities/*.entity.ts`                |
 
 A schema change therefore needs two edits: the Prisma model (plus a migration) and the matching TypeORM entity.
 
@@ -151,47 +151,47 @@ erDiagram
 
 ### Core
 
-| Table | Purpose |
-| --- | --- |
-| `users` | Account and profile. `password` is null for accounts that only use Google or Apple sign-in. `is_active` is checked on every request |
-| `currencies` | Currency catalogue (`code`, `symbol`, display `priority`) |
-| `user_settings` | Weekly, monthly and yearly spending targets |
+| Table           | Purpose                                                                                                                             |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `users`         | Account and profile. `password` is null for accounts that only use Google or Apple sign-in. `is_active` is checked on every request |
+| `currencies`    | Currency catalogue (`code`, `symbol`, display `priority`)                                                                           |
+| `user_settings` | Weekly, monthly and yearly spending targets                                                                                         |
 
 ### Personal finances
 
-| Table | Purpose |
-| --- | --- |
-| `wallets` | Separate sets of personal finances. Each user has one default wallet, created at registration |
-| `expenses` | Every transaction. `is_income` distinguishes income from expenses. A row belongs either to a wallet (personal) or to a group |
-| `expense_categories` | System categories (`owner_id` null) shared by everyone, plus custom ones owned by a user and optionally scoped to a wallet |
-| `budgets` | Spending limit for a category over a period (`frequency`, `start_date`, `end_date`). An expired budget is renewed as a **new row** for the next period, so history is kept and the threshold alert fires again |
+| Table                    | Purpose                                                                                                                                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `wallets`                | Separate sets of personal finances. Each user has one default wallet, created at registration                                                                                                                            |
+| `expenses`               | Every transaction. `is_income` distinguishes income from expenses. A row belongs either to a wallet (personal) or to a group                                                                                             |
+| `expense_categories`     | System categories (`owner_id` null) shared by everyone, plus custom ones owned by a user and optionally scoped to a wallet                                                                                               |
+| `budgets`                | Spending limit for a category over a period (`frequency`, `start_date`, `end_date`). An expired budget is renewed as a **new row** for the next period, so history is kept and the threshold alert fires again           |
 | `recurring_transactions` | Template for a repeating expense or income. `next_occurrence_date` tracks the next one to generate. Generated rows in `expenses` point back to it; the unique key `(recurring_transaction_id, date)` prevents duplicates |
 
 ### Groups
 
-| Table | Purpose |
-| --- | --- |
-| `groups` | Shared group with one owner and its own currency |
-| `group_has_users` | Group members. Join order decides who inherits ownership |
+| Table               | Purpose                                                                 |
+| ------------------- | ----------------------------------------------------------------------- |
+| `groups`            | Shared group with one owner and its own currency                        |
+| `group_has_users`   | Group members. Join order decides who inherits ownership                |
 | `expense_has_users` | Participants of a group expense. The amount is split equally among them |
 
 ### Accounts and security
 
-| Table | Purpose |
-| --- | --- |
+| Table                       | Purpose                                                     |
+| --------------------------- | ----------------------------------------------------------- |
 | `email_verification_tokens` | 6-digit registration codes, with expiry and attempt counter |
-| `password_reset_tokens` | Single-use password reset tokens, with expiry |
+| `password_reset_tokens`     | Single-use password reset tokens, with expiry               |
 
 ### Subscriptions and notifications
 
-| Table | Purpose |
-| --- | --- |
-| `subscriptions` | Local mirror of the user's RevenueCat subscription, one row per user. The Premium plan is derived from it |
+| Table            | Purpose                                                                                                                                               |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `subscriptions`  | Local mirror of the user's RevenueCat subscription, one row per user. The Premium plan is derived from it                                             |
 | `webhook_events` | Ledger of received RevenueCat events, unique per `(provider, provider_event_id)`. Makes webhook processing idempotent and keeps failures for recovery |
-| `notifications` | In-app notifications as `type` + `params`, translated when read |
+| `notifications`  | In-app notifications as `type` + `params`, translated when read                                                                                       |
 
 ### Legacy
 
-| Table | Purpose |
-| --- | --- |
+| Table        | Purpose                                                                              |
+| ------------ | ------------------------------------------------------------------------------------ |
 | `migrations` | Left over from TypeORM migrations. Unused, kept so the Prisma baseline drops nothing |

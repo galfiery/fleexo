@@ -54,10 +54,10 @@ flowchart LR
 
 The repository is a [pnpm](https://pnpm.io/) workspace orchestrated by [Turborepo](https://turborepo.com/).
 
-| Package | Name | Role |
-| --- | --- | --- |
-| `server/` | `@fleexo/server` | REST API |
-| `mobile/` | `@fleexo/mobile` | Mobile app |
+| Package   | Name             | Role                                                                                                             |
+| --------- | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `server/` | `@fleexo/server` | REST API                                                                                                         |
+| `mobile/` | `@fleexo/mobile` | Mobile app                                                                                                       |
 | `shared/` | `@fleexo/shared` | Placeholder for code shared between app and server. It has no code yet: DTOs are currently defined on each side. |
 
 `links/` and `design/` are not workspace packages: they hold static files only.
@@ -68,18 +68,18 @@ The workspace uses `nodeLinker: hoisted` (a flat `node_modules`), because React 
 
 ## Tech stack
 
-| Area | Server | Mobile |
-| --- | --- | --- |
-| Language | TypeScript | TypeScript |
-| Framework | NestJS | Expo, React Native, Expo Router |
-| Data access | TypeORM (queries), Prisma Migrate (schema) | Axios, TanStack Query |
-| State | Stateless (JWT) | Zustand stores, TanStack Query cache |
-| Auth | Passport JWT, bcrypt, Google and Apple token verification | Google Sign-In, Apple Authentication |
-| Payments | RevenueCat webhooks and REST API | RevenueCat SDK (`react-native-purchases`) |
-| i18n | `nestjs-i18n` | `i18next`, `react-i18next` |
-| Email | Nodemailer (Gmail) | |
-| Export | PDFKit, CSV | `expo-file-system`, `expo-sharing` |
-| Tests | Jest, Supertest | |
+| Area        | Server                                                    | Mobile                                    |
+| ----------- | --------------------------------------------------------- | ----------------------------------------- |
+| Language    | TypeScript                                                | TypeScript                                |
+| Framework   | NestJS                                                    | Expo, React Native, Expo Router           |
+| Data access | TypeORM (queries), Prisma Migrate (schema)                | Axios, TanStack Query                     |
+| State       | Stateless (JWT)                                           | Zustand stores, TanStack Query cache      |
+| Auth        | Passport JWT, bcrypt, Google and Apple token verification | Google Sign-In, Apple Authentication      |
+| Payments    | RevenueCat webhooks and REST API                          | RevenueCat SDK (`react-native-purchases`) |
+| i18n        | `nestjs-i18n`                                             | `i18next`, `react-i18next`                |
+| Email       | Nodemailer (Gmail)                                        |                                           |
+| Export      | PDFKit, CSV                                               | `expo-file-system`, `expo-sharing`        |
+| Tests       | Jest, Supertest                                           |                                           |
 
 Supported languages: English, Italian, Spanish, French and German.
 

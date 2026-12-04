@@ -22,14 +22,14 @@ mobile/
 
 Each folder in `features/` groups everything a feature needs, and contains only the subfolders it uses:
 
-| Subfolder | Content |
-| --- | --- |
-| `screens/` | Full screens, rendered by a route in `app/` |
-| `views/`, `components/`, `forms/` | UI pieces of the feature |
-| `hooks/` | TanStack Query hooks (`useXxx`) and Zustand stores (`useXxxStore`) |
-| `services/` | API calls through the shared Axios client |
-| `dto/`, `types/` | Data shapes exchanged with the server |
-| `utils/`, `constants/` | Feature-specific helpers |
+| Subfolder                         | Content                                                            |
+| --------------------------------- | ------------------------------------------------------------------ |
+| `screens/`                        | Full screens, rendered by a route in `app/`                        |
+| `views/`, `components/`, `forms/` | UI pieces of the feature                                           |
+| `hooks/`                          | TanStack Query hooks (`useXxx`) and Zustand stores (`useXxxStore`) |
+| `services/`                       | API calls through the shared Axios client                          |
+| `dto/`, `types/`                  | Data shapes exchanged with the server                              |
+| `utils/`, `constants/`            | Feature-specific helpers                                           |
 
 Features: `auth`, `overview`, `expenses`, `expenses-overview`, `budgets`, `budgets-detail`, `wallets`, `groups`, `group-detail`, `expense-group`, `notifications`, `subscription`, `profile`, `settings`, `currencies`, `languages`, `theme`, `feedback`, `rating`, `app-update`, `home`, `layout`.
 
@@ -82,12 +82,12 @@ flowchart TD
     lang --> toast[Toast]
 ```
 
-| Component | Role |
-| --- | --- |
-| `AppUpdateChecker` | Compares the installed version with the store version and prompts to update |
-| `AppVersionSync` | Sends the installed app version to the server (`PATCH /users/app-version`) |
-| `PurchasesSync` | Logs the user into the RevenueCat SDK and keeps the Premium state in sync with the server (see [Key flows](flows.md#premium-subscription)) |
-| `PaywallHost` | Shows the paywall when any part of the app requests it |
+| Component          | Role                                                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `AppUpdateChecker` | Compares the installed version with the store version and prompts to update                                                                |
+| `AppVersionSync`   | Sends the installed app version to the server (`PATCH /users/app-version`)                                                                 |
+| `PurchasesSync`    | Logs the user into the RevenueCat SDK and keeps the Premium state in sync with the server (see [Key flows](flows.md#premium-subscription)) |
+| `PaywallHost`      | Shows the paywall when any part of the app requests it                                                                                     |
 
 ## Data layer
 
@@ -125,16 +125,16 @@ The auth store registers its handlers with `configureApiAuth()` so that `api.ts`
 
 ### Client state: Zustand
 
-| Store | Holds | Persisted |
-| --- | --- | --- |
-| `useAuthStore` | Token, user, `isLoggedIn` | Token and user in `AsyncStorage` |
-| `useRegisterStore` | Registration data between the form and the verification code screen | No |
-| `useSubscriptionStore` | Premium state from RevenueCat and from the server | No |
-| `usePaywallStore` | Paywall visibility | No |
-| `usePendingInviteStore` | Group invite received while logged out | No |
-| `useGroupsStore`, `useGroupExpensesStore` | Group screen state | No |
-| `useExpensesOverviewStore` | Statistics filters | No |
-| `useTheme` | Light or dark theme | `AsyncStorage` |
+| Store                                     | Holds                                                               | Persisted                        |
+| ----------------------------------------- | ------------------------------------------------------------------- | -------------------------------- |
+| `useAuthStore`                            | Token, user, `isLoggedIn`                                           | Token and user in `AsyncStorage` |
+| `useRegisterStore`                        | Registration data between the form and the verification code screen | No                               |
+| `useSubscriptionStore`                    | Premium state from RevenueCat and from the server                   | No                               |
+| `usePaywallStore`                         | Paywall visibility                                                  | No                               |
+| `usePendingInviteStore`                   | Group invite received while logged out                              | No                               |
+| `useGroupsStore`, `useGroupExpensesStore` | Group screen state                                                  | No                               |
+| `useExpensesOverviewStore`                | Statistics filters                                                  | No                               |
+| `useTheme`                                | Light or dark theme                                                 | `AsyncStorage`                   |
 
 ## Internationalization
 
@@ -150,9 +150,9 @@ The auth store registers its handlers with `configureApiAuth()` so that `api.ts`
 
 Environment variables are read from `mobile/.env.local` (see `mobile/.env.example`). Only variables prefixed with `EXPO_PUBLIC_` reach the app bundle.
 
-| Variable | Purpose |
-| --- | --- |
-| `EXPO_PUBLIC_REVENUECAT_IOS_API_KEY` | RevenueCat public SDK key for iOS. Empty disables purchases |
+| Variable                                 | Purpose                                                         |
+| ---------------------------------------- | --------------------------------------------------------------- |
+| `EXPO_PUBLIC_REVENUECAT_IOS_API_KEY`     | RevenueCat public SDK key for iOS. Empty disables purchases     |
 | `EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY` | RevenueCat public SDK key for Android. Empty disables purchases |
 
 Static configuration lives in `app.json` / `app.config.js` (bundle identifiers, deep link scheme, plugins) and `eas.json` (build profiles).

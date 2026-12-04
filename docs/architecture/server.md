@@ -20,38 +20,38 @@ server/
 
 Every feature module follows the same structure:
 
-| Folder / file | Content |
-| --- | --- |
-| `<feature>.module.ts` | Nest module: imports, providers, exports |
+| Folder / file             | Content                                                                     |
+| ------------------------- | --------------------------------------------------------------------------- |
+| `<feature>.module.ts`     | Nest module: imports, providers, exports                                    |
 | `<feature>.controller.ts` | HTTP routes. Thin: reads the current user and parameters, calls the service |
-| `<feature>.service.ts` | Business logic and database access through TypeORM repositories |
-| `entities/` | TypeORM entities, mapped onto the tables defined in `prisma/schema.prisma` |
-| `dto/` | Request and response shapes |
-| `mappers/` | Entity to response DTO conversion, where the shape differs |
-| `guards/`, `decorators/` | Module-specific route protection |
+| `<feature>.service.ts`    | Business logic and database access through TypeORM repositories             |
+| `entities/`               | TypeORM entities, mapped onto the tables defined in `prisma/schema.prisma`  |
+| `dto/`                    | Request and response shapes                                                 |
+| `mappers/`                | Entity to response DTO conversion, where the shape differs                  |
+| `guards/`, `decorators/`  | Module-specific route protection                                            |
 
 ## Modules
 
-| Module | Route prefix | Responsibility |
-| --- | --- | --- |
-| `auth` | `/auth` | Email registration with a verification code, login, Google and Apple sign-in, password reset and change, account deletion, rate limiting |
-| `users` | `/users` | User lookup, app version tracking |
-| `user-settings` | `/user-settings` | Weekly, monthly and yearly spending targets |
-| `currencies` | `/currencies` | Currency catalogue |
-| `wallets` | `/wallets` | Personal wallets, default wallet |
-| `expense-categories` | `/expense-categories` | System and user categories (expense and income), Premium quotas |
-| `expenses` | `/expenses` | Personal expenses and income, monthly spending alert |
-| `expense-has-users` | none | Participants of a group expense (internal) |
-| `expenses-overview` | `/expenses-overview` | Statistics per period and wallet, CSV and PDF download |
-| `file-export` | none | CSV and PDF generation (internal) |
-| `budgets` | `/budgets` | Budgets per category and wallet, pause and resume, automatic renewal, threshold alerts |
-| `recurring-transactions` | `/recurring-transactions` | Recurring expense and income templates, generation of occurrences (Premium) |
-| `groups` | `/groups` | Shared groups, members, group expenses, balances, invites, leaving and ownership transfer |
-| `group-has-users` | none | Group membership (internal) |
-| `notifications` | `/notifications` | In-app notifications, unread count, mark as read |
-| `subscriptions` | `/subscriptions` | Premium plan: RevenueCat webhook, reconcile, current plan, Premium guard |
-| `mail` | none | Transactional emails through Nodemailer (internal) |
-| `feedback` | `/feedback` | User feedback, forwarded by email |
+| Module                   | Route prefix              | Responsibility                                                                                                                           |
+| ------------------------ | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth`                   | `/auth`                   | Email registration with a verification code, login, Google and Apple sign-in, password reset and change, account deletion, rate limiting |
+| `users`                  | `/users`                  | User lookup, app version tracking                                                                                                        |
+| `user-settings`          | `/user-settings`          | Weekly, monthly and yearly spending targets                                                                                              |
+| `currencies`             | `/currencies`             | Currency catalogue                                                                                                                       |
+| `wallets`                | `/wallets`                | Personal wallets, default wallet                                                                                                         |
+| `expense-categories`     | `/expense-categories`     | System and user categories (expense and income), Premium quotas                                                                          |
+| `expenses`               | `/expenses`               | Personal expenses and income, monthly spending alert                                                                                     |
+| `expense-has-users`      | none                      | Participants of a group expense (internal)                                                                                               |
+| `expenses-overview`      | `/expenses-overview`      | Statistics per period and wallet, CSV and PDF download                                                                                   |
+| `file-export`            | none                      | CSV and PDF generation (internal)                                                                                                        |
+| `budgets`                | `/budgets`                | Budgets per category and wallet, pause and resume, automatic renewal, threshold alerts                                                   |
+| `recurring-transactions` | `/recurring-transactions` | Recurring expense and income templates, generation of occurrences (Premium)                                                              |
+| `groups`                 | `/groups`                 | Shared groups, members, group expenses, balances, invites, leaving and ownership transfer                                                |
+| `group-has-users`        | none                      | Group membership (internal)                                                                                                              |
+| `notifications`          | `/notifications`          | In-app notifications, unread count, mark as read                                                                                         |
+| `subscriptions`          | `/subscriptions`          | Premium plan: RevenueCat webhook, reconcile, current plan, Premium guard                                                                 |
+| `mail`                   | none                      | Transactional emails through Nodemailer (internal)                                                                                       |
+| `feedback`               | `/feedback`               | User feedback, forwarded by email                                                                                                        |
 
 ### Dependencies between modules
 
@@ -124,17 +124,17 @@ The user's plan (`STANDARD` or `PREMIUM`) is derived from the local `subscriptio
 
 The server has no cron jobs or queues. Time-based work runs **lazily**, when the affected user reads the related data:
 
-| Work | Triggered by | Idempotency |
-| --- | --- | --- |
-| Generate due occurrences of recurring transactions | Reading the user's expenses | Unique key on `(recurring_transaction_id, date)` |
-| Renew expired budgets for the next period | Reading the user's budgets | Skipped if a newer budget with the same attributes exists |
+| Work                                               | Triggered by                | Idempotency                                               |
+| -------------------------------------------------- | --------------------------- | --------------------------------------------------------- |
+| Generate due occurrences of recurring transactions | Reading the user's expenses | Unique key on `(recurring_transaction_id, date)`          |
+| Renew expired budgets for the next period          | Reading the user's budgets  | Skipped if a newer budget with the same attributes exists |
 
 Event-driven checks run right after a write:
 
-| Check | Triggered by | Fires once per |
-| --- | --- | --- |
-| Budget threshold warning | Expense created or updated in a budget | Budget period (`threshold_notified` flag) |
-| Monthly spending above last month | Expense created or updated in the current month | Calendar month |
+| Check                             | Triggered by                                    | Fires once per                            |
+| --------------------------------- | ----------------------------------------------- | ----------------------------------------- |
+| Budget threshold warning          | Expense created or updated in a budget          | Budget period (`threshold_notified` flag) |
+| Monthly spending above last month | Expense created or updated in the current month | Calendar month                            |
 
 The consequence: data for a user who does not open the app is not updated until their next visit, which is when they would see it anyway.
 
@@ -170,12 +170,12 @@ Labels are translated with `src/i18n/<lang>/export.json`.
 
 Settings are read with `@nestjs/config` from `.env.<NODE_ENV>` (default `local`). See `server/.env.example` for the full list.
 
-| Variable | Purpose |
-| --- | --- |
-| `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DATABASE`, `DB_SSL` | MySQL connection |
-| `JWT_SECRET` | Token signing, 32 characters or more |
-| `PORT` | HTTP port (default `3000`) |
-| `MAIL_USER`, `MAIL_PASSWORD` | Gmail account used to send emails |
-| `REVENUECAT_WEBHOOK_TOKEN` | Shared secret for the RevenueCat webhook |
-| `REVENUECAT_SECRET_API_KEY` | RevenueCat REST API, used by reconcile. If missing, reconcile falls back to the local mirror |
-| `LINKS_BASE_URL` | Base URL of the links site used in emails |
+| Variable                                                                    | Purpose                                                                                      |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DATABASE`, `DB_SSL` | MySQL connection                                                                             |
+| `JWT_SECRET`                                                                | Token signing, 32 characters or more                                                         |
+| `PORT`                                                                      | HTTP port (default `3000`)                                                                   |
+| `MAIL_USER`, `MAIL_PASSWORD`                                                | Gmail account used to send emails                                                            |
+| `REVENUECAT_WEBHOOK_TOKEN`                                                  | Shared secret for the RevenueCat webhook                                                     |
+| `REVENUECAT_SECRET_API_KEY`                                                 | RevenueCat REST API, used by reconcile. If missing, reconcile falls back to the local mirror |
+| `LINKS_BASE_URL`                                                            | Base URL of the links site used in emails                                                    |
