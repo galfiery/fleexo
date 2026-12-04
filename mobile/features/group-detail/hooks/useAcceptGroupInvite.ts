@@ -1,26 +1,19 @@
 import { useGroups } from "@/features/groups/hooks/useGroups";
-import { useState } from "react";
 import GroupsService from "../../groups/services/groups.service";
 
-/** Joins the group an invite token belongs to; returns the group id. */
+/**
+ * Joins the group an invite token belongs to; returns the group id.
+ * No loading state: AcceptInviteScreen shows its spinner until it navigates
+ * away or shows an error.
+ */
 export function useAcceptGroupInvite() {
   const { reload } = useGroups();
-  const [loading, setLoading] = useState(false);
 
   const acceptInvite = async (token: string): Promise<string> => {
-    setLoading(true);
-
-    try {
-      const group = await GroupsService.acceptInvite(token);
-      await reload();
-      return group.id;
-    } finally {
-      setLoading(false);
-    }
+    const group = await GroupsService.acceptInvite(token);
+    await reload();
+    return group.id;
   };
 
-  return {
-    acceptInvite,
-    loading,
-  };
+  return { acceptInvite };
 }
