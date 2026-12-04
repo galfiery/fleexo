@@ -1,3 +1,4 @@
+import { IsNull } from 'typeorm';
 import { UsersService } from './users.service';
 
 function buildService() {
@@ -115,5 +116,98 @@ describe('UsersService.findBySocialId', () => {
 
     await expect(service.findBySocialId('googleId', '')).resolves.toBe(null);
     expect(usersRepository.findOne).not.toHaveBeenCalled();
+  });
+});
+
+describe('UsersService.linkSocialAccount', () => {
+  function withUpdate(update: jest.Mock) {
+    const usersRepository: any = { update };
+    const service = new UsersService(usersRepository, {} as any);
+    return { service, usersRepository };
+  }
+
+  it.each(['googleId', 'appleId'] as const)(
+    'sets %s only where it is still empty',
+    async (provider) => {
+      const update = jest.fn().mockResolvedValue({ affected: 1 });
+      const { service } = withUpdate(update);
+
+      await expect(
+        service.linkSocialAccount('u1', provider, 'id-1'),
+      ).resolves.toBe(true);
+      expect(update).toHaveBeenCalledWith(
+        { id: 'u1', [provider]: IsNull() },
+        { [provider]: 'id-1' },
+      );
+    },
+  );
+
+  it('reports an account linked meanwhile', async () => {
+    const { service } = withUpdate(
+      jest.fn().mockResolvedValue({ affected: 0 }),
+    );
+
+    await expect(
+      service.linkSocialAccount('u1', 'googleId', 'id-1'),
+    ).resolves.toBe(false);
+  });
+
+  it('reports an identity already linked to another account', async () => {
+    const { service } = withUpdate(
+      jest.fn().mockRejectedValue({ driverError: { code: 'ER_DUP_ENTRY' } }),
+    );
+
+    await expect(
+      service.linkSocialAccount('u1', 'googleId', 'id-1'),
+    ).resolves.toBe(false);
+  });
+
+  it('lets any other database error through', async () => {
+    const failure = new Error('connection lost');
+    const { service } = withUpdate(jest.fn().mockRejectedValue(failure));
+
+    await expect(
+      service.linkSocialAccount('u1', 'googleId', 'id-1'),
+    ).rejects.toBe(failure);
+  });
+
+  it('never links an empty id', async () => {
+    const update = jest.fn();
+    const { service } = withUpdate(update);
+
+    await expect(service.linkSocialAccount('u1', 'appleId', '')).resolves.toBe(
+      false,
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+});
+
+describe('UsersService.updateProfile', () => {
+  it('never sets a Google or Apple id', async () => {
+    const usersRepository: any = {
+      findOne: jest.fn().mockResolvedValue({ id: 'u1' }),
+      update: jest.fn(),
+      createQueryBuilder: () => ({
+        leftJoinAndSelect() {
+          return this;
+        },
+        where() {
+          return this;
+        },
+        getOne: jest.fn().mockResolvedValue({ id: 'u1' }),
+      }),
+    };
+    const service = new UsersService(usersRepository, {} as any);
+
+    await service.updateProfile('u1', {
+      firstName: 'Ada',
+      googleId: 'attacker',
+      appleId: 'attacker',
+    } as any);
+
+    const data = usersRepository.update.mock.calls[0][1];
+    expect(data.firstName).toBe('Ada');
+    expect(data).not.toHaveProperty('googleId');
+    expect(data).not.toHaveProperty('appleId');
   });
 });

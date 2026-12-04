@@ -25,6 +25,7 @@ import { OAuth2Client } from 'google-auth-library';
 import { EmailVerificationToken } from './entities/email-verification-token.entity';
 import appleSignin from 'apple-signin-auth';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
+import { isDuplicateKeyError } from '../../common/database-errors';
 
 const googleClient = new OAuth2Client(
   '776169445798-smdn48h9tvefcvvmjktu7i5ci5v127u5.apps.googleusercontent.com',
@@ -75,7 +76,7 @@ export class AuthService {
     const appleId = appleUser.sub;
     if (!email || !emailVerified || !appleId) throw invalid();
 
-    const rawUser = await this.findAccountForSocialLogin(
+    const rawUser = await this.findOrLinkSocialAccount(
       email,
       'appleId',
       appleId,
@@ -108,14 +109,12 @@ export class AuthService {
         await queryRunner.commitTransaction();
       } catch (err) {
         await queryRunner.rollbackTransaction();
-        throw err;
+        // A concurrent sign-in with the same identity created it first.
+        throw isDuplicateKeyError(err) ? invalid() : err;
       } finally {
         await queryRunner.release();
       }
     } else {
-      if (!rawUser.appleId) {
-        await this.usersService.updateProfile(rawUser.id, { appleId });
-      }
       const plan = await this.subscriptionsService.getCurrentPlan(rawUser.id);
       user = UserMapper.toUserDetail(rawUser, plan);
     }
@@ -150,7 +149,7 @@ export class AuthService {
 
     const { given_name, family_name } = payload;
 
-    const rawUser = await this.findAccountForSocialLogin(
+    const rawUser = await this.findOrLinkSocialAccount(
       email,
       'googleId',
       googleId,
@@ -183,14 +182,12 @@ export class AuthService {
         await queryRunner.commitTransaction();
       } catch (err) {
         await queryRunner.rollbackTransaction();
-        throw err;
+        // A concurrent sign-in with the same identity created it first.
+        throw isDuplicateKeyError(err) ? invalid() : err;
       } finally {
         await queryRunner.release();
       }
     } else {
-      if (!rawUser.googleId) {
-        await this.usersService.updateProfile(rawUser.id, { googleId });
-      }
       const plan = await this.subscriptionsService.getCurrentPlan(rawUser.id);
       user = UserMapper.toUserDetail(rawUser, plan);
     }
@@ -203,17 +200,17 @@ export class AuthService {
   }
 
   /**
-   * The existing account a verified Google/Apple sign-in may enter, or null
-   * if there is none yet.
+   * The existing account a verified Google/Apple sign-in may enter, linked to
+   * that identity, or null if there is none yet.
    *
    * The account already linked to this identity comes first, whatever its
    * address: the provider's address can change, its `sub` never does.
-   * Otherwise the account registered with that address, to be linked: the
-   * database ignores case and accents, so only the exact address counts, and
-   * an account linked to another identity of the same provider is never
+   * Otherwise the account registered with that address, which gets linked:
+   * the database ignores case and accents, so only the exact address counts,
+   * and an account linked to another identity of the same provider is never
    * entered.
    */
-  private async findAccountForSocialLogin(
+  private async findOrLinkSocialAccount(
     email: string,
     provider: SocialIdField,
     providerId: string,
@@ -230,6 +227,23 @@ export class AuthService {
     // Not found by this id above, so any linked id is someone else's.
     if (user[provider]) throw invalid();
 
+    const linkedHere = await this.usersService.linkSocialAccount(
+      user.id,
+      provider,
+      providerId,
+    );
+    if (!linkedHere) {
+      // A concurrent request linked first: fine only if it linked this same
+      // identity to this same account.
+      const linkedNow = await this.usersService.findBySocialId(
+        provider,
+        providerId,
+      );
+      if (linkedNow?.id !== user.id) throw invalid();
+      return linkedNow;
+    }
+
+    user[provider] = providerId;
     return user;
   }
 

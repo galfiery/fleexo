@@ -335,21 +335,22 @@ describe('AuthService social login', () => {
     const usersService: any = {
       findBySocialId: jest.fn().mockResolvedValue(linked),
       findByUsername: jest.fn().mockResolvedValue(account),
-      updateProfile: jest.fn(),
+      linkSocialAccount: jest.fn().mockResolvedValue(true),
       createUser: jest
         .fn()
         .mockResolvedValue({ id: 'new-user', email: 'new@example.com' }),
     };
     const jwtService: any = { sign: jest.fn().mockReturnValue('jwt') };
     const dataSource: any = {
-      createQueryRunner: () => ({
-        connect: jest.fn(),
-        startTransaction: jest.fn(),
-        commitTransaction: jest.fn(),
-        rollbackTransaction: jest.fn(),
-        release: jest.fn(),
-        manager: {},
-      }),
+      createQueryRunner: () => queryRunner,
+    };
+    const queryRunner = {
+      connect: jest.fn(),
+      startTransaction: jest.fn(),
+      commitTransaction: jest.fn(),
+      rollbackTransaction: jest.fn(),
+      release: jest.fn(),
+      manager: {},
     };
     const subscriptionsService: any = {
       getCurrentPlan: jest.fn().mockResolvedValue('STANDARD'),
@@ -365,7 +366,7 @@ describe('AuthService social login', () => {
       subscriptionsService,
     );
 
-    return { service, usersService, jwtService };
+    return { service, usersService, jwtService, queryRunner };
   }
 
   const google = (payload: Record<string, unknown> | undefined) =>
@@ -397,7 +398,7 @@ describe('AuthService social login', () => {
       await expect(service.googleLogin('token')).rejects.toThrow(
         UnauthorizedException,
       );
-      expect(usersService.updateProfile).not.toHaveBeenCalled();
+      expect(usersService.linkSocialAccount).not.toHaveBeenCalled();
       expect(usersService.createUser).not.toHaveBeenCalled();
       expect(jwtService.sign).not.toHaveBeenCalled();
     });
@@ -408,13 +409,16 @@ describe('AuthService social login', () => {
 
       await expect(service.googleLogin('token')).resolves.toMatchObject({
         accessToken: 'jwt',
+        user: { id: 'victim', googleId: 'google-ada' },
       });
       expect(usersService.findByUsername).toHaveBeenCalledWith(
         'ada@example.com',
       );
-      expect(usersService.updateProfile).toHaveBeenCalledWith('victim', {
-        googleId: 'google-ada',
-      });
+      expect(usersService.linkSocialAccount).toHaveBeenCalledWith(
+        'victim',
+        'googleId',
+        'google-ada',
+      );
       expect(jwtService.sign).toHaveBeenCalledWith({
         sub: 'victim',
         email: 'ada@example.com',
@@ -436,7 +440,7 @@ describe('AuthService social login', () => {
         'google-ada',
       );
       expect(usersService.findByUsername).not.toHaveBeenCalled();
-      expect(usersService.updateProfile).not.toHaveBeenCalled();
+      expect(usersService.linkSocialAccount).not.toHaveBeenCalled();
       expect(usersService.createUser).not.toHaveBeenCalled();
       expect(jwtService.sign).toHaveBeenCalledWith({
         sub: 'victim',
@@ -456,6 +460,43 @@ describe('AuthService social login', () => {
       );
       expect(jwtService.sign).not.toHaveBeenCalled();
     });
+
+    it('signs in when a concurrent sign-in linked the same identity first', async () => {
+      const { service, usersService, jwtService } = setup();
+      usersService.linkSocialAccount.mockResolvedValue(false);
+      usersService.findBySocialId
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ ...existing, googleId: 'google-ada' });
+      google(verified);
+
+      await expect(service.googleLogin('token')).resolves.toMatchObject({
+        accessToken: 'jwt',
+      });
+      expect(jwtService.sign).toHaveBeenCalledWith({
+        sub: 'victim',
+        email: 'ada@example.com',
+      });
+    });
+
+    it.each([
+      ['to another identity', null],
+      ['this identity to another account', { ...existing, id: 'other-user' }],
+    ])(
+      'rejects when a concurrent request linked %s first',
+      async (_label, linkedNow) => {
+        const { service, usersService, jwtService } = setup();
+        usersService.linkSocialAccount.mockResolvedValue(false);
+        usersService.findBySocialId
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(linkedNow);
+        google(verified);
+
+        await expect(service.googleLogin('token')).rejects.toThrow(
+          UnauthorizedException,
+        );
+        expect(jwtService.sign).not.toHaveBeenCalled();
+      },
+    );
 
     it('rejects an account the database only matched as a look-alike', async () => {
       const { service, jwtService } = setup({
@@ -483,6 +524,30 @@ describe('AuthService social login', () => {
         }),
         {},
       );
+    });
+
+    it('answers 401, not 500, when a concurrent sign-in created the account first', async () => {
+      const { service, usersService, jwtService, queryRunner } = setup(null);
+      usersService.createUser.mockRejectedValue({
+        driverError: { code: 'ER_DUP_ENTRY' },
+      });
+      google(verified);
+
+      await expect(service.googleLogin('token')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(queryRunner.rollbackTransaction).toHaveBeenCalled();
+      expect(queryRunner.release).toHaveBeenCalled();
+      expect(jwtService.sign).not.toHaveBeenCalled();
+    });
+
+    it('still lets any other creation error through', async () => {
+      const { service, usersService } = setup(null);
+      const failure = new Error('connection lost');
+      usersService.createUser.mockRejectedValue(failure);
+      google(verified);
+
+      await expect(service.googleLogin('token')).rejects.toBe(failure);
     });
   });
 
@@ -520,9 +585,11 @@ describe('AuthService social login', () => {
         await expect(service.appleLogin('token')).resolves.toMatchObject({
           accessToken: 'jwt',
         });
-        expect(usersService.updateProfile).toHaveBeenCalledWith('victim', {
-          appleId: 'apple-ada',
-        });
+        expect(usersService.linkSocialAccount).toHaveBeenCalledWith(
+          'victim',
+          'appleId',
+          'apple-ada',
+        );
       },
     );
 
@@ -544,7 +611,7 @@ describe('AuthService social login', () => {
         'apple-ada',
       );
       expect(usersService.findByUsername).not.toHaveBeenCalled();
-      expect(usersService.updateProfile).not.toHaveBeenCalled();
+      expect(usersService.linkSocialAccount).not.toHaveBeenCalled();
       expect(usersService.createUser).not.toHaveBeenCalled();
       expect(jwtService.sign).toHaveBeenCalledWith({
         sub: 'victim',

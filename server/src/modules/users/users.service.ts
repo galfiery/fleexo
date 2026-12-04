@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { User } from './entities/users.entity';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, IsNull, Repository } from 'typeorm';
 import bcrypt from 'bcrypt';
 import { UserMapper } from './mappers/user.mapper';
 import {
@@ -17,6 +17,7 @@ import {
 import { UserDetail } from './dto/user.dto';
 import { SubscriptionPlan } from '../subscriptions/dto/subscription.dto';
 import { CurrenciesService } from '../currencies/currencies.service';
+import { isDuplicateKeyError } from '../../common/database-errors';
 
 /** The User columns holding a Google/Apple account id (the token's `sub`). */
 export type SocialIdField = 'googleId' | 'appleId';
@@ -65,9 +66,10 @@ export class UsersService {
 
   /**
    * Called on every app open (see UsersController) so `app_version`
-   * always reflects the client the user is currently running. Deliberately
-   * bypasses updateProfile/buildUpdateData: this isn't a profile edit, so
-   * it must not touch `updated_at`.
+   * always reflects the client the user is currently running. Bypasses
+   * updateProfile, as this isn't a profile edit: no lookup before or after
+   * the write. `updated_at` still changes, though: TypeORM's update sets the
+   * entity's @UpdateDateColumn unless it is among the values.
    */
   async updateAppVersion(userId: string, appVersion: string): Promise<boolean> {
     this.validateUserId(userId);
@@ -103,8 +105,6 @@ export class UsersService {
       lastName?: string;
       alias?: string;
       currencyId?: string;
-      googleId?: string;
-      appleId?: string;
     },
   ): Promise<User> {
     this.validateUserId(userId);
@@ -153,6 +153,41 @@ export class UsersService {
     });
 
     return user?.[provider] === providerId ? user : null;
+  }
+
+  /**
+   * Links a Google/Apple identity to an account not yet linked to that
+   * provider. A single conditional UPDATE, so two concurrent sign-ins cannot
+   * overwrite each other: returns false, changing nothing, if the account got
+   * linked meanwhile or the identity already belongs to another account.
+   *
+   * Provider ids are set only here and at sign-up, never by a profile edit.
+   */
+  async linkSocialAccount(
+    userId: string,
+    provider: SocialIdField,
+    providerId: string,
+  ): Promise<boolean> {
+    this.validateUserId(userId);
+    if (!providerId) return false;
+
+    try {
+      const { affected } =
+        provider === 'googleId'
+          ? await this.usersRepository.update(
+              { id: userId, googleId: IsNull() },
+              { googleId: providerId },
+            )
+          : await this.usersRepository.update(
+              { id: userId, appleId: IsNull() },
+              { appleId: providerId },
+            );
+      return !!affected;
+    } catch (err) {
+      // users_google_id_unique / users_apple_id_unique
+      if (isDuplicateKeyError(err)) return false;
+      throw err;
+    }
   }
 
   async findById(id: string): Promise<User | null> {
@@ -247,8 +282,6 @@ export class UsersService {
     lastName?: string;
     alias?: string;
     currencyId?: string;
-    googleId?: string;
-    appleId?: string;
   }): Record<string, any> {
     const updateData: Record<string, any> = {
       updatedAt: new Date(),
@@ -265,13 +298,6 @@ export class UsersService {
     }
     if (payload.currencyId !== undefined) {
       updateData.currencyId = payload.currencyId;
-    }
-
-    if (payload.googleId !== undefined) {
-      updateData.googleId = payload.googleId;
-    }
-    if (payload.appleId !== undefined) {
-      updateData.appleId = payload.appleId;
     }
 
     // Rimuovi updatedAt se non ci sono altri campi da aggiornare
