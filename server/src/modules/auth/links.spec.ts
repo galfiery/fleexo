@@ -6,9 +6,9 @@ describe('getResetPasswordLink', () => {
   it.each([
     [
       undefined,
-      'https://fleexo-app.vercel.app/invite/reset-password?token=abc',
+      'https://galfiery.github.io/fleexo/invite/reset-password?token=abc',
     ],
-    ['', 'https://fleexo-app.vercel.app/invite/reset-password?token=abc'],
+    ['', 'https://galfiery.github.io/fleexo/invite/reset-password?token=abc'],
     [
       'https://x.github.io/fleexo',
       'https://x.github.io/fleexo/invite/reset-password?token=abc',
