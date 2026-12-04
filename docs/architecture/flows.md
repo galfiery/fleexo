@@ -136,6 +136,7 @@ sequenceDiagram
 - The owner can revoke every pending invite of the group: `DELETE /groups/{groupId}/invites` (the "Disable invite links" action).
 - When a member leaves or the owner removes them, the invites they created are revoked, so they can't get back in with a link they shared.
 - Dead invites of a group (used, revoked, expired) are deleted lazily when a new one is created.
+- Links from app versions before 1.4.7 (`?groupId=`) no longer work: the links page tells the user to ask for a new link and update the app.
 
 ## Password reset
 
