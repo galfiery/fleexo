@@ -119,7 +119,7 @@ sequenceDiagram
         B->>App: Logs in
         App->>App: Resume the pending invite
     end
-    App->>API: POST /groups/invites/{token}/accept
+    App->>API: POST /groups/invites/accept { token }
     API->>API: Find an unused, unrevoked, unexpired invite by hash(token)
     alt B is already owner or member
         API-->>App: Group (invite not used up)

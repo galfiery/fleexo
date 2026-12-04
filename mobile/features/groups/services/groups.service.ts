@@ -33,11 +33,12 @@ class GroupsService {
     return response.data;
   }
 
-  /** Joins the invite's group; returns it. */
+  /**
+   * Joins the invite's group; returns it. The token goes in the body, not
+   * the URL, so it stays out of server and proxy logs.
+   */
   async acceptInvite(token: string): Promise<{ id: string }> {
-    const response = await api.post(
-      `/groups/invites/${encodeURIComponent(token)}/accept`,
-    );
+    const response = await api.post("/groups/invites/accept", { token });
     return response.data;
   }
 
