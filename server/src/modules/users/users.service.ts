@@ -224,6 +224,7 @@ export class UsersService {
     alias?: string;
     currencyId?: string;
     googleId?: string;
+    appleId?: string;
   }): Record<string, any> {
     const updateData: Record<string, any> = {
       updatedAt: new Date(),
@@ -244,6 +245,9 @@ export class UsersService {
 
     if (payload.googleId !== undefined) {
       updateData.googleId = payload.googleId;
+    }
+    if (payload.appleId !== undefined) {
+      updateData.appleId = payload.appleId;
     }
 
     // Rimuovi updatedAt se non ci sono altri campi da aggiornare

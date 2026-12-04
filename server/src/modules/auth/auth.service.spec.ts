@@ -1,5 +1,20 @@
 import { UnauthorizedException } from '@nestjs/common';
+import appleSignin from 'apple-signin-auth';
 import { AuthService } from './auth.service';
+
+const mockGoogleVerify = jest.fn();
+jest.mock('google-auth-library', () => ({
+  // Lazy: the client is built when auth.service is imported, before this
+  // file's own constants exist.
+  OAuth2Client: jest.fn(() => ({
+    verifyIdToken: (...args: unknown[]) => mockGoogleVerify(...args),
+  })),
+}));
+jest.mock('apple-signin-auth', () => ({
+  __esModule: true,
+  default: { verifyIdToken: jest.fn() },
+}));
+const mockAppleVerify = appleSignin.verifyIdToken as jest.Mock;
 
 function buildService() {
   const resetTokenRepo: any = {
@@ -296,6 +311,201 @@ describe('AuthService registration', () => {
 
     expect(emailVerificationRepo.delete).toHaveBeenCalledWith({
       email: 'ada@example.com',
+    });
+  });
+});
+
+describe('AuthService social login', () => {
+  const existing = {
+    id: 'victim',
+    email: 'ada@example.com',
+    googleId: null as string | null,
+    appleId: null as string | null,
+  };
+
+  function setup(account: typeof existing | null = { ...existing }) {
+    const usersService: any = {
+      // Like the database: case- and accent-insensitive.
+      findByUsername: jest.fn().mockResolvedValue(account),
+      updateProfile: jest.fn(),
+      createUser: jest
+        .fn()
+        .mockResolvedValue({ id: 'new-user', email: 'new@example.com' }),
+    };
+    const jwtService: any = { sign: jest.fn().mockReturnValue('jwt') };
+    const dataSource: any = {
+      createQueryRunner: () => ({
+        connect: jest.fn(),
+        startTransaction: jest.fn(),
+        commitTransaction: jest.fn(),
+        rollbackTransaction: jest.fn(),
+        release: jest.fn(),
+        manager: {},
+      }),
+    };
+    const subscriptionsService: any = {
+      getCurrentPlan: jest.fn().mockResolvedValue('STANDARD'),
+    };
+    const service = new AuthService(
+      {} as any,
+      {} as any,
+      usersService,
+      jwtService,
+      { createWallet: jest.fn() } as any,
+      dataSource,
+      {} as any,
+      subscriptionsService,
+    );
+
+    return { service, usersService, jwtService };
+  }
+
+  const google = (payload: Record<string, unknown> | undefined) =>
+    mockGoogleVerify.mockResolvedValue({ getPayload: () => payload });
+
+  beforeEach(() => {
+    mockGoogleVerify.mockReset();
+    mockAppleVerify.mockReset();
+  });
+
+  describe('Google', () => {
+    const verified = {
+      email: 'ada@example.com',
+      email_verified: true,
+      sub: 'google-ada',
+    };
+
+    it.each([
+      ['unverified', { ...verified, email_verified: false }],
+      ['missing email_verified', { ...verified, email_verified: undefined }],
+      ['email_verified as a string', { ...verified, email_verified: 'true' }],
+      ['missing email', { ...verified, email: undefined }],
+      ['missing sub', { ...verified, sub: undefined }],
+      ['no payload', undefined],
+    ])('rejects a token that is %s', async (_label, payload) => {
+      const { service, usersService, jwtService } = setup();
+      google(payload);
+
+      await expect(service.googleLogin('token')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(usersService.updateProfile).not.toHaveBeenCalled();
+      expect(usersService.createUser).not.toHaveBeenCalled();
+      expect(jwtService.sign).not.toHaveBeenCalled();
+    });
+
+    it('signs into the account with that verified address, and links it', async () => {
+      const { service, usersService, jwtService } = setup();
+      google({ ...verified, email: ' Ada@Example.com ' });
+
+      await expect(service.googleLogin('token')).resolves.toMatchObject({
+        accessToken: 'jwt',
+      });
+      expect(usersService.findByUsername).toHaveBeenCalledWith(
+        'ada@example.com',
+      );
+      expect(usersService.updateProfile).toHaveBeenCalledWith('victim', {
+        googleId: 'google-ada',
+      });
+      expect(jwtService.sign).toHaveBeenCalledWith({
+        sub: 'victim',
+        email: 'ada@example.com',
+      });
+    });
+
+    it('rejects an account linked to another Google identity', async () => {
+      const { service, jwtService } = setup({
+        ...existing,
+        googleId: 'google-someone-else',
+      });
+      google(verified);
+
+      await expect(service.googleLogin('token')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(jwtService.sign).not.toHaveBeenCalled();
+    });
+
+    it('rejects an account the database only matched as a look-alike', async () => {
+      const { service, jwtService } = setup({
+        ...existing,
+        email: 'ada@exämple.com',
+      });
+      google(verified);
+
+      await expect(service.googleLogin('token')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(jwtService.sign).not.toHaveBeenCalled();
+    });
+
+    it('creates an account for a new verified address', async () => {
+      const { service, usersService } = setup(null);
+      google({ ...verified, email: 'New@Example.com' });
+
+      await service.googleLogin('token');
+
+      expect(usersService.createUser).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: 'new@example.com',
+          googleId: 'google-ada',
+        }),
+        {},
+      );
+    });
+  });
+
+  describe('Apple', () => {
+    const verified = {
+      email: 'ada@example.com',
+      email_verified: 'true',
+      sub: 'apple-ada',
+    };
+
+    it.each([
+      ['unverified', { ...verified, email_verified: 'false' }],
+      ['unverified (boolean)', { ...verified, email_verified: false }],
+      ['missing email_verified', { ...verified, email_verified: undefined }],
+      ['missing email', { ...verified, email: undefined }],
+    ])('rejects a token that is %s', async (_label, claims) => {
+      const { service, jwtService } = setup();
+      mockAppleVerify.mockResolvedValue(claims);
+
+      await expect(service.appleLogin('token')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(jwtService.sign).not.toHaveBeenCalled();
+    });
+
+    it.each([['true'], [true]])(
+      'accepts email_verified %j and links the account',
+      async (emailVerified) => {
+        const { service, usersService } = setup();
+        mockAppleVerify.mockResolvedValue({
+          ...verified,
+          email_verified: emailVerified,
+        });
+
+        await expect(service.appleLogin('token')).resolves.toMatchObject({
+          accessToken: 'jwt',
+        });
+        expect(usersService.updateProfile).toHaveBeenCalledWith('victim', {
+          appleId: 'apple-ada',
+        });
+      },
+    );
+
+    it('rejects an account linked to another Apple identity', async () => {
+      const { service, jwtService } = setup({
+        ...existing,
+        appleId: 'apple-someone-else',
+      });
+      mockAppleVerify.mockResolvedValue(verified);
+
+      await expect(service.appleLogin('token')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(jwtService.sign).not.toHaveBeenCalled();
     });
   });
 });

@@ -32,6 +32,10 @@ const googleClient = new OAuth2Client(
 
 const MAX_VERIFICATION_ATTEMPTS = 5;
 
+function normalizeEmail(email: unknown): string {
+  return typeof email === 'string' ? email.trim().toLowerCase() : '';
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -63,10 +67,20 @@ export class AuthService {
       ignoreExpiration: false,
     });
 
-    const { email, sub: appleId } = appleUser;
-    if (!email) throw new UnauthorizedException('Invalid Apple token.');
+    const invalid = () => new UnauthorizedException('Invalid Apple token.');
 
-    const rawUser = await this.usersService.findByUsername(email);
+    // Apple sends email_verified as a boolean or as the string 'true'.
+    const emailVerified = String(appleUser.email_verified) === 'true';
+    const email = normalizeEmail(appleUser.email);
+    const appleId = appleUser.sub;
+    if (!email || !emailVerified || !appleId) throw invalid();
+
+    const rawUser = await this.findAccountForSocialLogin(
+      email,
+      'appleId',
+      appleId,
+      invalid,
+    );
     let user: UserDetail;
 
     if (!rawUser) {
@@ -123,13 +137,25 @@ export class AuthService {
       ],
     });
 
+    const invalid = () => new UnauthorizedException('Invalid Google token.');
+
+    // A Google account can carry an address its owner never proved to own:
+    // without email_verified, anyone could sign into the Fleexo account
+    // registered with that address.
     const payload = ticket.getPayload();
-    if (!payload?.email)
-      throw new UnauthorizedException('Invalid Google token.');
+    const email = normalizeEmail(payload?.email);
+    const googleId = payload?.sub;
+    if (!payload || !email || payload.email_verified !== true || !googleId)
+      throw invalid();
 
-    const { email, given_name, family_name, sub: googleId } = payload;
+    const { given_name, family_name } = payload;
 
-    const rawUser = await this.usersService.findByUsername(email);
+    const rawUser = await this.findAccountForSocialLogin(
+      email,
+      'googleId',
+      googleId,
+      invalid,
+    );
     let user: UserDetail;
 
     if (!rawUser) {
@@ -174,6 +200,29 @@ export class AuthService {
       email: user.email,
     });
     return { accessToken, user };
+  }
+
+  /**
+   * The existing account a verified Google/Apple sign-in may enter, or null
+   * if there is none yet. The database ignores case and accents, so only the
+   * exact address counts; and an account already linked to a different
+   * identity of the same provider is never entered.
+   */
+  private async findAccountForSocialLogin(
+    email: string,
+    provider: 'googleId' | 'appleId',
+    providerId: string,
+    invalid: () => UnauthorizedException,
+  ): Promise<User | null> {
+    const user = await this.usersService.findByUsername(email);
+    if (!user) return null;
+
+    if (normalizeEmail(user.email) !== email) throw invalid();
+
+    const linkedId = user[provider];
+    if (linkedId && linkedId !== providerId) throw invalid();
+
+    return user;
   }
 
   async deleteAccount(userId: string): Promise<void> {
