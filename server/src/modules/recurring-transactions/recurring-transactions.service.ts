@@ -22,6 +22,7 @@ import { SubscriptionPlan } from '../subscriptions/dto/subscription.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
 import { CurrenciesService } from '../currencies/currencies.service';
+import { isDuplicateKeyError } from '../../common/database-errors';
 
 // Safety cap on how many missed occurrences a single lazy catch-up will
 // backfill in one pass. Further occurrences are picked up on the next read
@@ -76,11 +77,6 @@ function computeNextOccurrenceDate(
     default:
       throw new Error(`Unsupported recurrence frequency: ${frequency}`);
   }
-}
-
-function isDuplicateKeyError(err: unknown): boolean {
-  const e = err as { code?: unknown; driverError?: { code?: unknown } } | null;
-  return e?.code === 'ER_DUP_ENTRY' || e?.driverError?.code === 'ER_DUP_ENTRY';
 }
 
 @Injectable()
