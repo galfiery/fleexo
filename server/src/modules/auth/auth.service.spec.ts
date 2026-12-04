@@ -396,7 +396,7 @@ describe('AuthService social login', () => {
       google(payload);
 
       await expect(service.googleLogin('token')).rejects.toThrow(
-        UnauthorizedException,
+        new UnauthorizedException('Invalid Google token.'),
       );
       expect(usersService.linkSocialAccount).not.toHaveBeenCalled();
       expect(usersService.createUser).not.toHaveBeenCalled();
@@ -456,7 +456,7 @@ describe('AuthService social login', () => {
       google(verified);
 
       await expect(service.googleLogin('token')).rejects.toThrow(
-        UnauthorizedException,
+        /linked to a different Google account/,
       );
       expect(jwtService.sign).not.toHaveBeenCalled();
     });
@@ -492,7 +492,7 @@ describe('AuthService social login', () => {
         google(verified);
 
         await expect(service.googleLogin('token')).rejects.toThrow(
-          UnauthorizedException,
+          /linked to a different Google account/,
         );
         expect(jwtService.sign).not.toHaveBeenCalled();
       },
@@ -506,7 +506,7 @@ describe('AuthService social login', () => {
       google(verified);
 
       await expect(service.googleLogin('token')).rejects.toThrow(
-        UnauthorizedException,
+        /similar email address already exists: this Google account/,
       );
       expect(jwtService.sign).not.toHaveBeenCalled();
     });
@@ -534,7 +534,7 @@ describe('AuthService social login', () => {
       google(verified);
 
       await expect(service.googleLogin('token')).rejects.toThrow(
-        UnauthorizedException,
+        new UnauthorizedException('Sign-in failed, please try again.'),
       );
       expect(queryRunner.rollbackTransaction).toHaveBeenCalled();
       expect(queryRunner.release).toHaveBeenCalled();
@@ -569,7 +569,7 @@ describe('AuthService social login', () => {
       mockAppleVerify.mockResolvedValue(claims);
 
       await expect(service.appleLogin('token')).rejects.toThrow(
-        UnauthorizedException,
+        new UnauthorizedException('Invalid Apple token.'),
       );
       expect(usersService.linkSocialAccount).not.toHaveBeenCalled();
       expect(usersService.createUser).not.toHaveBeenCalled();
@@ -630,7 +630,7 @@ describe('AuthService social login', () => {
       mockAppleVerify.mockResolvedValue(verified);
 
       await expect(service.appleLogin('token')).rejects.toThrow(
-        UnauthorizedException,
+        /linked to a different Apple account/,
       );
       expect(jwtService.sign).not.toHaveBeenCalled();
     });
@@ -643,7 +643,7 @@ describe('AuthService social login', () => {
       mockAppleVerify.mockResolvedValue(verified);
 
       await expect(service.appleLogin('token')).rejects.toThrow(
-        UnauthorizedException,
+        /similar email address already exists: this Apple account/,
       );
       expect(usersService.linkSocialAccount).not.toHaveBeenCalled();
       expect(jwtService.sign).not.toHaveBeenCalled();
@@ -685,13 +685,26 @@ describe('AuthService social login', () => {
       );
     });
 
+    it('ignores names that are not strings', async () => {
+      // They come straight from the request body: nothing validates them.
+      const { service, usersService } = setup(null);
+      mockAppleVerify.mockResolvedValue(verified);
+
+      await service.appleLogin('token', { a: 1 } as any, ['x'] as any);
+
+      expect(usersService.createUser).toHaveBeenCalledWith(
+        expect.objectContaining({ firstName: '', lastName: '' }),
+        {},
+      );
+    });
+
     it('answers 401, not 500, when a concurrent sign-in created the account first', async () => {
       const { service, usersService, jwtService, queryRunner } = setup(null);
       usersService.createUser.mockRejectedValue({ code: 'ER_DUP_ENTRY' });
       mockAppleVerify.mockResolvedValue(verified);
 
       await expect(service.appleLogin('token')).rejects.toThrow(
-        UnauthorizedException,
+        new UnauthorizedException('Sign-in failed, please try again.'),
       );
       expect(queryRunner.rollbackTransaction).toHaveBeenCalled();
       expect(jwtService.sign).not.toHaveBeenCalled();

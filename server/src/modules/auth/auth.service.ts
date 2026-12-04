@@ -37,6 +37,25 @@ function normalizeEmail(email: unknown): string {
   return typeof email === 'string' ? email.trim().toLowerCase() : '';
 }
 
+const PROVIDER_NAMES: Record<SocialIdField, string> = {
+  googleId: 'Google',
+  appleId: 'Apple',
+};
+
+/**
+ * What a Google/Apple token says about its user, once its signature and
+ * audience are verified. Claims are unknown: a token may lack any of them.
+ */
+interface SocialIdentity {
+  provider: SocialIdField;
+  /** The token's `sub`. */
+  providerId: unknown;
+  email: unknown;
+  emailVerified: boolean;
+  firstName?: unknown;
+  lastName?: unknown;
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -62,71 +81,25 @@ export class AuthService {
     identityToken: string,
     firstName?: string,
     lastName?: string,
-  ) {
+  ): Promise<LoginResponseDto> {
     const appleUser = await appleSignin.verifyIdToken(identityToken, {
       audience: 'com.unrealfarm.fleexo',
       ignoreExpiration: false,
     });
 
-    const invalid = () => new UnauthorizedException('Invalid Apple token.');
-
-    // Apple sends email_verified as a boolean or as the string 'true'.
-    const emailVerified = String(appleUser.email_verified) === 'true';
-    const email = normalizeEmail(appleUser.email);
-    const appleId = appleUser.sub;
-    if (!email || !emailVerified || !appleId) throw invalid();
-
-    const rawUser = await this.findOrLinkSocialAccount(
-      email,
-      'appleId',
-      appleId,
-      invalid,
-    );
-    let user: UserDetail;
-
-    if (!rawUser) {
-      const queryRunner = this.dataSource.createQueryRunner();
-      await queryRunner.connect();
-      await queryRunner.startTransaction();
-
-      try {
-        user = await this.usersService.createUser(
-          {
-            email,
-            firstName: firstName ?? '',
-            lastName: lastName ?? '',
-            appleId,
-            password: null,
-          },
-          queryRunner.manager,
-        );
-
-        await this.walletsService.createWallet(
-          { title: 'My wallet', ownerId: user.id, isDefault: true },
-          queryRunner.manager,
-        );
-
-        await queryRunner.commitTransaction();
-      } catch (err) {
-        await queryRunner.rollbackTransaction();
-        // A concurrent sign-in with the same identity created it first.
-        throw isDuplicateKeyError(err) ? invalid() : err;
-      } finally {
-        await queryRunner.release();
-      }
-    } else {
-      const plan = await this.subscriptionsService.getCurrentPlan(rawUser.id);
-      user = UserMapper.toUserDetail(rawUser, plan);
-    }
-
-    const accessToken = this.jwtService.sign({
-      sub: user.id,
-      email: user.email,
+    return this.socialLogin({
+      provider: 'appleId',
+      providerId: appleUser.sub,
+      email: appleUser.email,
+      // Apple sends email_verified as a boolean or as the string 'true'.
+      emailVerified: String(appleUser.email_verified) === 'true',
+      // Apple gives them to the app only on the first authorization.
+      firstName,
+      lastName,
     });
-    return { accessToken, user };
   }
 
-  async googleLogin(idToken: string) {
+  async googleLogin(idToken: string): Promise<LoginResponseDto> {
     const ticket = await googleClient.verifyIdToken({
       idToken,
       audience: [
@@ -135,68 +108,58 @@ export class AuthService {
         '776169445798-bhd0vocse457kskcu5k4124q3nl932fo.apps.googleusercontent.com', // ios
       ],
     });
-
-    const invalid = () => new UnauthorizedException('Invalid Google token.');
-
-    // A Google account can carry an address its owner never proved to own:
-    // without email_verified, anyone could sign into the Fleexo account
-    // registered with that address.
     const payload = ticket.getPayload();
-    const email = normalizeEmail(payload?.email);
-    const googleId = payload?.sub;
-    if (!payload || !email || payload.email_verified !== true || !googleId)
-      throw invalid();
 
-    const { given_name, family_name } = payload;
+    return this.socialLogin({
+      provider: 'googleId',
+      providerId: payload?.sub,
+      email: payload?.email,
+      emailVerified: payload?.email_verified === true,
+      firstName: payload?.given_name,
+      lastName: payload?.family_name,
+    });
+  }
 
-    const rawUser = await this.findOrLinkSocialAccount(
-      email,
-      'googleId',
-      googleId,
-      invalid,
-    );
-    let user: UserDetail;
-
-    if (!rawUser) {
-      const queryRunner = this.dataSource.createQueryRunner();
-      await queryRunner.connect();
-      await queryRunner.startTransaction();
-
-      try {
-        user = await this.usersService.createUser(
-          {
-            email,
-            firstName: given_name ?? '',
-            lastName: family_name ?? '',
-            googleId,
-            password: null,
-          },
-          queryRunner.manager,
-        );
-
-        await this.walletsService.createWallet(
-          { title: 'My wallet', ownerId: user.id, isDefault: true },
-          queryRunner.manager,
-        );
-
-        await queryRunner.commitTransaction();
-      } catch (err) {
-        await queryRunner.rollbackTransaction();
-        // A concurrent sign-in with the same identity created it first.
-        throw isDuplicateKeyError(err) ? invalid() : err;
-      } finally {
-        await queryRunner.release();
-      }
-    } else {
-      const plan = await this.subscriptionsService.getCurrentPlan(rawUser.id);
-      user = UserMapper.toUserDetail(rawUser, plan);
+  /**
+   * Signs a verified Google/Apple identity into its Fleexo account, creating
+   * one (with a default wallet) the first time.
+   *
+   * A provider account can carry an address its owner never proved to own:
+   * without a verified email, anyone could sign into the Fleexo account
+   * registered with that address.
+   */
+  private async socialLogin(
+    identity: SocialIdentity,
+  ): Promise<LoginResponseDto> {
+    const { provider } = identity;
+    const email = normalizeEmail(identity.email);
+    const providerId =
+      typeof identity.providerId === 'string' ? identity.providerId : '';
+    if (!email || !identity.emailVerified || !providerId) {
+      throw new UnauthorizedException(
+        `Invalid ${PROVIDER_NAMES[provider]} token.`,
+      );
     }
 
-    const accessToken = this.jwtService.sign({
-      sub: user.id,
-      email: user.email,
-    });
-    return { accessToken, user };
+    const account = await this.findOrLinkSocialAccount(
+      provider,
+      providerId,
+      email,
+    );
+    const user = account
+      ? UserMapper.toUserDetail(
+          account,
+          await this.subscriptionsService.getCurrentPlan(account.id),
+        )
+      : await this.createSocialAccount(
+          provider,
+          providerId,
+          email,
+          identity.firstName,
+          identity.lastName,
+        );
+
+    return { accessToken: this.generateAccessToken(user), user };
   }
 
   /**
@@ -211,10 +174,9 @@ export class AuthService {
    * entered.
    */
   private async findOrLinkSocialAccount(
-    email: string,
     provider: SocialIdField,
     providerId: string,
-    invalid: () => UnauthorizedException,
+    email: string,
   ): Promise<User | null> {
     const linked = await this.usersService.findBySocialId(provider, providerId);
     if (linked) return linked;
@@ -222,10 +184,20 @@ export class AuthService {
     const user = await this.usersService.findByUsername(email);
     if (!user) return null;
 
-    if (normalizeEmail(user.email) !== email) throw invalid();
+    const name = PROVIDER_NAMES[provider];
+    if (normalizeEmail(user.email) !== email) {
+      throw new UnauthorizedException(
+        `An account with a similar email address already exists: this ${name} account cannot sign into it.`,
+      );
+    }
+
+    const linkedElsewhere = () =>
+      new UnauthorizedException(
+        `This email address belongs to an account linked to a different ${name} account.`,
+      );
 
     // Not found by this id above, so any linked id is someone else's.
-    if (user[provider]) throw invalid();
+    if (user[provider]) throw linkedElsewhere();
 
     const linkedHere = await this.usersService.linkSocialAccount(
       user.id,
@@ -239,12 +211,58 @@ export class AuthService {
         provider,
         providerId,
       );
-      if (linkedNow?.id !== user.id) throw invalid();
+      if (linkedNow?.id !== user.id) throw linkedElsewhere();
       return linkedNow;
     }
 
     user[provider] = providerId;
     return user;
+  }
+
+  /** A new account for a Google/Apple identity, with its default wallet. */
+  private async createSocialAccount(
+    provider: SocialIdField,
+    providerId: string,
+    email: string,
+    firstName: unknown,
+    lastName: unknown,
+  ): Promise<UserDetail> {
+    const base = {
+      email,
+      firstName: typeof firstName === 'string' ? firstName : '',
+      lastName: typeof lastName === 'string' ? lastName : '',
+      password: null,
+    };
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const user = await this.usersService.createUser(
+        provider === 'googleId'
+          ? { ...base, googleId: providerId }
+          : { ...base, appleId: providerId },
+        queryRunner.manager,
+      );
+
+      await this.walletsService.createWallet(
+        { title: 'My wallet', ownerId: user.id, isDefault: true },
+        queryRunner.manager,
+      );
+
+      await queryRunner.commitTransaction();
+      return user;
+    } catch (err) {
+      await queryRunner.rollbackTransaction();
+      // A concurrent sign-in with the same identity created it first: this
+      // one finds it if tried again.
+      if (isDuplicateKeyError(err)) {
+        throw new UnauthorizedException('Sign-in failed, please try again.');
+      }
+      throw err;
+    } finally {
+      await queryRunner.release();
+    }
   }
 
   async deleteAccount(userId: string): Promise<void> {
