@@ -58,12 +58,15 @@ describe('JWT secret', () => {
     const module = await boot();
 
     const token = module.get(JwtService).sign({ sub: 'user-1' });
+    // passport-jwt keeps the secret in this undeclared internal: the only way
+    // to read the one the strategy really verifies with.
+    const strategy = module.get(JwtStrategy);
     const strategySecret = await new Promise<string>((resolve) =>
-      module
-        .get(JwtStrategy)
-        ._secretOrKeyProvider(null, token, (_e: any, key: string) =>
-          resolve(key),
-        ),
+      strategy['_secretOrKeyProvider'](
+        null,
+        token,
+        (_err: unknown, key: string) => resolve(key),
+      ),
     );
 
     await expect(
