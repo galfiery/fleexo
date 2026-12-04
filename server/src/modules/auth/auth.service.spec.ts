@@ -563,13 +563,16 @@ describe('AuthService social login', () => {
       ['unverified (boolean)', { ...verified, email_verified: false }],
       ['missing email_verified', { ...verified, email_verified: undefined }],
       ['missing email', { ...verified, email: undefined }],
+      ['missing sub', { ...verified, sub: undefined }],
     ])('rejects a token that is %s', async (_label, claims) => {
-      const { service, jwtService } = setup();
+      const { service, usersService, jwtService } = setup();
       mockAppleVerify.mockResolvedValue(claims);
 
       await expect(service.appleLogin('token')).rejects.toThrow(
         UnauthorizedException,
       );
+      expect(usersService.linkSocialAccount).not.toHaveBeenCalled();
+      expect(usersService.createUser).not.toHaveBeenCalled();
       expect(jwtService.sign).not.toHaveBeenCalled();
     });
 
@@ -629,6 +632,68 @@ describe('AuthService social login', () => {
       await expect(service.appleLogin('token')).rejects.toThrow(
         UnauthorizedException,
       );
+      expect(jwtService.sign).not.toHaveBeenCalled();
+    });
+
+    it('rejects an account the database only matched as a look-alike', async () => {
+      const { service, usersService, jwtService } = setup({
+        ...existing,
+        email: 'ada@exämple.com',
+      });
+      mockAppleVerify.mockResolvedValue(verified);
+
+      await expect(service.appleLogin('token')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(usersService.linkSocialAccount).not.toHaveBeenCalled();
+      expect(jwtService.sign).not.toHaveBeenCalled();
+    });
+
+    it('creates an account for a new verified address, with the names the app sent', async () => {
+      const { service, usersService } = setup(null);
+      mockAppleVerify.mockResolvedValue({
+        ...verified,
+        email: ' New@Example.com ',
+      });
+
+      await expect(
+        service.appleLogin('token', 'Ada', 'Lovelace'),
+      ).resolves.toMatchObject({ accessToken: 'jwt' });
+
+      expect(usersService.createUser).toHaveBeenCalledWith(
+        {
+          email: 'new@example.com',
+          firstName: 'Ada',
+          lastName: 'Lovelace',
+          appleId: 'apple-ada',
+          password: null,
+        },
+        {},
+      );
+    });
+
+    it('creates the account with empty names when the app sent none', async () => {
+      // Apple gives the app the user's name only on the first authorization.
+      const { service, usersService } = setup(null);
+      mockAppleVerify.mockResolvedValue(verified);
+
+      await service.appleLogin('token');
+
+      expect(usersService.createUser).toHaveBeenCalledWith(
+        expect.objectContaining({ firstName: '', lastName: '' }),
+        {},
+      );
+    });
+
+    it('answers 401, not 500, when a concurrent sign-in created the account first', async () => {
+      const { service, usersService, jwtService, queryRunner } = setup(null);
+      usersService.createUser.mockRejectedValue({ code: 'ER_DUP_ENTRY' });
+      mockAppleVerify.mockResolvedValue(verified);
+
+      await expect(service.appleLogin('token')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(queryRunner.rollbackTransaction).toHaveBeenCalled();
       expect(jwtService.sign).not.toHaveBeenCalled();
     });
   });
