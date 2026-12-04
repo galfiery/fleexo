@@ -64,9 +64,8 @@ export async function deleteAccountData(
     await findIds(manager, Expense, { ownerId: userId, groupId: IsNull() }),
   );
   await manager.delete(GroupHasUsers, { userId });
-  // Links the user shared stop working; used ones keep no trace of them.
+  // Links the user shared stop working.
   await manager.delete(GroupInvite, { createdBy: userId });
-  await manager.update(GroupInvite, { usedBy: userId }, { usedBy: null });
 
   await deleteBudgets(manager, userId);
   await deleteCategories(manager, userId);

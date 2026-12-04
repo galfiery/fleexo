@@ -120,11 +120,11 @@ sequenceDiagram
         App->>App: Resume the pending invite
     end
     App->>API: POST /groups/invites/accept { token }
-    API->>API: Find an unused, unrevoked, unexpired invite by hash(token)
+    API->>API: Find an unexpired invite by hash(token)
     alt B is already owner or member
         API-->>App: Group (invite not used up)
     else
-        API->>API: Mark it used (conditional UPDATE, so only one request wins)
+        API->>API: Delete it (conditional DELETE, so only one request wins)
         API->>API: Add B, notify owner and members (GROUP_MEMBER_JOINED)
         API-->>App: Group
     end
@@ -132,10 +132,10 @@ sequenceDiagram
 ```
 
 - Unknown, expired, revoked and used tokens all get the same 404.
-- Marking the invite used and adding the member run in one transaction: if either fails, the invite stays unused and the link still works. The `GROUP_MEMBER_JOINED` notifications are created only after the commit, best-effort: if they fail, the join still succeeds and a warning is logged.
-- The owner can revoke every pending invite of the group: `DELETE /groups/{groupId}/invites` (the "Disable invite links" action).
+- A used invite is deleted: nothing is kept about who used which link. Deleting it and adding the member run in one transaction: if either fails, the invite comes back and the link still works. The `GROUP_MEMBER_JOINED` notifications are created only after the commit, best-effort: if they fail, the join still succeeds and a warning is logged.
+- The owner can revoke (delete) every pending invite of the group: `DELETE /groups/{groupId}/invites` (the "Disable invite links" action).
 - When a member leaves or the owner removes them, the invites they created are revoked, so they can't get back in with a link they shared.
-- Dead invites of a group (used, revoked, expired) are deleted lazily when a new one is created.
+- Revoking an invite deletes it, like using it. Expired invites of a group are deleted lazily when a new one is created.
 - Each member can have at most 20 pending invites per group (`MAX_PENDING_INVITES_PER_CREATOR`): creating one more deletes their oldest pending ones, which stop working.
 - Links from app versions before 1.4.7 (`?groupId=`) no longer work: the links page tells the user to ask for a new link and update the app.
 

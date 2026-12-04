@@ -4,10 +4,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import {
   EntityManager,
   In,
-  IsNull,
   LessThanOrEqual,
   MoreThan,
-  Not,
   Repository,
 } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
@@ -34,8 +32,8 @@ export interface CreatedGroupInvite {
 
 /**
  * Group invite tokens: random, stored hashed, single-use, with an expiry,
- * revocable. Access checks (who may invite, who may revoke) are the
- * caller's job, see GroupsService.
+ * revocable. Using or revoking an invite deletes it. Access checks (who
+ * may invite, who may revoke) are the caller's job, see GroupsService.
  */
 @Injectable()
 export class GroupInvitesService {
@@ -52,8 +50,9 @@ export class GroupInvitesService {
     groupId: string,
     createdBy: string,
   ): Promise<CreatedGroupInvite> {
-    // No cron: dead invites of this group are cleaned up here instead.
-    await this.deleteDeadInvites(groupId);
+    // No cron: expired invites of this group are swept here instead (used
+    // and revoked ones are already gone).
+    await this.deleteExpiredInvites(groupId);
     await this.deleteOldestBeyondCap(groupId, createdBy);
 
     const token = randomBytes(32).toString('base64url');
@@ -66,9 +65,6 @@ export class GroupInvitesService {
       createdBy,
       tokenHash: GroupInvitesService.hashToken(token),
       expiresAt,
-      usedAt: null,
-      usedBy: null,
-      revokedAt: null,
       createdAt: now,
     });
 
@@ -82,47 +78,40 @@ export class GroupInvitesService {
     return this.invitesRepo.findOne({
       where: {
         tokenHash: GroupInvitesService.hashToken(token),
-        usedAt: IsNull(),
-        revokedAt: IsNull(),
         expiresAt: MoreThan(new Date()),
       },
     });
   }
 
   /**
-   * Marks the invite used by `userId`. A single conditional UPDATE, so two
-   * concurrent requests can't both use the same token: only the one that
-   * changed the row gets true. Pass `manager` to run it inside the
-   * caller's transaction, so a failure later on gives the invite back.
+   * Uses the invite up by deleting it: nothing is kept about who used it.
+   * A single conditional DELETE, so two concurrent requests can't both use
+   * the same token: only the one that removed the row gets true. Pass
+   * `manager` to run it inside the caller's transaction, so a failure later
+   * on gives the invite back.
    */
-  async consume(
-    inviteId: string,
-    userId: string,
-    manager?: EntityManager,
-  ): Promise<boolean> {
+  async consume(inviteId: string, manager?: EntityManager): Promise<boolean> {
     const repo = manager
       ? manager.getRepository(GroupInvite)
       : this.invitesRepo;
     const now = new Date();
     const result = await repo
       .createQueryBuilder()
-      .update(GroupInvite)
-      .set({ usedAt: now, usedBy: userId })
+      .delete()
+      .from(GroupInvite)
       .where('id = :inviteId', { inviteId })
-      .andWhere('used_at IS NULL')
-      .andWhere('revoked_at IS NULL')
       .andWhere('expires_at > :now', { now })
       .execute();
 
     return result.affected === 1;
   }
 
-  /** Revokes every pending invite of the group. Returns how many. */
+  /** Revokes (deletes) every pending invite of the group. Returns how many. */
   async revokeAllForGroup(groupId: string): Promise<number> {
     return this.revokePending({ groupId });
   }
 
-  /** Revokes the pending invites a user created for a group. */
+  /** Revokes (deletes) the pending invites a user created for a group. */
   async revokeCreatedBy(groupId: string, userId: string): Promise<number> {
     return this.revokePending({ groupId, createdBy: userId });
   }
@@ -131,19 +120,18 @@ export class GroupInvitesService {
     await this.invitesRepo.delete({ groupId });
   }
 
+  /**
+   * Deletes the pending invites matching `where`. Expired ones are left to
+   * the sweep in create(), so the count is of links that actually stopped
+   * working.
+   */
   private async revokePending(
     where: Pick<Partial<GroupInvite>, 'groupId' | 'createdBy'>,
   ): Promise<number> {
-    const now = new Date();
-    const result = await this.invitesRepo.update(
-      {
-        ...where,
-        usedAt: IsNull(),
-        revokedAt: IsNull(),
-        expiresAt: MoreThan(now),
-      },
-      { revokedAt: now },
-    );
+    const result = await this.invitesRepo.delete({
+      ...where,
+      expiresAt: MoreThan(new Date()),
+    });
 
     return result.affected ?? 0;
   }
@@ -163,8 +151,6 @@ export class GroupInvitesService {
       where: {
         groupId,
         createdBy,
-        usedAt: IsNull(),
-        revokedAt: IsNull(),
         expiresAt: MoreThan(new Date()),
       },
       order: { createdAt: 'DESC', id: 'DESC' },
@@ -175,12 +161,10 @@ export class GroupInvitesService {
     await this.invitesRepo.delete({ id: In(excess.map((i) => i.id)) });
   }
 
-  private async deleteDeadInvites(groupId: string): Promise<void> {
-    const now = new Date();
-    await this.invitesRepo.delete([
-      { groupId, expiresAt: LessThanOrEqual(now) },
-      { groupId, usedAt: Not(IsNull()) },
-      { groupId, revokedAt: Not(IsNull()) },
-    ]);
+  private async deleteExpiredInvites(groupId: string): Promise<void> {
+    await this.invitesRepo.delete({
+      groupId,
+      expiresAt: LessThanOrEqual(new Date()),
+    });
   }
 }

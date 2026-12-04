@@ -5,7 +5,7 @@ import {
 
 function buildService() {
   const qb: any = {};
-  for (const m of ['update', 'set', 'where', 'andWhere'])
+  for (const m of ['delete', 'from', 'where', 'andWhere'])
     qb[m] = jest.fn(() => qb);
   qb.execute = jest.fn().mockResolvedValue({ affected: 1 });
 
@@ -13,8 +13,7 @@ function buildService() {
     insert: jest.fn().mockResolvedValue(undefined),
     findOne: jest.fn().mockResolvedValue(null),
     find: jest.fn().mockResolvedValue([]),
-    update: jest.fn().mockResolvedValue({ affected: 3 }),
-    delete: jest.fn().mockResolvedValue(undefined),
+    delete: jest.fn().mockResolvedValue({ affected: 3 }),
     createQueryBuilder: jest.fn(() => qb),
   };
 
@@ -38,9 +37,11 @@ describe('GroupInvitesService', () => {
     expect(stored).toMatchObject({
       groupId: 'group-1',
       createdBy: 'user-1',
-      usedAt: null,
-      revokedAt: null,
     });
+    // No state columns: used and revoked invites are deleted.
+    expect(stored).not.toHaveProperty('usedAt');
+    expect(stored).not.toHaveProperty('usedBy');
+    expect(stored).not.toHaveProperty('revokedAt');
   });
 
   it('expires invites after 7 days', async () => {
@@ -54,15 +55,15 @@ describe('GroupInvitesService', () => {
     expect(days).toBeLessThan(7.01);
   });
 
-  it('cleans up dead invites of the group when creating one', async () => {
+  it('sweeps the expired invites of the group when creating one', async () => {
     const { service, repo } = buildService();
 
     await service.create('group-1', 'user-1');
 
     expect(repo.delete).toHaveBeenCalledTimes(1);
-    const criteria = repo.delete.mock.calls[0][0];
-    expect(criteria).toHaveLength(3);
-    for (const where of criteria) expect(where.groupId).toBe('group-1');
+    const where = repo.delete.mock.calls[0][0];
+    expect(where.groupId).toBe('group-1');
+    expect(where).toHaveProperty('expiresAt');
   });
 
   it('keeps at most the cap of pending invites per creator', async () => {
@@ -76,8 +77,6 @@ describe('GroupInvitesService', () => {
       groupId: 'group-1',
       createdBy: 'user-1',
     });
-    expect(query.where).toHaveProperty('usedAt');
-    expect(query.where).toHaveProperty('revokedAt');
     expect(query.where).toHaveProperty('expiresAt');
     expect(query.order).toMatchObject({ createdAt: 'DESC' });
     // Room for the new one: the newest MAX - 1 stay.
@@ -97,7 +96,7 @@ describe('GroupInvitesService', () => {
 
     await service.create('group-1', 'user-1');
 
-    // Only the dead-invite cleanup.
+    // Only the expired-invite sweep.
     expect(repo.delete).toHaveBeenCalledTimes(1);
   });
 
@@ -118,31 +117,49 @@ describe('GroupInvitesService', () => {
 
     const { where } = repo.findOne.mock.calls[0][0];
     expect(where.tokenHash).toBe(GroupInvitesService.hashToken(token));
-    expect(where).toHaveProperty('usedAt');
-    expect(where).toHaveProperty('revokedAt');
     expect(where).toHaveProperty('expiresAt');
   });
 
-  it('consumes an invite only if the conditional update changed it', async () => {
+  it('consumes an invite by deleting it, only if still unexpired and present', async () => {
     const { service, qb } = buildService();
 
-    await expect(service.consume('invite-1', 'user-1')).resolves.toBe(true);
-    expect(qb.andWhere).toHaveBeenCalledWith('used_at IS NULL');
-    expect(qb.andWhere).toHaveBeenCalledWith('revoked_at IS NULL');
+    await expect(service.consume('invite-1')).resolves.toBe(true);
+    expect(qb.delete).toHaveBeenCalled();
+    expect(qb.where).toHaveBeenCalledWith('id = :inviteId', {
+      inviteId: 'invite-1',
+    });
+    expect(qb.andWhere).toHaveBeenCalledWith('expires_at > :now', {
+      now: expect.any(Date),
+    });
 
+    // Another request deleted it first.
     qb.execute.mockResolvedValue({ affected: 0 });
-    await expect(service.consume('invite-1', 'user-2')).resolves.toBe(false);
+    await expect(service.consume('invite-1')).resolves.toBe(false);
   });
 
-  it('revokes pending invites of a group, or of one creator', async () => {
+  it('runs the delete inside the caller transaction when given a manager', async () => {
+    const { service, repo, qb } = buildService();
+    const manager: any = {
+      getRepository: jest.fn(() => ({ createQueryBuilder: () => qb })),
+    };
+
+    await service.consume('invite-1', manager);
+
+    expect(manager.getRepository).toHaveBeenCalled();
+    expect(repo.createQueryBuilder).not.toHaveBeenCalled();
+  });
+
+  it('revokes pending invites of a group, or of one creator, by deleting them', async () => {
     const { service, repo } = buildService();
 
     await expect(service.revokeAllForGroup('group-1')).resolves.toBe(3);
-    expect(repo.update.mock.calls[0][0]).toMatchObject({ groupId: 'group-1' });
-    expect(repo.update.mock.calls[0][1].revokedAt).toBeInstanceOf(Date);
+    expect(repo.delete.mock.calls[0][0]).toMatchObject({ groupId: 'group-1' });
+    expect(repo.delete.mock.calls[0][0]).not.toHaveProperty('createdBy');
+    // Only pending ones: the count is of links that stopped working.
+    expect(repo.delete.mock.calls[0][0]).toHaveProperty('expiresAt');
 
     await service.revokeCreatedBy('group-1', 'user-1');
-    expect(repo.update.mock.calls[1][0]).toMatchObject({
+    expect(repo.delete.mock.calls[1][0]).toMatchObject({
       groupId: 'group-1',
       createdBy: 'user-1',
     });

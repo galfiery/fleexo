@@ -2,7 +2,9 @@ import { Column, CreateDateColumn, Entity, PrimaryColumn } from 'typeorm';
 
 /**
  * A single-use invitation to a group. Only the SHA-256 of the token is
- * stored: the token itself exists only in the shared link.
+ * stored: the token itself exists only in the shared link. A row exists
+ * only while the invite can be used, or until it is swept once expired:
+ * using or revoking an invite deletes it.
  */
 @Entity({ name: 'group_invites' })
 export class GroupInvite {
@@ -20,15 +22,6 @@ export class GroupInvite {
 
   @Column({ name: 'expires_at', type: 'timestamp' })
   expiresAt: Date;
-
-  @Column({ name: 'used_at', type: 'timestamp', nullable: true })
-  usedAt: Date | null;
-
-  @Column({ name: 'used_by', type: 'char', length: 36, nullable: true })
-  usedBy: string | null;
-
-  @Column({ name: 'revoked_at', type: 'timestamp', nullable: true })
-  revokedAt: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
   createdAt: Date;

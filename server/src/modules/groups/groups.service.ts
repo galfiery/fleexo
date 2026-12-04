@@ -621,7 +621,6 @@ export class GroupsService {
       await this.dataSource.transaction(async (manager) => {
         const consumed = await this.groupInvitesService.consume(
           invite.id,
-          userId,
           manager,
         );
         if (!consumed)

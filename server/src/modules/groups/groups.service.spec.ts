@@ -587,7 +587,6 @@ describe('GroupsService invites', () => {
 
       expect(groupInvitesService.consume).toHaveBeenCalledWith(
         'invite-1',
-        'member-1',
         manager,
       );
       expect(groupUsersService.addUsersToGroup).toHaveBeenCalledWith(
@@ -667,7 +666,7 @@ describe('GroupsService invites', () => {
       // Both writes ran inside the one transaction, so the failure rolls
       // the invite back to unused.
       expect(dataSource.transaction).toHaveBeenCalledTimes(1);
-      const [manager] = groupInvitesService.consume.mock.calls[0].slice(2);
+      const [manager] = groupInvitesService.consume.mock.calls[0].slice(1);
       expect(manager).toBeDefined();
       expect(groupUsersService.addUsersToGroup.mock.calls[0][2]).toBe(manager);
     });

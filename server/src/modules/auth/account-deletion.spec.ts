@@ -74,7 +74,7 @@ describe('deleteAccountData', () => {
     );
   });
 
-  it('removes the invites the user created and unlinks the ones they used', async () => {
+  it('removes the invites the user created', async () => {
     const { manager } = setup({ shared: false });
 
     await deleteAccountData(manager, 'user-1');
@@ -82,10 +82,5 @@ describe('deleteAccountData', () => {
     expect(manager.delete).toHaveBeenCalledWith(GroupInvite, {
       createdBy: 'user-1',
     });
-    expect(manager.update).toHaveBeenCalledWith(
-      GroupInvite,
-      { usedBy: 'user-1' },
-      { usedBy: null },
-    );
   });
 });
