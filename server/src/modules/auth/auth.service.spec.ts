@@ -323,9 +323,17 @@ describe('AuthService social login', () => {
     appleId: null as string | null,
   };
 
-  function setup(account: typeof existing | null = { ...existing }) {
+  /**
+   * `account` is what the email lookup returns, whatever the address asked
+   * for (as the database may, ignoring case and accents); `linked` is the
+   * account already linked to the token's identity.
+   */
+  function setup(
+    account: typeof existing | null = { ...existing },
+    linked: typeof existing | null = null,
+  ) {
     const usersService: any = {
-      // Like the database: case- and accent-insensitive.
+      findBySocialId: jest.fn().mockResolvedValue(linked),
       findByUsername: jest.fn().mockResolvedValue(account),
       updateProfile: jest.fn(),
       createUser: jest
@@ -413,6 +421,29 @@ describe('AuthService social login', () => {
       });
     });
 
+    it('signs into the account linked to that Google identity, even after an address change', async () => {
+      const { service, usersService, jwtService } = setup(null, {
+        ...existing,
+        email: 'ada@old-domain.com',
+        googleId: 'google-ada',
+      });
+      google({ ...verified, email: 'ada@new-domain.com' });
+
+      await service.googleLogin('token');
+
+      expect(usersService.findBySocialId).toHaveBeenCalledWith(
+        'googleId',
+        'google-ada',
+      );
+      expect(usersService.findByUsername).not.toHaveBeenCalled();
+      expect(usersService.updateProfile).not.toHaveBeenCalled();
+      expect(usersService.createUser).not.toHaveBeenCalled();
+      expect(jwtService.sign).toHaveBeenCalledWith({
+        sub: 'victim',
+        email: 'ada@old-domain.com',
+      });
+    });
+
     it('rejects an account linked to another Google identity', async () => {
       const { service, jwtService } = setup({
         ...existing,
@@ -494,6 +525,32 @@ describe('AuthService social login', () => {
         });
       },
     );
+
+    it('signs into the account linked to that Apple identity, even after an address change', async () => {
+      const { service, usersService, jwtService } = setup(null, {
+        ...existing,
+        email: 'ada@old-domain.com',
+        appleId: 'apple-ada',
+      });
+      mockAppleVerify.mockResolvedValue({
+        ...verified,
+        email: 'ada@new-domain.com',
+      });
+
+      await service.appleLogin('token');
+
+      expect(usersService.findBySocialId).toHaveBeenCalledWith(
+        'appleId',
+        'apple-ada',
+      );
+      expect(usersService.findByUsername).not.toHaveBeenCalled();
+      expect(usersService.updateProfile).not.toHaveBeenCalled();
+      expect(usersService.createUser).not.toHaveBeenCalled();
+      expect(jwtService.sign).toHaveBeenCalledWith({
+        sub: 'victim',
+        email: 'ada@old-domain.com',
+      });
+    });
 
     it('rejects an account linked to another Apple identity', async () => {
       const { service, jwtService } = setup({

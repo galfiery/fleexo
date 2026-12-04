@@ -78,3 +78,42 @@ describe('UsersService.createUser', () => {
     });
   });
 });
+
+describe('UsersService.findBySocialId', () => {
+  function withRow(row: Record<string, unknown> | null) {
+    const usersRepository: any = { findOne: jest.fn().mockResolvedValue(row) };
+    const service = new UsersService(usersRepository, {} as any);
+    return { service, usersRepository };
+  }
+
+  it.each([
+    ['googleId', { googleId: 'Id-1' }],
+    ['appleId', { appleId: 'Id-1' }],
+  ] as const)('looks up the %s column', async (provider, where) => {
+    const { service, usersRepository } = withRow({ id: 'u1', ...where });
+
+    await expect(service.findBySocialId(provider, 'Id-1')).resolves.toEqual({
+      id: 'u1',
+      ...where,
+    });
+    expect(usersRepository.findOne).toHaveBeenCalledWith({
+      where,
+      relations: ['currency'],
+    });
+  });
+
+  it('ignores a row the database only matched ignoring case', async () => {
+    const { service } = withRow({ id: 'u1', googleId: 'id-1' });
+
+    await expect(service.findBySocialId('googleId', 'Id-1')).resolves.toBe(
+      null,
+    );
+  });
+
+  it('never queries for an empty id', async () => {
+    const { service, usersRepository } = withRow({ id: 'u1', googleId: null });
+
+    await expect(service.findBySocialId('googleId', '')).resolves.toBe(null);
+    expect(usersRepository.findOne).not.toHaveBeenCalled();
+  });
+});

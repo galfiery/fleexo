@@ -285,6 +285,8 @@ model users {
   wallets                wallets[]
   webhook_events         webhook_events[]
 
+  @@unique([google_id], map: "users_google_id_unique")
+  @@unique([apple_id], map: "users_apple_id_unique")
   @@index([currency_id], map: "user_currency_fk")
 }
 

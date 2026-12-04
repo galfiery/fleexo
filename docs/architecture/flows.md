@@ -49,15 +49,24 @@ sequenceDiagram
     IdP-->>App: ID token
     App->>API: POST /auth/google or /auth/apple (token)
     API->>IdP: Verify token signature and audience
-    API->>DB: Find user by email
-    alt New user
-        API->>DB: Create user + default wallet (one transaction)
-    else Existing user without this provider
-        API->>DB: Link google_id / apple_id
+    API->>API: Require a verified email and a sub
+    API->>DB: Find user by google_id / apple_id (the token's sub)
+    alt Linked user
+        Note over API: Signed in, whatever the current email
+    else Not linked: find user by email
+        alt New user
+            API->>DB: Create user + default wallet (one transaction)
+        else Existing user without this provider
+            API->>DB: Link google_id / apple_id
+        else Linked to another identity, or only a look-alike email
+            API-->>App: 401
+        end
     end
     API-->>App: accessToken (JWT, 60 days) + user
     App->>App: Save token and user in AsyncStorage
 ```
+
+The account is found by the provider's `sub` first, so a user who changes the address of their Google or Apple account still reaches the same Fleexo account. `google_id` and `apple_id` are unique, so one identity is linked to at most one account.
 
 An account created with Google or Apple has no password. Trying to log in to it with a password returns a message pointing to the right provider.
 

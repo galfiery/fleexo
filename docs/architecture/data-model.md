@@ -71,8 +71,8 @@ erDiagram
         char id PK
         varchar email
         varchar password "null for social-only accounts"
-        varchar google_id
-        varchar apple_id
+        varchar google_id UK
+        varchar apple_id UK
         char currency_id FK
         tinyint is_active
         varchar app_version

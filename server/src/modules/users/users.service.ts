@@ -18,6 +18,9 @@ import { UserDetail } from './dto/user.dto';
 import { SubscriptionPlan } from '../subscriptions/dto/subscription.dto';
 import { CurrenciesService } from '../currencies/currencies.service';
 
+/** The User columns holding a Google/Apple account id (the token's `sub`). */
+export type SocialIdField = 'googleId' | 'appleId';
+
 @Injectable()
 export class UsersService {
   private static readonly BCRYPT_SALT_ROUNDS = 10;
@@ -129,6 +132,27 @@ export class UsersService {
       where: { email },
       relations: ['currency'],
     });
+  }
+
+  /**
+   * The account linked to this Google/Apple identity. Like the email, the
+   * column ignores case and accents: only an exact match is returned.
+   */
+  async findBySocialId(
+    provider: SocialIdField,
+    providerId: string,
+  ): Promise<User | null> {
+    if (!providerId) return null;
+
+    const user = await this.usersRepository.findOne({
+      where:
+        provider === 'googleId'
+          ? { googleId: providerId }
+          : { appleId: providerId },
+      relations: ['currency'],
+    });
+
+    return user?.[provider] === providerId ? user : null;
   }
 
   async findById(id: string): Promise<User | null> {

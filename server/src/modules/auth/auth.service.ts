@@ -1,5 +1,5 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { UsersService } from '../users/users.service';
+import { SocialIdField, UsersService } from '../users/users.service';
 import { JwtService } from '@nestjs/jwt';
 import {
   ChangePasswordDto,
@@ -204,23 +204,31 @@ export class AuthService {
 
   /**
    * The existing account a verified Google/Apple sign-in may enter, or null
-   * if there is none yet. The database ignores case and accents, so only the
-   * exact address counts; and an account already linked to a different
-   * identity of the same provider is never entered.
+   * if there is none yet.
+   *
+   * The account already linked to this identity comes first, whatever its
+   * address: the provider's address can change, its `sub` never does.
+   * Otherwise the account registered with that address, to be linked: the
+   * database ignores case and accents, so only the exact address counts, and
+   * an account linked to another identity of the same provider is never
+   * entered.
    */
   private async findAccountForSocialLogin(
     email: string,
-    provider: 'googleId' | 'appleId',
+    provider: SocialIdField,
     providerId: string,
     invalid: () => UnauthorizedException,
   ): Promise<User | null> {
+    const linked = await this.usersService.findBySocialId(provider, providerId);
+    if (linked) return linked;
+
     const user = await this.usersService.findByUsername(email);
     if (!user) return null;
 
     if (normalizeEmail(user.email) !== email) throw invalid();
 
-    const linkedId = user[provider];
-    if (linkedId && linkedId !== providerId) throw invalid();
+    // Not found by this id above, so any linked id is someone else's.
+    if (user[provider]) throw invalid();
 
     return user;
   }
