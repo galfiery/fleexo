@@ -137,8 +137,13 @@ Contributions are welcome. Every change to the project must go through a **Pull 
 
 ### Workflow
 
-1. Create a working branch from `develop` and make your changes.
-2. Open a Pull Request targeting the `develop` branch.
+1. Create a working branch from `develop` and make your changes. Name the branch after the type of change:
+   - `fix/<short-description>` for bug fixes (e.g. `fix/ci-code-errors`)
+   - `feat/<short-description>` for new features (e.g. `feat/move-redirect`)
+2. Open a Pull Request targeting the `develop` branch. Use a [Conventional Commits](https://www.conventionalcommits.org/) title, such as `fix(server): ...` or `feat(mobile): ...`. The description should say:
+   - for a `fix/` branch: what the bug was, its cause and how it was fixed;
+   - for a `feat/` branch: what the feature does and what changed;
+   - in both cases: how to test the change.
 3. The Pull Request is reviewed before any merge.
 4. Once reviewed and approved, the PR is merged into `develop`.
 5. After `develop` has been validated, the changes are merged into `master` as part of the project's release process.
@@ -154,6 +159,16 @@ AI tools are allowed in this project, in particular to:
 - Perform code reviews.
 - Generate, modify or improve code for new features.
 - Identify, analyze and fix bugs.
+
+#### Claude Code
+
+The repository includes instructions for AI coding agents in [`AGENTS.md`](AGENTS.md), loaded by Claude Code through [`CLAUDE.md`](CLAUDE.md), and shared [Claude Code skills](https://docs.claude.com/en/docs/claude-code/skills) in `.claude/skills/`:
+
+| Skill                  | What it does                                                                                                                                                                                                                                                          |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/create-pull-request` | Opens a Pull Request from the current branch to `develop`, with a title and description generated from the committed changes (bug fix for `fix/` branches, feature for `feat/` branches). If the GitHub CLI is not logged in, it can print the text to paste instead. |
+
+The skill does not commit for you: commit your changes first. Review the generated title and description before the PR is reviewed, since you remain responsible for its content.
 
 **Using AI comes with individual responsibility.** Every developer who uses these tools must be fully aware of the changes they make, understand how they work and their possible consequences, and always stay in full control of the code they produce.
 

@@ -1,0 +1,66 @@
+# Fleexo
+
+Personal and group expense tracker: wallets, budgets, recurring transactions, shared groups with equal splits, Premium plan via RevenueCat. Published on iOS and Android.
+
+pnpm workspace + Turborepo monorepo (Node 24, see `.node-version`):
+
+- `mobile/` (`@fleexo/mobile`): Expo + React Native, Expo Router, TanStack Query, Zustand, i18next
+- `server/` (`@fleexo/server`): NestJS REST API, MySQL, TypeORM at runtime, Prisma for migrations
+- `shared/` (`@fleexo/shared`): code shared by app and server (currently empty)
+- `links/`: static public pages (invites, legal) deployed to GitHub Pages
+- `docs/`: architecture docs. Read the relevant one before non-trivial changes:
+  - @docs/README.md (index): `overview.md`, `server.md`, `data-model.md`, `mobile.md`, `flows.md` in `docs/architecture/`
+
+## Commands
+
+Run from the root unless noted. Use `pnpm`, never npm or yarn.
+
+```bash
+pnpm install
+pnpm dev                                   # all packages
+pnpm typecheck && pnpm lint && pnpm test && pnpm build   # same checks as CI
+
+pnpm --filter @fleexo/server dev           # API on :3000, NODE_ENV=local
+pnpm --filter @fleexo/server test          # Jest unit tests (*.spec.ts in src/)
+pnpm --filter @fleexo/server test:e2e      # needs a configured database
+pnpm --filter @fleexo/server db:migrate    # prisma migrate dev (local DB only)
+
+pnpm --filter @fleexo/mobile start         # Expo dev server
+pnpm --filter @fleexo/mobile format        # Prettier
+```
+
+Prefer running a single test file (`pnpm --filter @fleexo/server test -- <path>`) over the whole suite.
+
+## Server conventions
+
+- One folder per domain in `server/src/modules/<feature>/`: `*.module.ts`, thin `*.controller.ts`, logic in `*.service.ts`, plus `entities/`, `dto/`, `mappers/`, `guards/`.
+- No global `ValidationPipe`: services validate input and ownership explicitly and throw Nest HTTP exceptions. Always scope queries by the authenticated user (owner id or group membership).
+- Premium gating: `@RequirePremium()` / `PremiumGuard` on routes, quotas checked inside services.
+- No cron or queues: recurring transactions and budget renewals are generated lazily when the user reads the data. Keep that work idempotent.
+- Notifications are stored as type + JSON params and translated on read (`src/i18n/<lang>/`).
+- `expenses` and `budgets` depend on each other via `forwardRef`.
+
+## Database (important)
+
+- Schema change = **two edits**: Prisma model + migration in `server/prisma/`, and the matching TypeORM entity. TypeORM `synchronize` is off.
+- New tables must use collation `utf8mb4_0900_ai_ci`; Prisma generates `utf8mb4_unicode_ci`, so fix the generated SQL. `src/migrations.spec.ts` enforces this.
+- Never run destructive Prisma commands against a non-local DB; `prisma.config.ts` blocks them.
+- Primary keys are UUID `CHAR(36)`, amounts `DECIMAL(10,2)`.
+
+## Mobile conventions
+
+- Route files in `mobile/app/` stay thin: import and render a screen from `features/<feature>/screens/`.
+- Feature folders hold `screens/`, `components/`, `hooks/` (query hooks `useXxx`, stores `useXxxStore`), `services/` (API calls), `dto/`.
+- All HTTP goes through the shared Axios client in `services/api.ts`; errors become `AppError` (`errors/`).
+- Query keys live only in `services/queryKeys.ts` (hierarchical). Use `hooks/useInvalidatingMutation.ts` for mutations.
+- Every user-facing string goes through i18next; update all locales in `features/languages/locales/` (`en`, `it`, `es`, `fr`, `de`).
+- Use theme tokens from `features/theme/` (`useTheme`), never hard-coded colors.
+- Path alias `@/` maps to `mobile/`. Only `EXPO_PUBLIC_*` env vars reach the bundle.
+
+## Workflow
+
+- Branch from `develop` as `fix/<name>` or `feat/<name>`; PRs target `develop`; `master` is the release branch.
+- PR titles follow Conventional Commits (`fix(server): ...`). To open one, use the `/create-pull-request` skill (`.claude/skills/`).
+- Env files: copy `.env.example` to `.env.local` per package. Never commit secrets or real `.env.local` values.
+- Code style: TypeScript everywhere, Prettier + ESLint per package. Code, comments and docs in English.
+- When changing architecture, update the matching file in `docs/architecture/`.
