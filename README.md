@@ -47,9 +47,12 @@ fleexo/
 │   └── test/        End-to-end tests
 ├── shared/        Code shared between the app and the server
 ├── links/         Static public pages (invites, legal pages), deployed to GitHub Pages
+├── docs/          Architecture documentation
 ├── design/        Logo and background assets
 └── .github/       CI and deployment workflows
 ```
+
+For a detailed description of how the parts fit together, see the [architecture documentation](docs/README.md).
 
 ## Getting started
 

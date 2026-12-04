@@ -1,9 +1,8 @@
-import { WEBSITE_URL } from "@/constants/urls";
 import GlassCard from "@/components/ui/GlassCard";
+import { WEBSITE_URL } from "@/constants/urls";
 import { useTheme } from "@/features/theme/useTheme";
 import Constants from "expo-constants";
 import { ChevronRight, ExternalLink } from "lucide-react-native";
-import React from "react";
 import { useTranslation } from "react-i18next";
 import {
   Image,
@@ -86,12 +85,6 @@ export default function AboutScreen() {
           <Text style={[styles.aboutText, { color: colors.primaryMuted }]}>
             {t("pages.about.aboutText")}
           </Text>
-          <View style={styles.companyLogoSection}>
-            <Image
-              source={require("../../../assets/images/unreal-farm-logo-01.png")}
-              style={styles.image}
-            />
-          </View>
         </GlassCard>
       </View>
 
@@ -177,9 +170,6 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     fontWeight: "400",
     marginBottom: 20,
-  },
-  companyLogoSection: {
-    alignItems: "center",
   },
   image: {
     width: 200,
