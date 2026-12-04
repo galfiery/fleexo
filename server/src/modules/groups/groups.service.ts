@@ -31,6 +31,7 @@ import {
 import { Expense } from '../expenses/entities/expense.entity';
 import { CurrenciesService } from '../currencies/currencies.service';
 import { GroupMember, GroupOverview } from './dto/group-overview.dto';
+import { AcceptGroupInviteResponseDto } from './dto/accept-group-invite.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
 import {
@@ -590,8 +591,13 @@ export class GroupsService {
    * Joins the group the invite belongs to. Unknown, expired, revoked and
    * already used tokens all get the same 404, so a token can't be probed.
    * Opening an invite to a group you're already in doesn't use it up.
+   * Returns only the group id: the app just navigates to the group, and the
+   * raw entity (owner id, timestamps) has no business in this response.
    */
-  async acceptInvite(token: string, userId: string): Promise<Group> {
+  async acceptInvite(
+    token: string,
+    userId: string,
+  ): Promise<AcceptGroupInviteResponseDto> {
     const invite = await this.groupInvitesService.findUsable(token);
     if (!invite) throw new NotFoundException('Invite not found or expired');
 
@@ -603,9 +609,9 @@ export class GroupsService {
     const user = await this.usersService.findById(userId);
     if (!user) throw new NotFoundException('User not found');
 
-    if (group.ownerId === userId) return group;
+    if (group.ownerId === userId) return { id: group.id };
     if (await this.groupUsersService.isUserInGroup(group.id, userId))
-      return group;
+      return { id: group.id };
 
     const existingMembers = await this.groupUsersService.getUsersByGroupId(
       group.id,
@@ -633,7 +639,7 @@ export class GroupsService {
       // added the user first: the unique (group_id, user_id) index refused
       // this row and the rollback gave the invite back. They're in, and
       // that request already notified the group.
-      if (isDuplicateKeyError(err)) return group;
+      if (isDuplicateKeyError(err)) return { id: group.id };
       throw err;
     }
 
@@ -655,7 +661,7 @@ export class GroupsService {
       }
     }
 
-    return group;
+    return { id: group.id };
   }
 
   private async getGroupIfUserHasAccess(

@@ -622,6 +622,24 @@ describe('GroupsService invites', () => {
       expect(notificationsService.createForUsers).toHaveBeenCalledTimes(1);
     });
 
+    it('returns only the group id, never the raw entity', async () => {
+      const { service, groupUsersService } = buildService();
+      groupUsersService.isUserInGroup.mockResolvedValue(false);
+      groupUsersService.addUsersToGroup = jest.fn();
+
+      await expect(service.acceptInvite('token', 'member-1')).resolves.toEqual({
+        id: 'group-1',
+      });
+      // Already a member, or the owner: same shape.
+      groupUsersService.isUserInGroup.mockResolvedValue(true);
+      await expect(service.acceptInvite('token', 'member-1')).resolves.toEqual({
+        id: 'group-1',
+      });
+      await expect(service.acceptInvite('token', 'owner-1')).resolves.toEqual({
+        id: 'group-1',
+      });
+    });
+
     it('treats a concurrent join of the same user as already in the group', async () => {
       const { service, groupUsersService, notificationsService } =
         buildService();

@@ -122,11 +122,11 @@ sequenceDiagram
     App->>API: POST /groups/invites/accept { token }
     API->>API: Find an unexpired invite by hash(token)
     alt B is already owner or member
-        API-->>App: Group (invite not used up)
+        API-->>App: { id } (invite not used up)
     else
         API->>API: Delete it (conditional DELETE, so only one request wins)
         API->>API: Add B, notify owner and members (GROUP_MEMBER_JOINED)
-        API-->>App: Group
+        API-->>App: { id }
     end
     App-->>B: Group detail screen
 ```
