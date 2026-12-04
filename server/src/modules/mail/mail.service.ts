@@ -22,7 +22,7 @@ export class MailService {
     resetLink: string,
   ) {
     await this.transporter.sendMail({
-      from: `"Fleexo Team" <developerunrealfarm@gmail.com>`,
+      from: `"Fleexo Team" <galfieridev@gmail.com>`,
       to: email,
       subject: 'Reset Your Password – Fleexo',
       html: `
@@ -40,7 +40,7 @@ export class MailService {
           <hr style="border: none; border-top: 1px solid #eee; margin: 32px 0;" />
           <p style="color: #999; font-size: 12px; text-align: center;">
             The Fleexo Team<br/>
-            Need help? Contact us at <a href="mailto:developerunrealfarm@gmail.com" style="color: #0066ff;">developerunrealfarm@gmail.com</a> or <a href="mailto:developerunrealfarm@gmail.com" style="color: #0066ff;">developerunrealfarm@gmail.com</a>
+            Need help? Contact us at <a href="mailto:galfieridev@gmail.com" style="color: #0066ff;">galfieridev@gmail.com</a> or <a href="mailto:galfieridev@gmail.com" style="color: #0066ff;">galfieridev@gmail.com</a>
           </p>
         </div>
       `,
@@ -50,7 +50,7 @@ export class MailService {
 
   async sendPasswordChangedNotification(email: string, firstName: string) {
     await this.transporter.sendMail({
-      from: `"Fleexo Team" <developerunrealfarm@gmail.com>`,
+      from: `"Fleexo Team" <galfieridev@gmail.com>`,
       to: email,
       subject: 'Your Password Has Been Changed – Fleexo',
       html: `
@@ -62,7 +62,7 @@ export class MailService {
             ⚠️ <strong>Wasn't you?</strong> If you did not make this change, please contact our support team immediately to secure your account.
           </p>
           <div style="text-align: center; margin: 32px 0;">
-            <a href="mailto:developerunrealfarm@gmail.com"
+            <a href="mailto:galfieridev@gmail.com"
               style="background-color: #0066ff; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
               Contact Support
             </a>
@@ -70,7 +70,7 @@ export class MailService {
           <hr style="border: none; border-top: 1px solid #eee; margin: 32px 0;" />
           <p style="color: #999; font-size: 12px; text-align: center;">
             The Fleexo Team<br/>
-            Need help? Contact us at <a href="mailto:developerunrealfarm@gmail.com" style="color: #0066ff;">developerunrealfarm@gmail.com</a>
+            Need help? Contact us at <a href="mailto:galfieridev@gmail.com" style="color: #0066ff;">galfieridev@gmail.com</a>
           </p>
         </div>
       `,
@@ -95,8 +95,8 @@ export class MailService {
     const submittedAt = new Date().toISOString();
 
     await this.transporter.sendMail({
-      from: `"Fleexo Team" <developerunrealfarm@gmail.com>`,
-      to: 'developerunrealfarm@gmail.com',
+      from: `"Fleexo Team" <galfieridev@gmail.com>`,
+      to: 'galfieridev@gmail.com',
       subject: 'Fleexo — New User Feedback',
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
@@ -117,7 +117,7 @@ export class MailService {
 
   async sendVerificationEmail(email: string, token: string) {
     await this.transporter.sendMail({
-      from: `"Fleexo Team" <developerunrealfarm@gmail.com>`,
+      from: `"Fleexo Team" <galfieridev@gmail.com>`,
       to: email,
       subject: 'Verify Your Email – Fleexo',
       html: `
@@ -134,7 +134,7 @@ export class MailService {
           <hr style="border: none; border-top: 1px solid #eee; margin: 32px 0;" />
           <p style="color: #999; font-size: 12px; text-align: center;">
             The Fleexo Team<br/>
-            Need help? Contact us at <a href="mailto:developerunrealfarm@gmail.com" style="color: #0066ff;">developerunrealfarm@gmail.com</a>
+            Need help? Contact us at <a href="mailto:galfieridev@gmail.com" style="color: #0066ff;">galfieridev@gmail.com</a>
           </p>
         </div>
       `,

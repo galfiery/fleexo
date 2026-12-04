@@ -1,5 +1,5 @@
-/** Until LINKS_BASE_URL is set to the GitHub Pages address of links/ (same paths). */
-const DEFAULT_LINKS_BASE_URL = 'https://fleexo-app.vercel.app';
+/** GitHub Pages site built from links/; LINKS_BASE_URL overrides it. */
+const DEFAULT_LINKS_BASE_URL = 'https://galfiery.github.io/fleexo';
 
 export function getResetPasswordLink(token: string): string {
   const base = process.env.LINKS_BASE_URL?.trim() || DEFAULT_LINKS_BASE_URL;
