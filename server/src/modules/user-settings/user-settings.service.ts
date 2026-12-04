@@ -37,8 +37,7 @@ export class UserSettingsService {
     payload: UpdateUserSettingsDto,
   ): Promise<UserDetail> {
     return this.dataSource.transaction(async (manager) => {
-      const { firstName, lastName, alias, currencyId, ...settingsPayload } =
-        payload;
+      const { firstName, lastName, alias, currencyId } = payload;
 
       const hasProfileUpdates = this.hasProfileChanges({
         firstName,

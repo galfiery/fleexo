@@ -105,7 +105,7 @@ export class BudgetsService {
         'spent',
       )
       .orderBy('budget.created_at', 'DESC')
-      .getRawAndEntities();
+      .getRawAndEntities<{ spent: string | null }>();
 
     return entities.map((budget, i) =>
       toBudgetBase(budget, parseFloat(raw[i]?.spent ?? '0')),
@@ -306,14 +306,14 @@ export class BudgetsService {
   }
 
   private async getSpent(budgetId: string): Promise<number> {
-    const { total } = await this.budgetRepository.manager
+    const row = await this.budgetRepository.manager
       .createQueryBuilder()
       .select('COALESCE(SUM(e.amount), 0)', 'total')
       .from('expenses', 'e')
       .where('e.budget_id = :budgetId', { budgetId })
-      .getRawOne();
+      .getRawOne<{ total: string | null }>();
 
-    return parseFloat(total ?? '0');
+    return parseFloat(row?.total ?? '0');
   }
 
   private computeRenewalDates(budget: Budget): {
@@ -449,7 +449,7 @@ export class BudgetsService {
         'spent',
       )
       .where('budget.id = :id', { id })
-      .getRawAndEntities();
+      .getRawAndEntities<{ spent: string | null }>();
 
     const budget = entities[0];
 

@@ -59,11 +59,11 @@ describe('JWT secret', () => {
 
     const token = module.get(JwtService).sign({ sub: 'user-1' });
     const strategySecret = await new Promise<string>((resolve) =>
-      (module.get(JwtStrategy) as any)._secretOrKeyProvider(
-        null,
-        token,
-        (_e: any, key: string) => resolve(key),
-      ),
+      module
+        .get(JwtStrategy)
+        ._secretOrKeyProvider(null, token, (_e: any, key: string) =>
+          resolve(key),
+        ),
     );
 
     await expect(

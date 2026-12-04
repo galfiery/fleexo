@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { timingSafeEqual } from 'crypto';
+import type { Request } from 'express';
 
 /**
  * Guards inbound webhooks (e.g. RevenueCat) with a shared-secret bearer
@@ -20,8 +21,8 @@ export class WebhookAuthGuard implements CanActivate {
   constructor(private readonly configService: ConfigService) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const request = context.switchToHttp().getRequest();
-    const authHeader: string | undefined = request.headers['authorization'];
+    const request = context.switchToHttp().getRequest<Request>();
+    const authHeader: string | undefined = request.headers.authorization;
     const secret = this.configService.get<string>('REVENUECAT_WEBHOOK_TOKEN');
 
     if (!secret) {

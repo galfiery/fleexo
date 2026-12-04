@@ -16,7 +16,6 @@ import {
   LoginRequestDto,
   LoginResponseDto,
   RegisterRequestDto,
-  RegisterResponseDto,
   ResetPasswordDto,
 } from './dto/auth.dto';
 import { User } from '../users/entities/users.entity';

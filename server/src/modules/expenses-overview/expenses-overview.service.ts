@@ -30,7 +30,7 @@ export class ExpensesOverviewService {
   async getExpensesStatistics(
     userId: string,
     filterRange: StatisticsRangeFilter,
-    walletId: string,
+    walletId?: string,
   ): Promise<ExpensesStatisticsOverview> {
     if (!userId || !filterRange) {
       throw new Error('Invalid parameters');
@@ -46,7 +46,7 @@ export class ExpensesOverviewService {
   private async getAllRangesStatistics(
     userId: string,
     filterRange: StatisticsRangeFilter,
-    walletId: string,
+    walletId?: string,
   ): Promise<ExpensesStatisticsOverview> {
     const { format } = filterRange;
     const availableRanges = await this.getAvailableStatisticsRanges(
@@ -98,7 +98,7 @@ export class ExpensesOverviewService {
   private async getSingleRangeStatistics(
     userId: string,
     filterRange: StatisticsRangeFilter,
-    walletId: string,
+    walletId?: string,
   ): Promise<ExpensesStatisticsOverview> {
     const { start, end, format } = filterRange;
 
@@ -136,7 +136,7 @@ export class ExpensesOverviewService {
   async getAvailableStatisticsRanges(
     userId: string,
     format: 'week' | 'month' | 'year',
-    walletId: string,
+    walletId?: string,
   ): Promise<StatisticsRangeFilter[]> {
     if (!userId || !format) {
       return [];
@@ -327,7 +327,7 @@ export class ExpensesOverviewService {
         return { start, end };
       }
       default:
-        throw new Error(`Unknown format: ${format}`);
+        throw new Error(`Unknown format: ${String(format)}`);
     }
   }
 
@@ -341,11 +341,12 @@ export class ExpensesOverviewService {
 
     try {
       switch (format) {
-        case 'week':
+        case 'week': {
           const { start, end } = this.buildRangeFromDate(date, 'week');
           const month = start.toLocaleString('en', { month: 'short' });
           const year = start.getFullYear();
           return `${start.getDate()}-${end.getDate()} ${month} ${year}`;
+        }
         case 'month':
           return date.toLocaleString('en', { month: 'short', year: 'numeric' });
         case 'year':

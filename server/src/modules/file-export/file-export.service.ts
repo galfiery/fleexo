@@ -7,7 +7,7 @@ import {
   ExpensesStatistics,
 } from '../expenses-overview/dto/expense-overview.dto';
 import { User } from '../users/entities/users.entity';
-import PDFDocument = require('pdfkit');
+import PDFDocument from 'pdfkit';
 import axios from 'axios';
 
 // Palette mirrors the app's own brand tokens (features/theme/colors.ts) so
@@ -42,7 +42,7 @@ export class FileExportService {
           lang,
         });
         return translated !== translationKey ? translated : categoryCode;
-      } catch (error) {
+      } catch {
         return categoryCode;
       }
     }
@@ -62,7 +62,7 @@ export class FileExportService {
           lang,
         });
         return translated !== translationKey ? translated : description;
-      } catch (error) {
+      } catch {
         return description;
       }
     }
@@ -94,7 +94,7 @@ export class FileExportService {
           lang,
         });
         return translated !== translationKey ? translated : walletTitle;
-      } catch (error) {
+      } catch {
         return walletTitle;
       }
     }
@@ -102,28 +102,28 @@ export class FileExportService {
     return walletTitle;
   }
 
-  // nestjs-i18n only infers a plain `string` return when the call sits in a
-  // position with that contextual type (e.g. a direct `.text(...)` argument);
-  // inside array literals like `Promise.all([...])` it falls back to
-  // `unknown`, so batched translations go through this typed wrapper instead.
-  private tr(key: string, lang: string): Promise<string> {
-    return this.i18n.translate(key, { lang }) as Promise<string>;
+  // nestjs-i18n infers translate()'s return type from the call's context;
+  // where there is none (e.g. inside array literals) it falls back to
+  // `unknown`, so translations go through this typed wrapper instead.
+  // translate() is synchronous: there is nothing to await.
+  private tr(key: string, lang: string): string {
+    return this.i18n.translate(key, { lang });
   }
 
-  private async buildPeriodText(
+  private buildPeriodText(
     filterRange: StatisticsRangeFilter,
     lang: string,
-  ): Promise<string> {
+  ): string {
     if (!filterRange) return '';
 
     const formatName =
       filterRange.format === 'week'
-        ? await this.i18n.translate('export.pdf.weekly', { lang })
+        ? this.tr('export.pdf.weekly', lang)
         : filterRange.format === 'month'
-          ? await this.i18n.translate('export.pdf.monthly', { lang })
-          : await this.i18n.translate('export.pdf.yearly', { lang });
+          ? this.tr('export.pdf.monthly', lang)
+          : this.tr('export.pdf.yearly', lang);
 
-    let periodText = `${formatName} ${await this.i18n.translate('export.pdf.report', { lang })}`;
+    let periodText = `${formatName} ${this.tr('export.pdf.report', lang)}`;
 
     if (filterRange.start && filterRange.end) {
       try {
@@ -167,31 +167,17 @@ export class FileExportService {
     const metaRow = (label: unknown, value: unknown) =>
       [escape(label), escape(value)].join(',');
 
-    const [
-      reportTitle,
-      walletLabel,
-      periodLabel,
-      generatedLabel,
-      summaryLabel,
-      totalIncomeLabel,
-      totalExpensesLabel,
-      netBalanceLabel,
-      transactionsLabel,
-      walletTitle,
-      periodText,
-    ] = await Promise.all([
-      this.tr('export.csv.reportTitle', lang),
-      this.tr('export.csv.wallet', lang),
-      this.tr('export.csv.period', lang),
-      this.tr('export.csv.generated', lang),
-      this.tr('export.csv.summary', lang),
-      this.tr('export.pdf.totalIncome', lang),
-      this.tr('export.pdf.totalExpenses', lang),
-      this.tr('export.pdf.netBalance', lang),
-      this.tr('export.csv.transactions', lang),
-      this.translateWallet(walletTitleRaw, lang),
-      this.buildPeriodText(overview.filterRange, lang),
-    ]);
+    const reportTitle = this.tr('export.csv.reportTitle', lang);
+    const walletLabel = this.tr('export.csv.wallet', lang);
+    const periodLabel = this.tr('export.csv.period', lang);
+    const generatedLabel = this.tr('export.csv.generated', lang);
+    const summaryLabel = this.tr('export.csv.summary', lang);
+    const totalIncomeLabel = this.tr('export.pdf.totalIncome', lang);
+    const totalExpensesLabel = this.tr('export.pdf.totalExpenses', lang);
+    const netBalanceLabel = this.tr('export.pdf.netBalance', lang);
+    const transactionsLabel = this.tr('export.csv.transactions', lang);
+    const walletTitle = await this.translateWallet(walletTitleRaw, lang);
+    const periodText = this.buildPeriodText(overview.filterRange, lang);
 
     const metaLines = [
       escape(reportTitle),
@@ -211,13 +197,13 @@ export class FileExportService {
     ];
 
     const header = [
-      await this.i18n.translate('export.csv.date', { lang }),
-      await this.i18n.translate('export.csv.description', { lang }),
-      await this.i18n.translate('export.csv.amount', { lang }),
-      await this.i18n.translate('export.csv.currency', { lang }),
-      await this.i18n.translate('export.csv.type', { lang }),
-      await this.i18n.translate('export.csv.category', { lang }),
-      await this.i18n.translate('export.csv.wallet', { lang }),
+      this.tr('export.csv.%s', lang),
+      this.tr('export.csv.%s', lang),
+      this.tr('export.csv.%s', lang),
+      this.tr('export.csv.%s', lang),
+      this.tr('export.csv.%s', lang),
+      this.tr('export.csv.%s', lang),
+      this.tr('export.csv.%s', lang),
     ];
 
     // Newest first, matching how the app itself lists transactions.
@@ -245,8 +231,8 @@ export class FileExportService {
           (Number(e?.amount) || 0).toFixed(2),
           currencyCode,
           e?.isIncome
-            ? await this.i18n.translate('export.csv.income', { lang })
-            : await this.i18n.translate('export.csv.expense', { lang }),
+            ? this.tr('export.csv.income', lang)
+            : this.tr('export.csv.expense', lang),
           categoryText,
           walletText,
         ];
@@ -282,8 +268,8 @@ export class FileExportService {
     });
     const buffers: Uint8Array[] = [];
 
-    return new Promise(async (resolve, reject) => {
-      doc.on('data', (chunk) => buffers.push(chunk));
+    return new Promise((resolve, reject) => {
+      doc.on('data', (chunk: Uint8Array) => buffers.push(chunk));
       doc.on('end', () => {
         resolve({
           buffer: Buffer.concat(buffers.map((b) => Buffer.from(b))),
@@ -291,246 +277,259 @@ export class FileExportService {
           filename: `fleexo-analytics-${new Date().toISOString().split('T')[0]}.pdf`,
         });
       });
-      doc.on('error', (err) => reject(err));
+      doc.on('error', (err: Error) => reject(err));
 
-      try {
-        const walletTitle = overview.expenses?.[0]?.walletTitle || '';
+      void (async () => {
+        try {
+          const walletTitle = overview.expenses?.[0]?.walletTitle || '';
 
-        // ══════════════════ HEADER ══════════════════
-        await this.drawHeader(doc, lang);
+          // ══════════════════ HEADER ══════════════════
+          await this.drawHeader(doc, lang);
 
-        // ══════════════════ PERIOD INFO ══════════════════
-        await this.drawPeriodInfo(doc, overview.filterRange, walletTitle, lang);
+          // ══════════════════ PERIOD INFO ══════════════════
+          this.drawPeriodInfo(doc, overview.filterRange, walletTitle, lang);
 
-        // ══════════════════ SUMMARY CARDS ══════════════════
-        await this.drawSummaryCards(doc, overview, user, lang);
+          // ══════════════════ SUMMARY CARDS ══════════════════
+          this.drawSummaryCards(doc, overview, user, lang);
 
-        if (doc.y + 20 < doc.page.height - 50) {
-          doc.moveDown(0.4);
-        }
-
-        // ══════════════════ KEY METRICS ══════════════════
-        await this.drawKeyMetrics(doc, overview, user, lang);
-
-        // ══════════════════ BAR CHART (EXPENSE vs INCOME) ══════════════════
-        if (
-          overview.expensesStatistics &&
-          overview.expensesStatistics.rangePeriods &&
-          overview.expensesStatistics.rangePeriods.length > 0
-        ) {
-          const barChartSpace = 400;
-          if (doc.y + barChartSpace > doc.page.height - 50) {
-            doc.addPage();
-            doc.y = 50;
-          } else if (doc.y + 30 < doc.page.height - 50) {
-            doc.moveDown(0.6);
+          if (doc.y + 20 < doc.page.height - 50) {
+            doc.moveDown(0.4);
           }
 
-          doc
-            .fontSize(16)
-            .font('Helvetica-Bold')
-            .fillColor('#111827')
-            .text(
-              await this.i18n.translate('export.pdf.expensesIncomeTrend', {
-                lang,
-              }),
-              50,
-              doc.y,
-              { align: 'left' },
-            );
-          doc.moveDown(0.2);
-          doc
-            .fontSize(10)
-            .font('Helvetica')
-            .fillColor('#6b7280')
-            .text(
-              await this.i18n.translate('export.pdf.compareExpensesIncome', {
-                lang,
-              }),
-              50,
-              doc.y,
-            );
-          doc.moveDown(0.4);
+          // ══════════════════ KEY METRICS ══════════════════
+          this.drawKeyMetrics(doc, overview, user, lang);
 
-          const barChartUrl = await this.generateModernBarChart(
-            overview.expensesStatistics,
-            user,
-            lang,
-          );
-          try {
-            const barChartResponse = await axios.get(barChartUrl, {
-              responseType: 'arraybuffer',
-              timeout: 10000,
-            });
-            // Explicit x, but y left undefined so the image stays "in
-            // document flow" and doc.y auto-advances past it — a numeric y
-            // would freeze doc.y and make later content overlap the chart.
-            doc.image(Buffer.from(barChartResponse.data), 50, undefined, {
-              width: 495,
-            });
-          } catch (err) {
-            console.error('Bar chart generation failed:', err);
-            doc
-              .fontSize(10)
-              .fillColor(COLORS.expense)
-              .text(
-                await this.i18n.translate('export.pdf.chartFailed', { lang }),
-                50,
-                doc.y,
-                { align: 'center', width: 495 },
-              );
-          }
-        }
-
-        // ══════════════════ PIE CHART & CATEGORIES ══════════════════
-        const hasCategories =
-          overview.expenseCategories && overview.expenseCategories.length > 0;
-
-        if (hasCategories) {
-          const spaceForPieChart = 420;
-
-          if (doc.y + spaceForPieChart > doc.page.height - 50) {
-            doc.addPage();
-            doc.y = 50;
-          } else if (doc.y + 40 < doc.page.height - 50) {
-            doc.moveDown(0.8);
-          }
-
-          doc
-            .fontSize(16)
-            .font('Helvetica-Bold')
-            .fillColor('#111827')
-            .text(
-              await this.i18n.translate('export.pdf.expenseBreakdown', {
-                lang,
-              }),
-              50,
-              doc.y,
-              { align: 'left' },
-            );
-          doc.moveDown(0.2);
-          doc
-            .fontSize(10)
-            .font('Helvetica')
-            .fillColor('#6b7280')
-            .text(
-              await this.i18n.translate('export.pdf.whereMoneyGoes', { lang }),
-              50,
-              doc.y,
-            );
-          doc.moveDown(0.4);
-
-          const translatedCategories = await Promise.all(
-            overview.expenseCategories.map(async (cat) => ({
-              ...cat,
-              translatedDescription: await this.translateCategoryDescription(
-                cat.description || '',
-                cat.code || '',
-                cat.ownerId || null,
-                lang,
-              ),
-            })),
-          );
-
-          const pieChartUrl = await this.generateModernPieChart(
-            translatedCategories,
-            user,
-            lang,
-          );
-          try {
-            const pieChartResponse = await axios.get(pieChartUrl, {
-              responseType: 'arraybuffer',
-              timeout: 10000,
-            });
-            // Centered manually (x offset) rather than via `align: 'center'`,
-            // which pdfkit only honors together with `fit`/`cover`. y is left
-            // undefined (see the bar chart above) to keep it in document flow.
-            doc.image(
-              Buffer.from(pieChartResponse.data),
-              50 + (495 - 450) / 2,
-              undefined,
-              { width: 450 },
-            );
-          } catch (err) {
-            console.error('Pie chart generation failed:', err);
-            doc
-              .fontSize(10)
-              .fillColor(COLORS.expense)
-              .text(
-                await this.i18n.translate('export.pdf.chartFailed', { lang }),
-                50,
-                doc.y,
-                { align: 'center', width: 495 },
-              );
-          }
-
-          const categoriesCount = overview.expenseCategories.length;
-          const estimatedCategoryHeight = categoriesCount * 50;
-          const spaceAvailable = doc.page.height - doc.y - 50;
-
+          // ══════════════════ BAR CHART (EXPENSE vs INCOME) ══════════════════
           if (
-            estimatedCategoryHeight > spaceAvailable &&
-            spaceAvailable < 200
+            overview.expensesStatistics &&
+            overview.expensesStatistics.rangePeriods &&
+            overview.expensesStatistics.rangePeriods.length > 0
           ) {
-            doc.addPage();
-            doc.y = 50;
-          } else if (doc.y + 40 < doc.page.height - 50) {
-            doc.moveDown(0.8);
+            const barChartSpace = 400;
+            if (doc.y + barChartSpace > doc.page.height - 50) {
+              doc.addPage();
+              doc.y = 50;
+            } else if (doc.y + 30 < doc.page.height - 50) {
+              doc.moveDown(0.6);
+            }
+
+            doc
+              .fontSize(16)
+              .font('Helvetica-Bold')
+              .fillColor('#111827')
+              .text(
+                await this.i18n.translate('export.pdf.expensesIncomeTrend', {
+                  lang,
+                }),
+                50,
+                doc.y,
+                { align: 'left' },
+              );
+            doc.moveDown(0.2);
+            doc
+              .fontSize(10)
+              .font('Helvetica')
+              .fillColor('#6b7280')
+              .text(
+                await this.i18n.translate('export.pdf.compareExpensesIncome', {
+                  lang,
+                }),
+                50,
+                doc.y,
+              );
+            doc.moveDown(0.4);
+
+            const barChartUrl = this.generateModernBarChart(
+              overview.expensesStatistics,
+              user,
+              lang,
+            );
+            try {
+              const barChartResponse = await axios.get(barChartUrl, {
+                responseType: 'arraybuffer',
+                timeout: 10000,
+              });
+              // Explicit x, but y left undefined so the image stays "in
+              // document flow" and doc.y auto-advances past it — a numeric y
+              // would freeze doc.y and make later content overlap the chart.
+              doc.image(Buffer.from(barChartResponse.data), 50, undefined, {
+                width: 495,
+              });
+            } catch (err) {
+              console.error('Bar chart generation failed:', err);
+              doc
+                .fontSize(10)
+                .fillColor(COLORS.expense)
+                .text(
+                  await this.i18n.translate('export.pdf.chartFailed', { lang }),
+                  50,
+                  doc.y,
+                  { align: 'center', width: 495 },
+                );
+            }
           }
 
-          doc
-            .fontSize(16)
-            .font('Helvetica-Bold')
-            .fillColor('#111827')
-            .text(
-              await this.i18n.translate('export.pdf.categoryDetails', { lang }),
-              50,
-              doc.y,
-              { align: 'left' },
+          // ══════════════════ PIE CHART & CATEGORIES ══════════════════
+          const hasCategories =
+            overview.expenseCategories && overview.expenseCategories.length > 0;
+
+          if (hasCategories) {
+            const spaceForPieChart = 420;
+
+            if (doc.y + spaceForPieChart > doc.page.height - 50) {
+              doc.addPage();
+              doc.y = 50;
+            } else if (doc.y + 40 < doc.page.height - 50) {
+              doc.moveDown(0.8);
+            }
+
+            doc
+              .fontSize(16)
+              .font('Helvetica-Bold')
+              .fillColor('#111827')
+              .text(
+                await this.i18n.translate('export.pdf.expenseBreakdown', {
+                  lang,
+                }),
+                50,
+                doc.y,
+                { align: 'left' },
+              );
+            doc.moveDown(0.2);
+            doc
+              .fontSize(10)
+              .font('Helvetica')
+              .fillColor('#6b7280')
+              .text(
+                await this.i18n.translate('export.pdf.whereMoneyGoes', {
+                  lang,
+                }),
+                50,
+                doc.y,
+              );
+            doc.moveDown(0.4);
+
+            const translatedCategories = await Promise.all(
+              overview.expenseCategories.map(async (cat) => ({
+                ...cat,
+                translatedDescription: await this.translateCategoryDescription(
+                  cat.description || '',
+                  cat.code || '',
+                  cat.ownerId || null,
+                  lang,
+                ),
+              })),
             );
-          doc.moveDown(0.2);
-          doc
-            .fontSize(10)
-            .font('Helvetica')
-            .fillColor('#6b7280')
-            .text(
-              await this.i18n.translate('export.pdf.detailedBreakdown', {
-                lang,
-              }),
-              50,
-              doc.y,
+
+            const pieChartUrl = this.generateModernPieChart(
+              translatedCategories,
+              user,
             );
-          doc.moveDown(0.5);
+            try {
+              const pieChartResponse = await axios.get(pieChartUrl, {
+                responseType: 'arraybuffer',
+                timeout: 10000,
+              });
+              // Centered manually (x offset) rather than via `align: 'center'`,
+              // which pdfkit only honors together with `fit`/`cover`. y is left
+              // undefined (see the bar chart above) to keep it in document flow.
+              doc.image(
+                Buffer.from(pieChartResponse.data),
+                50 + (495 - 450) / 2,
+                undefined,
+                { width: 450 },
+              );
+            } catch (err) {
+              console.error('Pie chart generation failed:', err);
+              doc
+                .fontSize(10)
+                .fillColor(COLORS.expense)
+                .text(
+                  await this.i18n.translate('export.pdf.chartFailed', { lang }),
+                  50,
+                  doc.y,
+                  { align: 'center', width: 495 },
+                );
+            }
 
-          const totalAmount = overview.expenseCategories.reduce(
-            (sum, cat) => sum + (cat?.totalAmount || 0),
-            0,
-          );
+            const categoriesCount = overview.expenseCategories.length;
+            const estimatedCategoryHeight = categoriesCount * 50;
+            const spaceAvailable = doc.page.height - doc.y - 50;
 
-          for (let index = 0; index < translatedCategories.length; index++) {
-            const category = translatedCategories[index];
-            if (!category) continue;
+            if (
+              estimatedCategoryHeight > spaceAvailable &&
+              spaceAvailable < 200
+            ) {
+              doc.addPage();
+              doc.y = 50;
+            } else if (doc.y + 40 < doc.page.height - 50) {
+              doc.moveDown(0.8);
+            }
 
-            const percentage =
-              totalAmount > 0
-                ? Math.round(((category.totalAmount || 0) / totalAmount) * 100)
-                : 0;
+            doc
+              .fontSize(16)
+              .font('Helvetica-Bold')
+              .fillColor('#111827')
+              .text(
+                await this.i18n.translate('export.pdf.categoryDetails', {
+                  lang,
+                }),
+                50,
+                doc.y,
+                { align: 'left' },
+              );
+            doc.moveDown(0.2);
+            doc
+              .fontSize(10)
+              .font('Helvetica')
+              .fillColor('#6b7280')
+              .text(
+                await this.i18n.translate('export.pdf.detailedBreakdown', {
+                  lang,
+                }),
+                50,
+                doc.y,
+              );
+            doc.moveDown(0.5);
 
-            this.drawModernCategoryBar(doc, category, percentage, user, index);
+            const totalAmount = overview.expenseCategories.reduce(
+              (sum, cat) => sum + (cat?.totalAmount || 0),
+              0,
+            );
+
+            for (let index = 0; index < translatedCategories.length; index++) {
+              const category = translatedCategories[index];
+              if (!category) continue;
+
+              const percentage =
+                totalAmount > 0
+                  ? Math.round(
+                      ((category.totalAmount || 0) / totalAmount) * 100,
+                    )
+                  : 0;
+
+              this.drawModernCategoryBar(
+                doc,
+                category,
+                percentage,
+                user,
+                index,
+              );
+            }
           }
+
+          // ══════════════════ TRANSACTION DETAILS ══════════════════
+          await this.drawTransactionsSection(doc, overview, user, lang);
+
+          // ══════════════════ FOOTER (every page) ══════════════════
+          this.drawFooters(doc, lang);
+
+          doc.end();
+        } catch (error) {
+          console.error('PDF generation error:', error);
+          reject(error instanceof Error ? error : new Error(String(error)));
         }
-
-        // ══════════════════ TRANSACTION DETAILS ══════════════════
-        await this.drawTransactionsSection(doc, overview, user, lang);
-
-        // ══════════════════ FOOTER (every page) ══════════════════
-        await this.drawFooters(doc, lang);
-
-        doc.end();
-      } catch (error) {
-        console.error('PDF generation error:', error);
-        reject(error);
-      }
+      })();
     });
   }
 
@@ -599,13 +598,10 @@ export class FileExportService {
       const rowHeight = 24;
       const currencySymbol = user.currency?.symbol || '$';
 
-      const [dateLabel, descriptionLabel, categoryLabel, amountLabel] =
-        await Promise.all([
-          this.tr('export.csv.date', lang),
-          this.tr('export.csv.description', lang),
-          this.tr('export.csv.category', lang),
-          this.tr('export.csv.amount', lang),
-        ]);
+      const dateLabel = this.tr('export.csv.date', lang);
+      const descriptionLabel = this.tr('export.csv.description', lang);
+      const categoryLabel = this.tr('export.csv.category', lang);
+      const amountLabel = this.tr('export.csv.amount', lang);
 
       const drawTableHeader = () => {
         doc.save();
@@ -719,15 +715,13 @@ export class FileExportService {
     }
   }
 
-  private async drawFooters(doc: typeof PDFDocument, lang: string) {
+  private drawFooters(doc: typeof PDFDocument, lang: string) {
     if (!doc) return;
 
     try {
-      const [brandText, pageLabel, ofLabel] = await Promise.all([
-        this.tr('export.pdf.footerBrand', lang),
-        this.tr('export.pdf.page', lang),
-        this.tr('export.pdf.of', lang),
-      ]);
+      const brandText = this.tr('export.pdf.footerBrand', lang);
+      const pageLabel = this.tr('export.pdf.page', lang);
+      const ofLabel = this.tr('export.pdf.of', lang);
 
       const range = doc.bufferedPageRange();
       for (let i = range.start; i < range.start + range.count; i++) {
@@ -797,7 +791,7 @@ export class FileExportService {
     }
   }
 
-  private async drawPeriodInfo(
+  private drawPeriodInfo(
     doc: typeof PDFDocument,
     filterRange: StatisticsRangeFilter,
     walletTitle: string,
@@ -806,7 +800,7 @@ export class FileExportService {
     if (!doc || !filterRange) return;
 
     try {
-      const periodText = await this.buildPeriodText(filterRange, lang);
+      const periodText = this.buildPeriodText(filterRange, lang);
 
       doc
         .fontSize(11)
@@ -816,8 +810,8 @@ export class FileExportService {
 
       doc.moveDown(0.3);
 
-      const walletLabel = await this.tr('export.csv.wallet', lang);
-      const generatedLabel = await this.tr('export.pdf.generatedOn', lang);
+      const walletLabel = this.tr('export.csv.wallet', lang);
+      const generatedLabel = this.tr('export.pdf.generatedOn', lang);
       const generatedStr = new Date().toLocaleString('en-US', {
         month: 'short',
         day: 'numeric',
@@ -842,7 +836,7 @@ export class FileExportService {
     }
   }
 
-  private async drawSummaryCards(
+  private drawSummaryCards(
     doc: typeof PDFDocument,
     overview: ExpensesStatisticsOverview,
     user: User,
@@ -864,23 +858,21 @@ export class FileExportService {
 
       const cards = [
         {
-          label: await this.i18n.translate('export.pdf.totalExpenses', {
-            lang,
-          }),
+          label: this.tr('export.pdf.totalExpenses', lang),
           value: expensesAmount,
           color: COLORS.expense,
           bgColor: COLORS.expenseBg,
           icon: '↓',
         },
         {
-          label: await this.i18n.translate('export.pdf.totalIncome', { lang }),
+          label: this.tr('export.pdf.totalIncome', lang),
           value: incomesAmount,
           color: COLORS.income,
           bgColor: COLORS.incomeBg,
           icon: '↑',
         },
         {
-          label: await this.i18n.translate('export.pdf.netBalance', { lang }),
+          label: this.tr('export.pdf.netBalance', lang),
           value: netBalance,
           color: netBalance >= 0 ? COLORS.income : COLORS.expense,
           bgColor: netBalance >= 0 ? COLORS.incomeBg : COLORS.expenseBg,
@@ -933,7 +925,7 @@ export class FileExportService {
     }
   }
 
-  private async drawKeyMetrics(
+  private drawKeyMetrics(
     doc: typeof PDFDocument,
     overview: ExpensesStatisticsOverview,
     user: User,
@@ -962,25 +954,19 @@ export class FileExportService {
 
       const metrics = [
         {
-          label: await this.i18n.translate('export.pdf.averageExpense', {
-            lang,
-          }),
+          label: this.tr('export.pdf.averageExpense', lang),
           value: `${currencySymbol} ${avgExpense.toFixed(2)}`,
         },
         {
-          label: await this.i18n.translate('export.pdf.highestExpense', {
-            lang,
-          }),
+          label: this.tr('export.pdf.highestExpense', lang),
           value: `${currencySymbol} ${maxExpense.toFixed(2)}`,
         },
         {
-          label: await this.i18n.translate('export.pdf.totalTransactions', {
-            lang,
-          }),
+          label: this.tr('export.pdf.totalTransactions', lang),
           value: `${transactionCount}`,
         },
         {
-          label: await this.i18n.translate('export.pdf.savingsRate', { lang }),
+          label: this.tr('export.pdf.savingsRate', lang),
           value: `${savingsRate.toFixed(1)}%`,
         },
       ];
@@ -989,7 +975,7 @@ export class FileExportService {
       const metricWidth = 240;
       const metricHeight = 40;
       const startX = 50;
-      let currentY = doc.y;
+      const currentY = doc.y;
 
       metrics.forEach((metric, index) => {
         const col = index % metricsPerRow;
@@ -1030,11 +1016,11 @@ export class FileExportService {
     }
   }
 
-  private async generateModernBarChart(
+  private generateModernBarChart(
     stats: ExpensesStatistics,
     user: User,
     lang: string,
-  ): Promise<string> {
+  ): string {
     if (!stats || !user) {
       throw new Error('Invalid parameters for bar chart generation');
     }
@@ -1050,7 +1036,7 @@ export class FileExportService {
         labels: rangePeriods,
         datasets: [
           {
-            label: await this.i18n.translate('export.pdf.expenses', { lang }),
+            label: this.tr('export.pdf.expenses', lang),
             data: expensesAmounts,
             backgroundColor: '#dc2626',
             borderColor: '#b91c1c',
@@ -1059,7 +1045,7 @@ export class FileExportService {
             barThickness: 24,
           },
           {
-            label: await this.i18n.translate('export.pdf.income', { lang }),
+            label: this.tr('export.pdf.income', lang),
             data: incomesAmounts,
             backgroundColor: '#059669',
             borderColor: '#047857',
@@ -1130,7 +1116,10 @@ export class FileExportService {
             padding: 12,
             cornerRadius: 6,
             callbacks: {
-              label: (context: any) => {
+              label: (context: {
+                dataset: { label?: string };
+                parsed: { y: number };
+              }) => {
                 const label = context.dataset.label || '';
                 const value = context.parsed.y;
                 const icon = label === 'Expenses' ? '↓' : '↑';
@@ -1145,13 +1134,12 @@ export class FileExportService {
     return `https://quickchart.io/chart?bkg=white&w=600&h=320&c=${encodeURIComponent(JSON.stringify(config))}`;
   }
 
-  private async generateModernPieChart(
+  private generateModernPieChart(
     categories: Array<
       ExpenseCategoryStatistics & { translatedDescription?: string }
     >,
     user: User,
-    lang: string,
-  ): Promise<string> {
+  ): string {
     if (!categories || categories.length === 0 || !user) {
       throw new Error('Invalid parameters for pie chart generation');
     }
@@ -1198,7 +1186,12 @@ export class FileExportService {
               pointStyle: 'circle',
               boxWidth: 10,
               boxHeight: 10,
-              generateLabels: (chart: any) => {
+              generateLabels: (chart: {
+                data: {
+                  labels: string[];
+                  datasets: { data: number[]; backgroundColor: string[] }[];
+                };
+              }) => {
                 const data = chart.data;
                 if (data.labels.length && data.datasets.length) {
                   return data.labels.map((label: string, i: number) => {
@@ -1226,7 +1219,7 @@ export class FileExportService {
             padding: 12,
             cornerRadius: 6,
             callbacks: {
-              label: (context: any) => {
+              label: (context: { parsed: number }) => {
                 const value = context.parsed;
                 const percentage =
                   totalAmount > 0 ? Math.round((value / totalAmount) * 100) : 0;
@@ -1242,7 +1235,18 @@ export class FileExportService {
       plugins: [
         {
           id: 'centerText',
-          beforeDraw: (chart: any) => {
+          beforeDraw: (chart: {
+            ctx: {
+              save(): void;
+              restore(): void;
+              fillText(text: string, x: number, y: number): void;
+              font: string;
+              fillStyle: string;
+              textAlign: string;
+              textBaseline: string;
+            };
+            chartArea: { width: number; height: number };
+          }) => {
             const {
               ctx,
               chartArea: { width, height },

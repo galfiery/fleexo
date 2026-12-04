@@ -64,7 +64,7 @@ export class ExpensesService {
       order: { date: 'DESC', createdAt: 'DESC' },
     });
 
-    return expenses.map(ExpenseMapper.toExpenseBase);
+    return expenses.map((expense) => ExpenseMapper.toExpenseBase(expense));
   }
 
   async getExpenseById(
@@ -107,7 +107,7 @@ export class ExpensesService {
       ],
       order: { date: 'DESC', createdAt: 'DESC' },
     });
-    return expenses.map(ExpenseMapper.toExpenseBase);
+    return expenses.map((expense) => ExpenseMapper.toExpenseBase(expense));
   }
 
   async clearBudgetIdOutsideDateRange(
@@ -146,7 +146,7 @@ export class ExpensesService {
       order: { date: 'DESC', createdAt: 'DESC' },
     });
 
-    return expenses.map(ExpenseMapper.toExpenseBase);
+    return expenses.map((expense) => ExpenseMapper.toExpenseBase(expense));
   }
 
   async clearBudgetId(budgetId: string): Promise<void> {
@@ -344,7 +344,7 @@ export class ExpensesService {
       .addSelect('COUNT(*)', 'count')
       .where('e.groupId IN (:...groupIds)', { groupIds })
       .groupBy('e.groupId')
-      .getRawMany();
+      .getRawMany<{ groupId: string; count: string }>();
 
     return new Map(rows.map((r) => [r.groupId, Number(r.count)]));
   }
@@ -360,7 +360,7 @@ export class ExpensesService {
       .addSelect('SUM(e.amount)', 'totalAmount')
       .where('e.groupId IN (:...groupIds)', { groupIds })
       .groupBy('e.groupId')
-      .getRawMany();
+      .getRawMany<{ groupId: string; totalAmount: string }>();
 
     return new Map(rows.map((r) => [r.groupId, Number(r.totalAmount)]));
   }
@@ -400,7 +400,7 @@ export class ExpensesService {
       )
       .where('e.groupId IN (:...groupIds)', { groupIds })
       .groupBy('e.groupId')
-      .getRawMany();
+      .getRawMany<{ groupId: string; userCredit: string }>();
 
     return new Map(rows.map((r) => [r.groupId, Number(r.userCredit)]));
   }
@@ -432,7 +432,7 @@ export class ExpensesService {
       )
       .where('e.groupId IN (:...groupIds)', { groupIds })
       .groupBy('e.groupId')
-      .getRawMany();
+      .getRawMany<{ groupId: string; totalExpended: string }>();
 
     return new Map(rows.map((r) => [r.groupId, Number(r.totalExpended)]));
   }
@@ -508,16 +508,16 @@ export class ExpensesService {
       .toISOString()
       .slice(0, 10);
 
-    const { total } = await this.expensesRepo
+    const row = await this.expensesRepo
       .createQueryBuilder('e')
       .select('COALESCE(SUM(e.amount), 0)', 'total')
       .where('e.owner_id = :ownerId', { ownerId })
       .andWhere('e.group_id IS NULL')
       .andWhere('(e.is_income = 0 OR e.is_income IS NULL)')
       .andWhere('e.date BETWEEN :start AND :end', { start, end })
-      .getRawOne();
+      .getRawOne<{ total: string | null }>();
 
-    return parseFloat(total ?? '0');
+    return parseFloat(row?.total ?? '0');
   }
 
   private async getExpenseOrFail(

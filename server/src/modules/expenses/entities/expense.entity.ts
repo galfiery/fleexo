@@ -7,7 +7,6 @@ import { User } from 'src/modules/users/entities/users.entity';
 import { Wallet } from 'src/modules/wallets/entities/wallet.entity';
 import {
   Entity,
-  PrimaryColumn,
   Column,
   ManyToOne,
   JoinColumn,

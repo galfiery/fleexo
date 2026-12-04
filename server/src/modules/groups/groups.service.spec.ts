@@ -380,7 +380,7 @@ describe('GroupsService group expense payer and participants', () => {
 
       await service.createExpenseGroup(
         'group-1',
-        { ...base, ownerId } as any,
+        { ...base, ownerId },
         'member-1',
       );
 

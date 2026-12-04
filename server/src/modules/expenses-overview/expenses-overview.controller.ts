@@ -1,13 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Post,
-  Query,
-  Req,
-  Res,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Query, Res, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ExpensesOverviewService } from './expenses-overview.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -27,7 +18,7 @@ export class ExpensesOverviewController {
   getAll(
     @CurrentUser() user: User,
     @Query() filterRange: StatisticsRangeFilter,
-    @Query() walletIdParam: any,
+    @Query() walletIdParam: { walletId?: string },
   ) {
     const range: StatisticsRangeFilter = {
       start: filterRange.start ? new Date(filterRange.start) : null,

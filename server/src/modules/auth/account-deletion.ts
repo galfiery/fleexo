@@ -2,7 +2,15 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { EntityManager, In, IsNull, Not } from 'typeorm';
+import {
+  EntityManager,
+  EntityTarget,
+  FindOptionsSelect,
+  FindOptionsWhere,
+  In,
+  IsNull,
+  Not,
+} from 'typeorm';
 import { Budget } from '../budgets/entities/budget.entity';
 import { ExpenseCategory } from '../expense-categories/entities/expense-category.entity';
 import { ExpenseHasUsers } from '../expense-has-users/entities/expense-has-users.entity';
@@ -215,12 +223,15 @@ async function deleteWallets(
   await manager.delete(Wallet, { id: In(ids) });
 }
 
-async function findIds(
+async function findIds<T extends { id: string }>(
   manager: EntityManager,
-  entity: any,
-  where: any,
+  entity: EntityTarget<T>,
+  where: FindOptionsWhere<T> | FindOptionsWhere<T>[],
 ): Promise<string[]> {
-  const rows = await manager.find<any>(entity, { where, select: { id: true } });
+  const rows = await manager.find(entity, {
+    where,
+    select: { id: true } as FindOptionsSelect<T>,
+  });
   return rows.map((row) => row.id);
 }
 

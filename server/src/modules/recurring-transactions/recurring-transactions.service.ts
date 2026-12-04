@@ -78,10 +78,9 @@ function computeNextOccurrenceDate(
   }
 }
 
-function isDuplicateKeyError(err: any): boolean {
-  return (
-    err?.code === 'ER_DUP_ENTRY' || err?.driverError?.code === 'ER_DUP_ENTRY'
-  );
+function isDuplicateKeyError(err: unknown): boolean {
+  const e = err as { code?: unknown; driverError?: { code?: unknown } } | null;
+  return e?.code === 'ER_DUP_ENTRY' || e?.driverError?.code === 'ER_DUP_ENTRY';
 }
 
 @Injectable()

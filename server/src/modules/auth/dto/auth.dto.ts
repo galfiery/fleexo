@@ -49,4 +49,4 @@ export class ResetPasswordDto {
   newPassword: string;
 }
 
-export interface RegisterResponseDto extends LoginResponseDto {}
+export type RegisterResponseDto = LoginResponseDto;

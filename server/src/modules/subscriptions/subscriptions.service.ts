@@ -22,10 +22,9 @@ import { UsersService } from '../users/users.service';
 
 /** Mirrors the identical helper in recurring-transactions.service.ts — MySQL's
  * duplicate-key error, however TypeORM happens to have wrapped it. */
-function isDuplicateKeyError(err: any): boolean {
-  return (
-    err?.code === 'ER_DUP_ENTRY' || err?.driverError?.code === 'ER_DUP_ENTRY'
-  );
+function isDuplicateKeyError(err: unknown): boolean {
+  const e = err as { code?: unknown; driverError?: { code?: unknown } } | null;
+  return e?.code === 'ER_DUP_ENTRY' || e?.driverError?.code === 'ER_DUP_ENTRY';
 }
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
@@ -311,7 +310,7 @@ export class SubscriptionsService {
     // otherwise-successful webhook into a 500 that RevenueCat then
     // retries (which would also incorrectly get skipped as a duplicate
     // next time, since the ledger row above is already PROCESSED).
-    if (event.type === RevenueCatEventType.INITIAL_PURCHASE) {
+    if (event.type === (RevenueCatEventType.INITIAL_PURCHASE as string)) {
       try {
         await this.notificationsService.create(
           resolvedUserId,

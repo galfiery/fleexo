@@ -92,7 +92,7 @@ export class NotificationsService {
       take: NOTIFICATIONS_LIMIT,
     });
 
-    return Promise.all(rows.map((row) => this.render(row, lang)));
+    return rows.map((row) => this.render(row, lang));
   }
 
   async getUnreadCount(userId: string): Promise<UnreadCountResponse> {
@@ -128,14 +128,11 @@ export class NotificationsService {
     );
   }
 
-  private async render(
-    row: Notification,
-    lang: string,
-  ): Promise<NotificationView> {
+  private render(row: Notification, lang: string): NotificationView {
     const message =
       row.type === NotificationType.ADMIN_BROADCAST
         ? this.renderBroadcast(row.params as AdminBroadcastParams | null, lang)
-        : await this.i18n.translate(`notifications.${row.type}`, {
+        : this.i18n.translate(`notifications.${row.type}`, {
             lang,
             args: (row.params as NotificationParams) ?? {},
           });

@@ -4,7 +4,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Not, Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { ExpenseCategory } from './entities/expense-category.entity';
 import {
   ExpenseCategoryBase,
@@ -14,7 +14,6 @@ import { CreateExpenseCategoryRequestDto } from './dto/create-expense-category.d
 import { v4 as uuidv4 } from 'uuid';
 import { User } from '../users/entities/users.entity';
 import { Expense } from '../expenses/entities/expense.entity';
-import { ExpensesService } from '../expenses/expenses.service';
 import { Budget } from '../budgets/entities/budget.entity';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { SubscriptionPlan } from '../subscriptions/dto/subscription.dto';

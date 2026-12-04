@@ -17,7 +17,9 @@ export class PremiumGuard implements CanActivate {
   constructor(private readonly subscriptionsService: SubscriptionsService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest();
+    const request = context
+      .switchToHttp()
+      .getRequest<{ user: { id: string } }>();
     const userId = request.user?.id;
 
     const plan = await this.subscriptionsService.getCurrentPlan(userId);

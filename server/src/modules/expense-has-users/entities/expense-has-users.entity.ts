@@ -1,5 +1,4 @@
 import { Expense } from 'src/modules/expenses/entities/expense.entity';
-import { Group } from 'src/modules/groups/entities/groups.entity';
 import { User } from 'src/modules/users/entities/users.entity';
 import {
   Entity,
