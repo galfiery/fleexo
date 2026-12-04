@@ -5,7 +5,7 @@ import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
 import { useTheme } from "@/features/theme/useTheme";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { t } from "i18next";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useAcceptGroupInvite } from "../hooks/useAcceptGroupInvite";
 import { usePendingInviteStore } from "../hooks/usePendingInviteStore";
@@ -20,6 +20,11 @@ export default function AcceptInviteScreen() {
   const { colors } = useTheme();
 
   const [error, setError] = useState<string | null>(null);
+  // The token whose join request is already out. The effect can run again
+  // for the same token (StrictMode in dev, a refreshed authToken): a second
+  // request would race the first and could show "invalid invite" even
+  // though the user did join.
+  const joiningTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -30,6 +35,9 @@ export default function AcceptInviteScreen() {
         router.replace("/(auth)/login");
         return;
       }
+
+      if (joiningTokenRef.current === token) return;
+      joiningTokenRef.current = token;
 
       // Cleared before joining, so a failed invite can't bounce the user
       // back here again from the tabs layout.
