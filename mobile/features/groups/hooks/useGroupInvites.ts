@@ -1,7 +1,7 @@
 import { useInvalidatingMutation } from "@/hooks/useInvalidatingMutation";
 import { t } from "i18next";
 import Toast from "react-native-toast-message";
-import GroupsService from "../../groups/services/groups.service";
+import GroupsService from "../services/groups.service";
 
 /** Creates a new single-use invite link token for a group. */
 export function useCreateGroupInvite() {

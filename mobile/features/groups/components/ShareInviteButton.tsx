@@ -2,7 +2,7 @@ import { getGroupInviteUrl } from "@/constants/urls";
 import {
   useCreateGroupInvite,
   useRevokeGroupInvites,
-} from "@/features/group-detail/hooks/useGroupInvites";
+} from "@/features/groups/hooks/useGroupInvites";
 import { useTheme } from "@/features/theme/useTheme";
 import { confirmDelete } from "@/utils/confirmDelete";
 import { t } from "i18next";
