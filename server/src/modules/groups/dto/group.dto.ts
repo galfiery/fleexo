@@ -1,5 +1,5 @@
-import { CurrencyBase } from "src/modules/currencies/dto/currency.dto";
-import { UserBase } from "src/modules/users/dto/user.dto";
+import { CurrencyBase } from 'src/modules/currencies/dto/currency.dto';
+import { UserBase } from 'src/modules/users/dto/user.dto';
 
 export class GroupBase {
   id: string;

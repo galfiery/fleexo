@@ -18,7 +18,12 @@ describe('auth rate limits', () => {
       providers: [
         {
           provide: AuthService,
-          useValue: { login: ok, sendVerificationEmail: ok, verifyEmailAndRegister: ok, forgotPassword: ok },
+          useValue: {
+            login: ok,
+            sendVerificationEmail: ok,
+            verifyEmailAndRegister: ok,
+            forgotPassword: ok,
+          },
         },
       ],
     }).compile();
@@ -44,7 +49,8 @@ describe('auth rate limits', () => {
   it.each(['register/send-verification', 'forgot-password'])(
     '%s: 5 per email, from any address',
     async (path) => {
-      for (let i = 0; i < 5; i++) expect(await post(path, `1.1.1.${i}`, 'a@b.c')).toBe(201);
+      for (let i = 0; i < 5; i++)
+        expect(await post(path, `1.1.1.${i}`, 'a@b.c')).toBe(201);
 
       expect(await post(path, '1.1.1.9', ' A@B.C ')).toBe(429);
       expect(await post(path, '1.1.1.9', 'other@b.c')).toBe(201);
@@ -52,7 +58,8 @@ describe('auth rate limits', () => {
   );
 
   it('login: 10 per email and address, without locking the owner out', async () => {
-    for (let i = 0; i < 10; i++) expect(await post('login', '1.1.1.1', 'a@b.c')).toBe(201);
+    for (let i = 0; i < 10; i++)
+      expect(await post('login', '1.1.1.1', 'a@b.c')).toBe(201);
 
     expect(await post('login', '1.1.1.1', 'a@b.c')).toBe(429);
     expect(await post('login', '2.2.2.2', 'a@b.c')).toBe(201);
@@ -60,7 +67,8 @@ describe('auth rate limits', () => {
   });
 
   it('verify: 30 per address, whatever the email', async () => {
-    for (let i = 0; i < 30; i++) expect(await post('register/verify', '1.1.1.1', `${i}@b.c`)).toBe(201);
+    for (let i = 0; i < 30; i++)
+      expect(await post('register/verify', '1.1.1.1', `${i}@b.c`)).toBe(201);
 
     expect(await post('register/verify', '1.1.1.1', 'x@b.c')).toBe(429);
     expect(await post('register/verify', '2.2.2.2', 'x@b.c')).toBe(201);

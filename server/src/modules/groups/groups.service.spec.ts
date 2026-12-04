@@ -1,4 +1,8 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { GroupsService } from './groups.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
 
@@ -22,7 +26,9 @@ function buildService(overrides: { group?: any } = {}) {
   };
 
   const usersService: any = {
-    findById: jest.fn().mockResolvedValue({ id: 'member-1', firstName: 'Member', alias: null }),
+    findById: jest
+      .fn()
+      .mockResolvedValue({ id: 'member-1', firstName: 'Member', alias: null }),
   };
   const expensesService: any = {
     deleteExpensesByGroupId: jest.fn(),
@@ -68,7 +74,6 @@ function buildService(overrides: { group?: any } = {}) {
 }
 
 describe('GroupsService.leaveGroup', () => {
-
   it('lets a regular member leave the group', async () => {
     const { service, groupUsersService } = buildService();
 
@@ -89,7 +94,7 @@ describe('GroupsService.leaveGroup', () => {
     expect(expenseHasUsersService.deleteByExpenseId).not.toHaveBeenCalled();
   });
 
-  it('only removes the requesting user\'s own membership, never another member\'s', async () => {
+  it("only removes the requesting user's own membership, never another member's", async () => {
     const { service, groupUsersService } = buildService();
 
     await service.leaveGroup('group-1', 'member-1');
@@ -114,9 +119,9 @@ describe('GroupsService.leaveGroup', () => {
     const { service, groupsRepo, groupUsersService } = buildService();
     groupsRepo.findOne.mockResolvedValue(null);
 
-    await expect(service.leaveGroup('missing-group', 'member-1')).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(
+      service.leaveGroup('missing-group', 'member-1'),
+    ).rejects.toThrow(NotFoundException);
     expect(groupUsersService.removeMembership).not.toHaveBeenCalled();
   });
 
@@ -155,7 +160,9 @@ describe('GroupsService.deleteExpenseGroup', () => {
       amount: 42,
     });
 
-    await expect(service.deleteExpenseGroup('member-1', 'group-1', 'exp-1')).resolves.toBe(true);
+    await expect(
+      service.deleteExpenseGroup('member-1', 'group-1', 'exp-1'),
+    ).resolves.toBe(true);
 
     expect(expensesService.deleteExpenseEntity).toHaveBeenCalledWith('exp-1');
     expect(notificationsService.createForUsers).toHaveBeenCalledWith(
@@ -166,7 +173,12 @@ describe('GroupsService.deleteExpenseGroup', () => {
   });
 
   it('excludes the deleting user from the recipient list', async () => {
-    const { service, expensesService, groupUsersService, notificationsService } = buildService();
+    const {
+      service,
+      expensesService,
+      groupUsersService,
+      notificationsService,
+    } = buildService();
     groupUsersService.getUsersByGroupId.mockResolvedValue([{ id: 'owner-1' }]);
     expensesService.getExpenseEntityById.mockResolvedValue({
       id: 'exp-1',
@@ -206,13 +218,20 @@ describe('GroupsService.getExpensesGroup', () => {
     expect(expensesService.getExpensesByGroupId).not.toHaveBeenCalled();
   });
 
-  it.each(['owner-1', 'member-1'])('lets %s read the expenses', async (userId) => {
-    const { service, groupUsersService, expensesService } = buildService();
-    groupUsersService.isUserInGroup.mockResolvedValue(userId === 'member-1');
+  it.each(['owner-1', 'member-1'])(
+    'lets %s read the expenses',
+    async (userId) => {
+      const { service, groupUsersService, expensesService } = buildService();
+      groupUsersService.isUserInGroup.mockResolvedValue(userId === 'member-1');
 
-    await expect(service.getExpensesGroup('group-1', userId)).resolves.toEqual([]);
-    expect(expensesService.getExpensesByGroupId).toHaveBeenCalledWith('group-1');
-  });
+      await expect(
+        service.getExpensesGroup('group-1', userId),
+      ).resolves.toEqual([]);
+      expect(expensesService.getExpensesByGroupId).toHaveBeenCalledWith(
+        'group-1',
+      );
+    },
+  );
 });
 
 describe('GroupsService group expense writes', () => {
@@ -235,34 +254,62 @@ describe('GroupsService group expense writes', () => {
     expect(expensesService.createExpense).not.toHaveBeenCalled();
   });
 
-  it.each(['owner-1', 'member-1'])('lets %s create and update', async (userId) => {
-    const { service, groupUsersService, expensesService } = buildService();
-    groupUsersService.isUserInGroup.mockResolvedValue(userId === 'member-1');
-    groupUsersService.getUsersByGroupId.mockResolvedValue([{ id: 'member-1' }]);
-    expensesService.getExpenseEntityById.mockResolvedValue({ id: 'exp-1', groupId: 'group-1' });
+  it.each(['owner-1', 'member-1'])(
+    'lets %s create and update',
+    async (userId) => {
+      const { service, groupUsersService, expensesService } = buildService();
+      groupUsersService.isUserInGroup.mockResolvedValue(userId === 'member-1');
+      groupUsersService.getUsersByGroupId.mockResolvedValue([
+        { id: 'member-1' },
+      ]);
+      expensesService.getExpenseEntityById.mockResolvedValue({
+        id: 'exp-1',
+        groupId: 'group-1',
+      });
 
-    await expect(service.createExpenseGroup('group-1', dto, userId)).resolves.toBe(true);
-    await expect(service.updateExpenseGroup(userId, dto)).resolves.toBe(true);
-    expect(expensesService.createExpense).toHaveBeenCalled();
-    expect(expensesService.updateExpenseFields).toHaveBeenCalled();
-  });
+      await expect(
+        service.createExpenseGroup('group-1', dto, userId),
+      ).resolves.toBe(true);
+      await expect(service.updateExpenseGroup(userId, dto)).resolves.toBe(true);
+      expect(expensesService.createExpense).toHaveBeenCalled();
+      expect(expensesService.updateExpenseFields).toHaveBeenCalled();
+    },
+  );
 
   it('rejects update by a non-member, checking the group the expense belongs to', async () => {
-    const { service, groupUsersService, expensesService, expenseHasUsersService } = buildService();
+    const {
+      service,
+      groupUsersService,
+      expensesService,
+      expenseHasUsersService,
+    } = buildService();
     groupUsersService.isUserInGroup.mockResolvedValue(false);
-    expensesService.getExpenseEntityById.mockResolvedValue({ id: 'exp-1', groupId: 'group-1' });
+    expensesService.getExpenseEntityById.mockResolvedValue({
+      id: 'exp-1',
+      groupId: 'group-1',
+    });
 
-    await expect(service.updateExpenseGroup('stranger-1', dto)).rejects.toThrow(ForbiddenException);
-    expect(groupUsersService.isUserInGroup).toHaveBeenCalledWith('group-1', 'stranger-1');
+    await expect(service.updateExpenseGroup('stranger-1', dto)).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(groupUsersService.isUserInGroup).toHaveBeenCalledWith(
+      'group-1',
+      'stranger-1',
+    );
     expect(expenseHasUsersService.updateUsersForExpense).not.toHaveBeenCalled();
     expect(expensesService.updateExpenseFields).not.toHaveBeenCalled();
   });
 
   it('rejects updating a personal expense through the group route', async () => {
     const { service, expensesService } = buildService();
-    expensesService.getExpenseEntityById.mockResolvedValue({ id: 'exp-1', groupId: null });
+    expensesService.getExpenseEntityById.mockResolvedValue({
+      id: 'exp-1',
+      groupId: null,
+    });
 
-    await expect(service.updateExpenseGroup('member-1', dto)).rejects.toThrow(NotFoundException);
+    await expect(service.updateExpenseGroup('member-1', dto)).rejects.toThrow(
+      NotFoundException,
+    );
     expect(expensesService.updateExpenseFields).not.toHaveBeenCalled();
   });
 });
@@ -279,13 +326,17 @@ describe('GroupsService group expense payer and participants', () => {
 
   function setup() {
     const mocks = buildService();
-    mocks.groupUsersService.getUsersByGroupId.mockResolvedValue([{ id: 'member-1' }]);
+    mocks.groupUsersService.getUsersByGroupId.mockResolvedValue([
+      { id: 'member-1' },
+    ]);
     mocks.expensesService.getExpenseEntityById.mockResolvedValue({
       id: 'exp-1',
       groupId: 'group-1',
       ownerId: 'former-payer',
     });
-    mocks.expenseHasUsersService.getExpenseUsers.mockResolvedValue([{ id: 'former-participant' }]);
+    mocks.expenseHasUsersService.getExpenseUsers.mockResolvedValue([
+      { id: 'former-participant' },
+    ]);
     return mocks;
   }
 
@@ -296,8 +347,12 @@ describe('GroupsService group expense payer and participants', () => {
     const { service, expensesService, expenseHasUsersService } = setup();
     const dto = { ...base, ...override };
 
-    await expect(service.createExpenseGroup('group-1', dto, 'member-1')).rejects.toThrow(BadRequestException);
-    await expect(service.updateExpenseGroup('member-1', dto)).rejects.toThrow(BadRequestException);
+    await expect(
+      service.createExpenseGroup('group-1', dto, 'member-1'),
+    ).rejects.toThrow(BadRequestException);
+    await expect(service.updateExpenseGroup('member-1', dto)).rejects.toThrow(
+      BadRequestException,
+    );
     expect(expensesService.createExpense).not.toHaveBeenCalled();
     expect(expenseHasUsersService.updateUsersForExpense).not.toHaveBeenCalled();
     expect(expensesService.updateExpenseFields).not.toHaveBeenCalled();
@@ -306,32 +361,51 @@ describe('GroupsService group expense payer and participants', () => {
   it('accepts members and an owner without a membership row', async () => {
     const { service } = setup();
 
-    await expect(service.createExpenseGroup('group-1', base, 'member-1')).resolves.toBe(true);
-    await expect(service.updateExpenseGroup('member-1', base)).resolves.toBe(true);
+    await expect(
+      service.createExpenseGroup('group-1', base, 'member-1'),
+    ).resolves.toBe(true);
+    await expect(service.updateExpenseGroup('member-1', base)).resolves.toBe(
+      true,
+    );
   });
 
   it.each([
     ['the chosen payer', 'owner-1', 'owner-1'],
     ['the creator when no payer is given', undefined, 'member-1'],
     ['the creator when the payer is blank', '', 'member-1'],
-  ])('creates the expense paid by %s', async (_label, ownerId, expectedPayer) => {
-    const { service, expensesService } = setup();
+  ])(
+    'creates the expense paid by %s',
+    async (_label, ownerId, expectedPayer) => {
+      const { service, expensesService } = setup();
 
-    await service.createExpenseGroup('group-1', { ...base, ownerId } as any, 'member-1');
+      await service.createExpenseGroup(
+        'group-1',
+        { ...base, ownerId } as any,
+        'member-1',
+      );
 
-    expect(expensesService.createExpense).toHaveBeenCalledWith(
-      expect.anything(),
-      'member-1',
-      { groupId: 'group-1', payerId: expectedPayer },
-    );
-  });
+      expect(expensesService.createExpense).toHaveBeenCalledWith(
+        expect.anything(),
+        'member-1',
+        { groupId: 'group-1', payerId: expectedPayer },
+      );
+    },
+  );
 
   it('keeps former members already on the expense valid on update, but not on create', async () => {
     const { service } = setup();
-    const dto = { ...base, ownerId: 'former-payer', splitByUsersIds: ['former-participant'] };
+    const dto = {
+      ...base,
+      ownerId: 'former-payer',
+      splitByUsersIds: ['former-participant'],
+    };
 
-    await expect(service.updateExpenseGroup('member-1', dto)).resolves.toBe(true);
-    await expect(service.createExpenseGroup('group-1', dto, 'member-1')).rejects.toThrow(BadRequestException);
+    await expect(service.updateExpenseGroup('member-1', dto)).resolves.toBe(
+      true,
+    );
+    await expect(
+      service.createExpenseGroup('group-1', dto, 'member-1'),
+    ).rejects.toThrow(BadRequestException);
   });
 });
 
@@ -347,12 +421,20 @@ describe('GroupsService members by id', () => {
     groupsRepo.save = jest.fn(async (x: any) => x);
     groupUsersService.addUsersToGroup = jest.fn();
     groupUsersService.updateUsersForGroup = jest.fn();
-    groupUsersService.getUsersByGroupId.mockResolvedValue([{ id: 'member-1' }, { id: 'member-2' }]);
-    (service as any).usersService.findById.mockImplementation(async (id: string) => ({ id }));
-    (service as any).usersService.findByIds = jest.fn(async (ids: string[]) => ids.map((id) => ({ id })));
+    groupUsersService.getUsersByGroupId.mockResolvedValue([
+      { id: 'member-1' },
+      { id: 'member-2' },
+    ]);
+    (service as any).usersService.findById.mockImplementation(
+      async (id: string) => ({ id }),
+    );
+    (service as any).usersService.findByIds = jest.fn(async (ids: string[]) =>
+      ids.map((id) => ({ id })),
+    );
     return { ...ctx, qb };
   }
-  const update = (usersIds: any) => ({ name: 'Trip', currencyId: 'eur', usersIds }) as any;
+  const update = (usersIds: any) =>
+    ({ name: 'Trip', currencyId: 'eur', usersIds }) as any;
 
   it.each([[['owner-1', 'stranger']], [[['stranger']]], ['stranger']])(
     'rejects creating a group with %j, saving nothing',
@@ -369,18 +451,26 @@ describe('GroupsService members by id', () => {
   it('creates a group with just its creator', async () => {
     const { service, groupUsersService } = setup();
 
-    await service.createGroup({ name: 'Trip', usersIds: ['owner-1'] } as any, 'owner-1');
+    await service.createGroup(
+      { name: 'Trip', usersIds: ['owner-1'] } as any,
+      'owner-1',
+    );
 
-    expect(groupUsersService.addUsersToGroup).toHaveBeenCalledWith(expect.anything(), [
-      { id: 'owner-1' },
-    ]);
+    expect(groupUsersService.addUsersToGroup).toHaveBeenCalledWith(
+      expect.anything(),
+      [{ id: 'owner-1' }],
+    );
   });
 
   it('rejects adding a stranger on update, changing nothing', async () => {
     const { service, qb, groupUsersService } = setup();
 
     await expect(
-      service.updateGroup('group-1', 'owner-1', update(['member-1', 'stranger'])),
+      service.updateGroup(
+        'group-1',
+        'owner-1',
+        update(['member-1', 'stranger']),
+      ),
     ).rejects.toThrow(BadRequestException);
     expect(qb.execute).not.toHaveBeenCalled();
     expect(groupUsersService.updateUsersForGroup).not.toHaveBeenCalled();
@@ -389,11 +479,16 @@ describe('GroupsService members by id', () => {
   it('keeps or removes members, without enrolling the owner', async () => {
     const { service, groupUsersService } = setup();
 
-    await service.updateGroup('group-1', 'owner-1', update(['member-1', 'owner-1']));
+    await service.updateGroup(
+      'group-1',
+      'owner-1',
+      update(['member-1', 'owner-1']),
+    );
 
-    expect(groupUsersService.updateUsersForGroup).toHaveBeenCalledWith('group-1', [
-      { id: 'member-1' },
-    ]);
+    expect(groupUsersService.updateUsersForGroup).toHaveBeenCalledWith(
+      'group-1',
+      [{ id: 'member-1' }],
+    );
   });
 
   it('leaves members alone when usersIds is missing', async () => {

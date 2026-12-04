@@ -22,33 +22,37 @@ describe('CurrenciesService.resolveCurrencyId', () => {
   it('throws when a non-blank id does not resolve to a real currency', async () => {
     const { service } = buildService(null);
 
-    await expect(service.resolveCurrencyId('not-a-real-currency')).rejects.toThrow(
-      BadRequestException,
-    );
+    await expect(
+      service.resolveCurrencyId('not-a-real-currency'),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('returns the fallback for a blank/whitespace-only value, without hitting the DB', async () => {
     const { service, currencyRepo } = buildService();
 
-    await expect(service.resolveCurrencyId('', 'existing-currency')).resolves.toBe(
-      'existing-currency',
-    );
-    await expect(service.resolveCurrencyId('   ', 'existing-currency')).resolves.toBe(
-      'existing-currency',
-    );
-    await expect(service.resolveCurrencyId(null, 'existing-currency')).resolves.toBe(
-      'existing-currency',
-    );
-    await expect(service.resolveCurrencyId(undefined, 'existing-currency')).resolves.toBe(
-      'existing-currency',
-    );
+    await expect(
+      service.resolveCurrencyId('', 'existing-currency'),
+    ).resolves.toBe('existing-currency');
+    await expect(
+      service.resolveCurrencyId('   ', 'existing-currency'),
+    ).resolves.toBe('existing-currency');
+    await expect(
+      service.resolveCurrencyId(null, 'existing-currency'),
+    ).resolves.toBe('existing-currency');
+    await expect(
+      service.resolveCurrencyId(undefined, 'existing-currency'),
+    ).resolves.toBe('existing-currency');
     expect(currencyRepo.findOne).not.toHaveBeenCalled();
   });
 
   it('rejects a blank value when there is no fallback to use instead', async () => {
     const { service } = buildService();
 
-    await expect(service.resolveCurrencyId('')).rejects.toThrow(BadRequestException);
-    await expect(service.resolveCurrencyId(undefined)).rejects.toThrow(BadRequestException);
+    await expect(service.resolveCurrencyId('')).rejects.toThrow(
+      BadRequestException,
+    );
+    await expect(service.resolveCurrencyId(undefined)).rejects.toThrow(
+      BadRequestException,
+    );
   });
 });

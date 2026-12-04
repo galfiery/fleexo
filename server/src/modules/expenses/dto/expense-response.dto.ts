@@ -1,4 +1,4 @@
 export interface CreateExpenseResponseDto {
-    id: string;
-    status: string;
+  id: string;
+  status: string;
 }

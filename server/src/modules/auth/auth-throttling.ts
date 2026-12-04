@@ -1,5 +1,9 @@
 import { ExecutionContext, Injectable } from '@nestjs/common';
-import { ThrottlerGuard, ThrottlerModuleOptions, minutes } from '@nestjs/throttler';
+import {
+  ThrottlerGuard,
+  ThrottlerModuleOptions,
+  minutes,
+} from '@nestjs/throttler';
 
 /**
  * On Render every request comes through Cloudflare, which always overwrites
@@ -7,7 +11,10 @@ import { ThrottlerGuard, ThrottlerModuleOptions, minutes } from '@nestjs/throttl
  * X-Forwarded-For: its first entry is whatever the client sent.
  */
 export function getClientIp(req: any): string {
-  const ip = process.env.RENDER === 'true' ? req.headers?.['cf-connecting-ip'] : undefined;
+  const ip =
+    process.env.RENDER === 'true'
+      ? req.headers?.['cf-connecting-ip']
+      : undefined;
   return (typeof ip === 'string' && ip) || req.ip || 'unknown';
 }
 
@@ -20,7 +27,8 @@ function getEmail(req: any): string {
 export const byEmail = (req: any): string => getEmail(req);
 
 /** For login: guessing one account's password, without letting a stranger lock its owner out. */
-export const byEmailAndIp = (req: any): string => `${getEmail(req)}|${getClientIp(req)}`;
+export const byEmailAndIp = (req: any): string =>
+  `${getEmail(req)}|${getClientIp(req)}`;
 
 /** Counters are per endpoint, in memory: they assume a single server instance. */
 export const AUTH_THROTTLERS: ThrottlerModuleOptions = [
@@ -31,7 +39,8 @@ export const AUTH_THROTTLERS: ThrottlerModuleOptions = [
     limit: 10,
     ttl: minutes(15),
     getTracker: byEmailAndIp,
-    skipIf: (context: ExecutionContext) => !getEmail(context.switchToHttp().getRequest()),
+    skipIf: (context: ExecutionContext) =>
+      !getEmail(context.switchToHttp().getRequest()),
   },
 ];
 

@@ -1,4 +1,4 @@
-import { UserDetail } from "src/modules/users/dto/user.dto";
+import { UserDetail } from 'src/modules/users/dto/user.dto';
 
 export class LoginRequestDto {
   email: string;

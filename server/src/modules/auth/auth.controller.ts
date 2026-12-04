@@ -1,7 +1,24 @@
-import { Controller, Post, Body, Delete, UseGuards, Put, BadRequestException, GoneException } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  Delete,
+  UseGuards,
+  Put,
+  BadRequestException,
+  GoneException,
+} from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { ChangePasswordDto, ForgotPasswordDto, LoginRequestDto, LoginResponseDto, RegisterRequestDto, RegisterResponseDto, ResetPasswordDto } from './dto/auth.dto';
+import {
+  ChangePasswordDto,
+  ForgotPasswordDto,
+  LoginRequestDto,
+  LoginResponseDto,
+  RegisterRequestDto,
+  RegisterResponseDto,
+  ResetPasswordDto,
+} from './dto/auth.dto';
 import { User } from '../users/entities/users.entity';
 import { Throttle, hours, minutes } from '@nestjs/throttler';
 import { AuthThrottlerGuard, byEmail } from './auth-throttling';
@@ -31,10 +48,10 @@ export class AuthController {
   @Post('register/verify')
   @Throttle({ ip: { limit: 30, ttl: minutes(15) } })
   async verifyAndRegister(
-      @Body('token') token: string,
-      @Body() payload: RegisterRequestDto,
+    @Body('token') token: string,
+    @Body() payload: RegisterRequestDto,
   ) {
-      return this.authService.verifyEmailAndRegister(token, payload);
+    return this.authService.verifyEmailAndRegister(token, payload);
   }
 
   @Post('login')
@@ -55,7 +72,8 @@ export class AuthController {
     @Body('firstName') firstName?: string,
     @Body('lastName') lastName?: string,
   ) {
-    if (!identityToken) throw new BadRequestException('identityToken is required.');
+    if (!identityToken)
+      throw new BadRequestException('identityToken is required.');
     return this.authService.appleLogin(identityToken, firstName, lastName);
   }
 
@@ -77,7 +95,10 @@ export class AuthController {
   @Put('change-password')
   @Throttle({ ip: { limit: 20, ttl: minutes(15) } })
   @UseGuards(JwtAuthGuard)
-  async changePassword(@CurrentUser() user: User, @Body() body: ChangePasswordDto): Promise<boolean> {
+  async changePassword(
+    @CurrentUser() user: User,
+    @Body() body: ChangePasswordDto,
+  ): Promise<boolean> {
     return await this.authService.changePassword(user, body);
   }
 

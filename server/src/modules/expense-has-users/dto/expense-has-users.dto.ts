@@ -1,5 +1,5 @@
 export class ExpenseHasUserDetail {
-    id: string;
-    userId: string;
-    expenseId: string;
+  id: string;
+  userId: string;
+  expenseId: string;
 }

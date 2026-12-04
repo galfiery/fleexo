@@ -47,18 +47,24 @@ describe('ExpensesService', () => {
     const getById = jest.fn().mockResolvedValue({ id: 'eur', code: 'EUR' });
     const currenciesService: any = {
       getById,
-      resolveCurrencyId: jest.fn(async (requested: string | null | undefined, fallback?: string) => {
-        const trimmed = requested?.trim();
-        if (!trimmed) {
-          if (fallback) return fallback;
-          throw new BadRequestException(`Currency '${requested ?? ''}' does not exist`);
-        }
-        const currency = await getById(trimmed);
-        if (!currency) {
-          throw new BadRequestException(`Currency '${trimmed}' does not exist`);
-        }
-        return trimmed;
-      }),
+      resolveCurrencyId: jest.fn(
+        async (requested: string | null | undefined, fallback?: string) => {
+          const trimmed = requested?.trim();
+          if (!trimmed) {
+            if (fallback) return fallback;
+            throw new BadRequestException(
+              `Currency '${requested ?? ''}' does not exist`,
+            );
+          }
+          const currency = await getById(trimmed);
+          if (!currency) {
+            throw new BadRequestException(
+              `Currency '${trimmed}' does not exist`,
+            );
+          }
+          return trimmed;
+        },
+      ),
     };
 
     const service = new ExpensesService(
@@ -85,29 +91,31 @@ describe('ExpensesService', () => {
   }
 
   it('triggers the lazy recurring-transaction catch-up before listing personal expenses (same pattern as BudgetsService.renewExpiredBudgets)', async () => {
-    const { service, recurringTransactionsService, expensesRepo } = buildService();
+    const { service, recurringTransactionsService, expensesRepo } =
+      buildService();
 
     await service.getExpenses('user-1');
 
-    expect(recurringTransactionsService.generateDueOccurrencesForUser).toHaveBeenCalledWith(
-      'user-1',
-    );
+    expect(
+      recurringTransactionsService.generateDueOccurrencesForUser,
+    ).toHaveBeenCalledWith('user-1');
     expect(expensesRepo.find).toHaveBeenCalled();
   });
 
-  it('triggers the catch-up before listing all of a user\'s expenses too', async () => {
+  it("triggers the catch-up before listing all of a user's expenses too", async () => {
     const { service, recurringTransactionsService } = buildService();
 
     await service.getAllExpensesByUser('user-1');
 
-    expect(recurringTransactionsService.generateDueOccurrencesForUser).toHaveBeenCalledWith(
-      'user-1',
-    );
+    expect(
+      recurringTransactionsService.generateDueOccurrencesForUser,
+    ).toHaveBeenCalledWith('user-1');
   });
 
   describe('category usability (locked income categories)', () => {
     it('checks the category before creating an expense, and rejects when it is locked', async () => {
-      const { service, expenseCategoriesService, expensesRepo } = buildService();
+      const { service, expenseCategoriesService, expensesRepo } =
+        buildService();
       expenseCategoriesService.assertCategoryUsable.mockRejectedValue(
         new ForbiddenException('locked'),
       );
@@ -126,9 +134,9 @@ describe('ExpensesService', () => {
         ),
       ).rejects.toThrow(ForbiddenException);
 
-      expect(expenseCategoriesService.assertCategoryUsable).toHaveBeenCalledWith(
-        'cat-income-locked',
-      );
+      expect(
+        expenseCategoriesService.assertCategoryUsable,
+      ).toHaveBeenCalledWith('cat-income-locked');
       expect(expensesRepo.save).not.toHaveBeenCalled();
     });
 
@@ -150,7 +158,8 @@ describe('ExpensesService', () => {
     });
 
     it('re-checks the category on update only when it actually changes', async () => {
-      const { service, expensesRepo, expenseCategoriesService } = buildService();
+      const { service, expensesRepo, expenseCategoriesService } =
+        buildService();
       expensesRepo.findOne.mockResolvedValue({
         id: 'exp-1',
         ownerId: 'user-1',
@@ -163,11 +172,14 @@ describe('ExpensesService', () => {
         'user-1',
       );
 
-      expect(expenseCategoriesService.assertCategoryUsable).not.toHaveBeenCalled();
+      expect(
+        expenseCategoriesService.assertCategoryUsable,
+      ).not.toHaveBeenCalled();
     });
 
     it('rejects re-pointing an existing expense at a locked income category', async () => {
-      const { service, expensesRepo, expenseCategoriesService } = buildService();
+      const { service, expensesRepo, expenseCategoriesService } =
+        buildService();
       expensesRepo.findOne.mockResolvedValue({
         id: 'exp-1',
         ownerId: 'user-1',
@@ -185,9 +197,9 @@ describe('ExpensesService', () => {
         ),
       ).rejects.toThrow(ForbiddenException);
 
-      expect(expenseCategoriesService.assertCategoryUsable).toHaveBeenCalledWith(
-        'cat-income-locked',
-      );
+      expect(
+        expenseCategoriesService.assertCategoryUsable,
+      ).toHaveBeenCalledWith('cat-income-locked');
     });
   });
 
@@ -223,7 +235,10 @@ describe('ExpensesService', () => {
     it('ignores a groupId in the body', async () => {
       const { service } = buildService();
 
-      const saved = await service.createExpense({ ...dto, groupId: 'group-1' }, 'user-1');
+      const saved = await service.createExpense(
+        { ...dto, groupId: 'group-1' },
+        'user-1',
+      );
 
       expect(saved.groupId).toBeUndefined();
     });
@@ -283,7 +298,7 @@ describe('ExpensesService', () => {
       expect(notificationsService.existsSince).not.toHaveBeenCalled();
     });
 
-    it('fires MONTHLY_EXPENSE_LIMIT_EXCEEDED once this month\'s total overtakes last month\'s', async () => {
+    it("fires MONTHLY_EXPENSE_LIMIT_EXCEEDED once this month's total overtakes last month's", async () => {
       const { service, expensesRepo, notificationsService } = buildService();
       jest.useFakeTimers().setSystemTime(new Date('2026-09-15T00:00:00.000Z'));
 
@@ -338,7 +353,10 @@ describe('ExpensesService', () => {
   // back to `user?.currency?.id || ""` before the logged-in user's own
   // currency has loaded) and it was assigned to the entity as-is.
   describe('currencyId handling (regression: ER_NO_REFERENCED_ROW_2)', () => {
-    function mockExistingExpense(expensesRepo: any, currencyId = 'existing-currency') {
+    function mockExistingExpense(
+      expensesRepo: any,
+      currencyId = 'existing-currency',
+    ) {
       expensesRepo.findOne.mockResolvedValue({
         id: 'exp-1',
         ownerId: 'user-1',
@@ -351,7 +369,11 @@ describe('ExpensesService', () => {
       const { service, expensesRepo, currenciesService } = buildService();
       mockExistingExpense(expensesRepo);
 
-      const saved = await service.updateExpense('exp-1', { description: 'renamed' } as any, 'user-1');
+      const saved = await service.updateExpense(
+        'exp-1',
+        { description: 'renamed' } as any,
+        'user-1',
+      );
 
       expect(saved.currencyId).toBe('existing-currency');
       expect(currenciesService.getById).not.toHaveBeenCalled();
@@ -362,7 +384,11 @@ describe('ExpensesService', () => {
       mockExistingExpense(expensesRepo);
       currenciesService.getById.mockResolvedValue({ id: 'usd', code: 'USD' });
 
-      const saved = await service.updateExpense('exp-1', { currencyId: 'usd' } as any, 'user-1');
+      const saved = await service.updateExpense(
+        'exp-1',
+        { currencyId: 'usd' } as any,
+        'user-1',
+      );
 
       expect(saved.currencyId).toBe('usd');
       expect(currenciesService.getById).toHaveBeenCalledWith('usd');
@@ -372,7 +398,11 @@ describe('ExpensesService', () => {
       const { service, expensesRepo } = buildService();
       mockExistingExpense(expensesRepo);
 
-      const saved = await service.updateExpense('exp-1', { currencyId: '' } as any, 'user-1');
+      const saved = await service.updateExpense(
+        'exp-1',
+        { currencyId: '' } as any,
+        'user-1',
+      );
 
       expect(saved.currencyId).toBe('existing-currency');
       expect(saved.currencyId).not.toBe('');
@@ -382,7 +412,11 @@ describe('ExpensesService', () => {
       const { service, expensesRepo } = buildService();
       mockExistingExpense(expensesRepo);
 
-      const saved = await service.updateExpense('exp-1', { currencyId: null } as any, 'user-1');
+      const saved = await service.updateExpense(
+        'exp-1',
+        { currencyId: null } as any,
+        'user-1',
+      );
 
       expect(saved.currencyId).toBe('existing-currency');
     });
@@ -393,13 +427,17 @@ describe('ExpensesService', () => {
       currenciesService.getById.mockResolvedValue(null);
 
       await expect(
-        service.updateExpense('exp-1', { currencyId: 'not-a-real-currency' } as any, 'user-1'),
+        service.updateExpense(
+          'exp-1',
+          { currencyId: 'not-a-real-currency' } as any,
+          'user-1',
+        ),
       ).rejects.toThrow(BadRequestException);
 
       expect(expensesRepo.save).not.toHaveBeenCalled();
     });
 
-    it('creates an expense using the owner\'s own currency', async () => {
+    it("creates an expense using the owner's own currency", async () => {
       const { service, usersService } = buildService();
       usersService.findById.mockResolvedValue({
         id: 'user-1',
@@ -408,14 +446,20 @@ describe('ExpensesService', () => {
       });
 
       const saved = await service.createExpense(
-        { description: 'Groceries', ownerId: 'user-1', categoryId: 'cat-food', amount: 20, date: '2026-09-01' } as any,
+        {
+          description: 'Groceries',
+          ownerId: 'user-1',
+          categoryId: 'cat-food',
+          amount: 20,
+          date: '2026-09-01',
+        } as any,
         'user-1',
       );
 
       expect(saved.currencyId).toBe('eur');
     });
 
-    it('falls back to the owner\'s own currency when currencyId is blank on create', async () => {
+    it("falls back to the owner's own currency when currencyId is blank on create", async () => {
       const { service, usersService } = buildService();
       usersService.findById.mockResolvedValue({
         id: 'user-1',
@@ -439,7 +483,7 @@ describe('ExpensesService', () => {
       expect(saved.currencyId).not.toBe('');
     });
 
-    it('respects a valid, non-blank currencyId on create instead of forcing the owner\'s currency', async () => {
+    it("respects a valid, non-blank currencyId on create instead of forcing the owner's currency", async () => {
       const { service, usersService, currenciesService } = buildService();
       usersService.findById.mockResolvedValue({
         id: 'user-1',
@@ -545,7 +589,10 @@ describe('ExpensesService', () => {
   // ownerId is no longer even part of UpdateExpenseRequestDto — see that
   // file — and updateExpense now applies each editable field individually.
   describe('partial update (regression: owner_id reassignment via request body)', () => {
-    function mockExistingExpense(expensesRepo: any, overrides: Partial<Record<string, any>> = {}) {
+    function mockExistingExpense(
+      expensesRepo: any,
+      overrides: Partial<Record<string, any>> = {},
+    ) {
       const base = {
         id: 'exp-1',
         ownerId: 'real-owner-uuid',
@@ -567,7 +614,11 @@ describe('ExpensesService', () => {
       const { service, expensesRepo } = buildService();
       mockExistingExpense(expensesRepo);
 
-      const saved = await service.updateExpense('exp-1', { date: '2026-09-06' } as any, 'real-owner-uuid');
+      const saved = await service.updateExpense(
+        'exp-1',
+        { date: '2026-09-06' } as any,
+        'real-owner-uuid',
+      );
 
       expect(saved.date).toBe('2026-09-06');
       expect(saved.ownerId).toBe('real-owner-uuid');
@@ -580,7 +631,11 @@ describe('ExpensesService', () => {
       const { service, expensesRepo } = buildService();
       mockExistingExpense(expensesRepo);
 
-      const saved = await service.updateExpense('exp-1', { amount: 23 } as any, 'real-owner-uuid');
+      const saved = await service.updateExpense(
+        'exp-1',
+        { amount: 23 } as any,
+        'real-owner-uuid',
+      );
 
       expect(saved.amount).toBe(23);
       expect(saved.ownerId).toBe('real-owner-uuid');
@@ -588,21 +643,32 @@ describe('ExpensesService', () => {
     });
 
     it('updates only the category, leaving owner_id untouched', async () => {
-      const { service, expensesRepo, expenseCategoriesService } = buildService();
+      const { service, expensesRepo, expenseCategoriesService } =
+        buildService();
       mockExistingExpense(expensesRepo);
 
-      const saved = await service.updateExpense('exp-1', { categoryId: 'cat-transport' } as any, 'real-owner-uuid');
+      const saved = await service.updateExpense(
+        'exp-1',
+        { categoryId: 'cat-transport' } as any,
+        'real-owner-uuid',
+      );
 
       expect(saved.categoryId).toBe('cat-transport');
       expect(saved.ownerId).toBe('real-owner-uuid');
-      expect(expenseCategoriesService.assertCategoryUsable).toHaveBeenCalledWith('cat-transport');
+      expect(
+        expenseCategoriesService.assertCategoryUsable,
+      ).toHaveBeenCalledWith('cat-transport');
     });
 
     it('updates only the description, leaving owner_id untouched', async () => {
       const { service, expensesRepo } = buildService();
       mockExistingExpense(expensesRepo);
 
-      const saved = await service.updateExpense('exp-1', { description: 'Renamed' } as any, 'real-owner-uuid');
+      const saved = await service.updateExpense(
+        'exp-1',
+        { description: 'Renamed' } as any,
+        'real-owner-uuid',
+      );
 
       expect(saved.description).toBe('Renamed');
       expect(saved.ownerId).toBe('real-owner-uuid');
@@ -613,7 +679,11 @@ describe('ExpensesService', () => {
       mockExistingExpense(expensesRepo);
       currenciesService.getById.mockResolvedValue({ id: 'usd', code: 'USD' });
 
-      const saved = await service.updateExpense('exp-1', { currencyId: 'usd' } as any, 'real-owner-uuid');
+      const saved = await service.updateExpense(
+        'exp-1',
+        { currencyId: 'usd' } as any,
+        'real-owner-uuid',
+      );
 
       expect(saved.currencyId).toBe('usd');
       expect(saved.ownerId).toBe('real-owner-uuid');
@@ -625,7 +695,12 @@ describe('ExpensesService', () => {
 
       const saved = await service.updateExpense(
         'exp-1',
-        { amount: 23, date: '2026-09-06', description: 'Renamed', categoryId: 'cat-food' } as any,
+        {
+          amount: 23,
+          date: '2026-09-06',
+          description: 'Renamed',
+          categoryId: 'cat-food',
+        } as any,
         'real-owner-uuid',
       );
 
@@ -659,7 +734,11 @@ describe('ExpensesService', () => {
       const { service, expensesRepo } = buildService();
       const original = mockExistingExpense(expensesRepo);
 
-      const saved = await service.updateExpense('exp-1', { date: '2026-09-06' } as any, 'real-owner-uuid');
+      const saved = await service.updateExpense(
+        'exp-1',
+        { date: '2026-09-06' } as any,
+        'real-owner-uuid',
+      );
 
       expect(saved.description).toBe(original.description);
       expect(saved.categoryId).toBe(original.categoryId);
@@ -681,7 +760,11 @@ describe('ExpensesService', () => {
       // reads either key, so they must pass through untouched.
       const saved = await service.updateExpense(
         'exp-1',
-        { description: 'renamed', isRecurrent: false, recurringTransactionId: 'someone-elses-rt' } as any,
+        {
+          description: 'renamed',
+          isRecurrent: false,
+          recurringTransactionId: 'someone-elses-rt',
+        } as any,
         'real-owner-uuid',
       );
 
@@ -695,11 +778,17 @@ describe('ExpensesService', () => {
       expensesRepo.findOne.mockResolvedValue(null);
 
       await expect(
-        service.updateExpense('exp-1', { date: '2026-09-06' } as any, 'someone-elses-id'),
+        service.updateExpense(
+          'exp-1',
+          { date: '2026-09-06' } as any,
+          'someone-elses-id',
+        ),
       ).rejects.toThrow('Expense not found');
 
       expect(expensesRepo.findOne).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: 'exp-1', ownerId: 'someone-elses-id' } }),
+        expect.objectContaining({
+          where: { id: 'exp-1', ownerId: 'someone-elses-id' },
+        }),
       );
     });
   });

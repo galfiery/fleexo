@@ -6,7 +6,6 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-
 @Entity({ name: 'user_settings' })
 export class UserSettings {
   @PrimaryColumn({ type: 'char', length: 36 })

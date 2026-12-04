@@ -24,7 +24,6 @@ import { CreateExpenseRequestDto } from './dto/create-expense.dto';
 import { UpdateExpenseRequestDto } from './dto/update-expense.dto';
 import { ExpenseBase, ExpenseDetail } from './dto/expense.dto';
 
-
 @Injectable()
 export class ExpensesService {
   constructor(
@@ -40,14 +39,13 @@ export class ExpensesService {
     private readonly currenciesService: CurrenciesService,
   ) {}
 
-  async getExpenses(
-    userId: string,
-    walletId?: string,
-  ): Promise<ExpenseBase[]> {
+  async getExpenses(userId: string, walletId?: string): Promise<ExpenseBase[]> {
     // Lazy catch-up: same pattern as BudgetsService.renewExpiredBudgets —
     // no cron/scheduler, due recurring transactions are generated inline
     // whenever the user's expenses are read.
-    await this.recurringTransactionsService.generateDueOccurrencesForUser(userId);
+    await this.recurringTransactionsService.generateDueOccurrencesForUser(
+      userId,
+    );
 
     const expenses = await this.expensesRepo.find({
       where: {
@@ -55,7 +53,14 @@ export class ExpensesService {
         groupId: IsNull(),
         walletId,
       },
-      relations: ['wallet', 'category', 'currency', 'owner', 'group', 'recurringTransaction'],
+      relations: [
+        'wallet',
+        'category',
+        'currency',
+        'owner',
+        'group',
+        'recurringTransaction',
+      ],
       order: { date: 'DESC', createdAt: 'DESC' },
     });
 
@@ -86,33 +91,58 @@ export class ExpensesService {
   }
 
   async getAllExpensesByUser(userId: string): Promise<ExpenseBase[]> {
-    await this.recurringTransactionsService.generateDueOccurrencesForUser(userId);
+    await this.recurringTransactionsService.generateDueOccurrencesForUser(
+      userId,
+    );
 
     const expenses = await this.expensesRepo.find({
       where: { ownerId: userId },
-      relations: ['wallet', 'category', 'currency', 'owner', 'group', 'recurringTransaction'],
+      relations: [
+        'wallet',
+        'category',
+        'currency',
+        'owner',
+        'group',
+        'recurringTransaction',
+      ],
       order: { date: 'DESC', createdAt: 'DESC' },
     });
     return expenses.map(ExpenseMapper.toExpenseBase);
   }
 
-  async clearBudgetIdOutsideDateRange(budgetId: string, startDate: Date, endDate: Date): Promise<void> {
+  async clearBudgetIdOutsideDateRange(
+    budgetId: string,
+    startDate: Date,
+    endDate: Date,
+  ): Promise<void> {
     await this.expensesRepo
       .createQueryBuilder()
       .update()
       .set({ budgetId: () => 'NULL' })
       .where('budget_id = :budgetId', { budgetId })
-      .andWhere('(date < :startDate OR date > :endDate)', { startDate, endDate })
+      .andWhere('(date < :startDate OR date > :endDate)', {
+        startDate,
+        endDate,
+      })
       .execute();
   }
 
-  async findByBudget(budgetId: string, ownerId: string): Promise<ExpenseBase[]> {
+  async findByBudget(
+    budgetId: string,
+    ownerId: string,
+  ): Promise<ExpenseBase[]> {
     const expenses = await this.expensesRepo.find({
       where: {
-          budgetId,
-          ownerId,
+        budgetId,
+        ownerId,
       },
-      relations: ['wallet', 'category', 'currency', 'owner', 'recurringTransaction'],
+      relations: [
+        'wallet',
+        'category',
+        'currency',
+        'owner',
+        'recurringTransaction',
+      ],
       order: { date: 'DESC', createdAt: 'DESC' },
     });
 
@@ -316,7 +346,7 @@ export class ExpensesService {
       .groupBy('e.groupId')
       .getRawMany();
 
-    return new Map(rows.map(r => [r.groupId, Number(r.count)]));
+    return new Map(rows.map((r) => [r.groupId, Number(r.count)]));
   }
 
   async sumExpensesByGroupIds(
@@ -332,7 +362,7 @@ export class ExpensesService {
       .groupBy('e.groupId')
       .getRawMany();
 
-    return new Map(rows.map(r => [r.groupId, Number(r.totalAmount)]));
+    return new Map(rows.map((r) => [r.groupId, Number(r.totalAmount)]));
   }
 
   async getUserCreditByGroupIds(
@@ -372,7 +402,7 @@ export class ExpensesService {
       .groupBy('e.groupId')
       .getRawMany();
 
-    return new Map(rows.map(r => [r.groupId, Number(r.userCredit)]));
+    return new Map(rows.map((r) => [r.groupId, Number(r.userCredit)]));
   }
 
   async getTotalExpendedByUserInGroups(
@@ -382,29 +412,29 @@ export class ExpensesService {
     if (!groupIds.length) return new Map();
 
     const rows = await this.expensesRepo
-        .createQueryBuilder('e')
-        .innerJoin(
-            'expense_has_users',
-            'ehu',
-            'ehu.expense_id = e.id AND ehu.user_id = :userId',
-            { userId },
-        )
-        .select('e.groupId', 'groupId')
-        .addSelect(
-            `
+      .createQueryBuilder('e')
+      .innerJoin(
+        'expense_has_users',
+        'ehu',
+        'ehu.expense_id = e.id AND ehu.user_id = :userId',
+        { userId },
+      )
+      .select('e.groupId', 'groupId')
+      .addSelect(
+        `
             COALESCE(SUM(
                 e.amount / (
                     SELECT COUNT(*) FROM expense_has_users WHERE expense_id = e.id
                 )
             ), 0)
             `,
-            'totalExpended',
-        )
-        .where('e.groupId IN (:...groupIds)', { groupIds })
-        .groupBy('e.groupId')
-        .getRawMany();
+        'totalExpended',
+      )
+      .where('e.groupId IN (:...groupIds)', { groupIds })
+      .groupBy('e.groupId')
+      .getRawMany();
 
-    return new Map(rows.map(r => [r.groupId, Number(r.totalExpended)]));
+    return new Map(rows.map((r) => [r.groupId, Number(r.totalExpended)]));
   }
 
   /**
@@ -415,14 +445,22 @@ export class ExpensesService {
    * per calendar month via NotificationsService.existsSince, the same way
    * BudgetsService.maybeRenewBudget avoids redoing work it already did.
    */
-  private async checkMonthlyExpenseLimit(ownerId: string, expenseDate: string): Promise<void> {
+  private async checkMonthlyExpenseLimit(
+    ownerId: string,
+    expenseDate: string,
+  ): Promise<void> {
     const date = new Date(expenseDate);
     const now = new Date();
-    if (date.getUTCFullYear() !== now.getUTCFullYear() || date.getUTCMonth() !== now.getUTCMonth()) {
+    if (
+      date.getUTCFullYear() !== now.getUTCFullYear() ||
+      date.getUTCMonth() !== now.getUTCMonth()
+    ) {
       return;
     }
 
-    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const monthStart = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
+    );
     const alreadyNotified = await this.notificationsService.existsSince(
       ownerId,
       NotificationType.MONTHLY_EXPENSE_LIMIT_EXCEEDED,
@@ -431,8 +469,16 @@ export class ExpensesService {
     if (alreadyNotified) return;
 
     const [currentTotal, previousTotal] = await Promise.all([
-      this.sumExpensesForMonth(ownerId, now.getUTCFullYear(), now.getUTCMonth()),
-      this.sumExpensesForMonth(ownerId, now.getUTCFullYear(), now.getUTCMonth() - 1),
+      this.sumExpensesForMonth(
+        ownerId,
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+      ),
+      this.sumExpensesForMonth(
+        ownerId,
+        now.getUTCFullYear(),
+        now.getUTCMonth() - 1,
+      ),
     ]);
 
     if (currentTotal <= previousTotal) return;
@@ -440,17 +486,27 @@ export class ExpensesService {
     const owner = await this.usersService.findById(ownerId);
     const symbol = owner?.currency?.symbol ?? '';
 
-    await this.notificationsService.create(ownerId, NotificationType.MONTHLY_EXPENSE_LIMIT_EXCEEDED, {
-      current: `${symbol}${currentTotal.toFixed(2)}`,
-      previous: `${symbol}${previousTotal.toFixed(2)}`,
-    });
+    await this.notificationsService.create(
+      ownerId,
+      NotificationType.MONTHLY_EXPENSE_LIMIT_EXCEEDED,
+      {
+        current: `${symbol}${currentTotal.toFixed(2)}`,
+        previous: `${symbol}${previousTotal.toFixed(2)}`,
+      },
+    );
   }
 
   /** month is 0-indexed (JS Date convention) and may be negative — passing
    * -1 for January correctly rolls back into December of the prior year. */
-  private async sumExpensesForMonth(ownerId: string, year: number, month: number): Promise<number> {
+  private async sumExpensesForMonth(
+    ownerId: string,
+    year: number,
+    month: number,
+  ): Promise<number> {
     const start = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
-    const end = new Date(Date.UTC(year, month + 1, 0)).toISOString().slice(0, 10);
+    const end = new Date(Date.UTC(year, month + 1, 0))
+      .toISOString()
+      .slice(0, 10);
 
     const { total } = await this.expensesRepo
       .createQueryBuilder('e')
@@ -469,9 +525,7 @@ export class ExpensesService {
     ownerId?: string,
     relations: string[] = [],
   ): Promise<Expense> {
-    const where = ownerId
-      ? { id: expenseId, ownerId }
-      : { id: expenseId };
+    const where = ownerId ? { id: expenseId, ownerId } : { id: expenseId };
 
     const expense = await this.expensesRepo.findOne({
       where,
@@ -484,5 +538,4 @@ export class ExpensesService {
 
     return expense;
   }
-
 }

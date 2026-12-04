@@ -8,16 +8,16 @@ import { UpdateAppVersionDto } from './dto/user.dto';
 @Controller('users')
 @UseGuards(JwtAuthGuard)
 export class UsersController {
-    constructor(private readonly usersService: UsersService) {}
+  constructor(private readonly usersService: UsersService) {}
 
-    /** Called once per app open (see AppVersionSync on the client) so
-     * `users.app_version` always reflects the version the user is
-     * currently running. */
-    @Patch('app-version')
-    async updateAppVersion(
-        @CurrentUser() user: User,
-        @Body() body: UpdateAppVersionDto,
-    ): Promise<boolean> {
-        return this.usersService.updateAppVersion(user.id, body.appVersion);
-    }
+  /** Called once per app open (see AppVersionSync on the client) so
+   * `users.app_version` always reflects the version the user is
+   * currently running. */
+  @Patch('app-version')
+  async updateAppVersion(
+    @CurrentUser() user: User,
+    @Body() body: UpdateAppVersionDto,
+  ): Promise<boolean> {
+    return this.usersService.updateAppVersion(user.id, body.appVersion);
+  }
 }

@@ -1,5 +1,5 @@
-import { ExpenseCategoryBase } from "src/modules/expense-categories/dto/expense-category.dto";
-import { ExpenseBase } from "src/modules/expenses/dto/expense.dto";
+import { ExpenseCategoryBase } from 'src/modules/expense-categories/dto/expense-category.dto';
+import { ExpenseBase } from 'src/modules/expenses/dto/expense.dto';
 
 export class StatisticsRangeFilter {
   start: Date | null;

@@ -19,7 +19,7 @@ describe('GroupHasUsersService.removeMembership', () => {
     return { service, manager, dataSource };
   }
 
-  it('deletes exactly the caller\'s own group_has_users row inside a transaction', async () => {
+  it("deletes exactly the caller's own group_has_users row inside a transaction", async () => {
     const { service, manager, dataSource } = buildService(1);
 
     await service.removeMembership('group-1', 'member-1');
@@ -71,9 +71,18 @@ describe('GroupHasUsersService.getUsersByGroupId', () => {
 
     const [user] = await service.getUsersByGroupId('group-1');
 
-    expect(Object.keys(user).sort()).toEqual(
-      ['alias', 'currency', 'email', 'firstName', 'id', 'lastName'],
-    );
-    expect(user).toMatchObject({ id: 'member-1', email: 'a@b.c', alias: 'ada' });
+    expect(Object.keys(user).sort()).toEqual([
+      'alias',
+      'currency',
+      'email',
+      'firstName',
+      'id',
+      'lastName',
+    ]);
+    expect(user).toMatchObject({
+      id: 'member-1',
+      email: 'a@b.c',
+      alias: 'ada',
+    });
   });
 });

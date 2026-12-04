@@ -1,5 +1,12 @@
 import { User } from 'src/modules/users/entities/users.entity';
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
 import { WebhookEventStatus } from '../dto/subscription.dto';
 
 /**
@@ -40,7 +47,12 @@ export class WebhookEvent {
    * as an internal user id. `userId` below is the resolved identity (or
    * null when it couldn't be resolved).
    */
-  @Column({ name: 'raw_app_user_id', type: 'varchar', length: 255, nullable: true })
+  @Column({
+    name: 'raw_app_user_id',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+  })
   rawAppUserId: string | null;
 
   @Column({ name: 'user_id', type: 'char', length: 36, nullable: true })

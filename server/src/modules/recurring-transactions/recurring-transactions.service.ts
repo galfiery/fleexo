@@ -31,7 +31,8 @@ const MAX_CATCHUP_OCCURRENCES = 366;
 const toDateStr = (value: Date | string): string =>
   new Date(value).toISOString().slice(0, 10);
 
-const atUtcNoon = (dateStr: string): Date => new Date(`${dateStr}T12:00:00.000Z`);
+const atUtcNoon = (dateStr: string): Date =>
+  new Date(`${dateStr}T12:00:00.000Z`);
 
 const daysInMonth = (year: number, monthIndex0: number): number =>
   new Date(Date.UTC(year, monthIndex0 + 1, 0)).getUTCDate();
@@ -45,7 +46,10 @@ const addUtcDays = (dateStr: string, days: number): string => {
 // Advances to the same day-of-month as the recurrence's original start date,
 // clamped to the target month's length (Jan 31 -> Feb 28/29 -> Mar 31 ...),
 // mirroring BudgetsService's monthly renewal (Math.min(originalDay, daysInMonth)).
-const addMonthClamped = (startDateStr: string, currentDateStr: string): string => {
+const addMonthClamped = (
+  startDateStr: string,
+  currentDateStr: string,
+): string => {
   const anchorDay = atUtcNoon(startDateStr).getUTCDate();
   const current = atUtcNoon(currentDateStr);
 
@@ -75,7 +79,9 @@ function computeNextOccurrenceDate(
 }
 
 function isDuplicateKeyError(err: any): boolean {
-  return err?.code === 'ER_DUP_ENTRY' || err?.driverError?.code === 'ER_DUP_ENTRY';
+  return (
+    err?.code === 'ER_DUP_ENTRY' || err?.driverError?.code === 'ER_DUP_ENTRY'
+  );
 }
 
 @Injectable()
@@ -102,7 +108,9 @@ export class RecurringTransactionsService {
     // resolveCurrencyId for the full explanation. No fallback is passed
     // here (this is a create), so a blank/invalid value is rejected
     // outright rather than defaulted.
-    const currencyId = await this.currenciesService.resolveCurrencyId(dto.currencyId);
+    const currencyId = await this.currenciesService.resolveCurrencyId(
+      dto.currencyId,
+    );
 
     const template = this.recurringRepo.create({
       id: uuidv4(),
@@ -149,7 +157,10 @@ export class RecurringTransactionsService {
     return rows.map(toRecurringTransactionBase);
   }
 
-  async findOne(id: string, ownerId: string): Promise<RecurringTransactionBase> {
+  async findOne(
+    id: string,
+    ownerId: string,
+  ): Promise<RecurringTransactionBase> {
     return toRecurringTransactionBase(await this.findOneOrFail(id, ownerId));
   }
 
@@ -185,7 +196,10 @@ export class RecurringTransactionsService {
       ...(dto.walletId !== undefined && { walletId: dto.walletId }),
       ...(dto.budgetId !== undefined && { budgetId: dto.budgetId }),
       ...(dto.frequency && { frequency: dto.frequency }),
-      ...(reanchoredDate && { startDate: reanchoredDate, nextOccurrenceDate: reanchoredDate }),
+      ...(reanchoredDate && {
+        startDate: reanchoredDate,
+        nextOccurrenceDate: reanchoredDate,
+      }),
       updatedAt: new Date(),
     });
 
@@ -256,7 +270,11 @@ export class RecurringTransactionsService {
 
     await this.expensesRepo.update(
       { recurringTransactionId: id },
-      { recurringTransactionId: null, isRecurrent: false, updatedAt: new Date() },
+      {
+        recurringTransactionId: null,
+        isRecurrent: false,
+        updatedAt: new Date(),
+      },
     );
 
     await this.recurringRepo.delete(row.id);
@@ -345,7 +363,9 @@ export class RecurringTransactionsService {
   private async isStillAuthorizedByPremium(
     template: RecurringTransaction,
   ): Promise<boolean> {
-    const plan = await this.subscriptionsService.getCurrentPlan(template.ownerId);
+    const plan = await this.subscriptionsService.getCurrentPlan(
+      template.ownerId,
+    );
     return plan === SubscriptionPlan.PREMIUM;
   }
 

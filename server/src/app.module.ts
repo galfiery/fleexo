@@ -58,7 +58,10 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
           synchronize: false,
 
           // SSL (Railway / Render)
-          ssl: config.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
+          ssl:
+            config.get('DB_SSL') === 'true'
+              ? { rejectUnauthorized: false }
+              : false,
         };
       },
     }),

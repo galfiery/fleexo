@@ -9,7 +9,11 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { UsersModule } from '../users/users.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Subscription, WebhookEvent]), NotificationsModule, UsersModule],
+  imports: [
+    TypeOrmModule.forFeature([Subscription, WebhookEvent]),
+    NotificationsModule,
+    UsersModule,
+  ],
   controllers: [SubscriptionsController],
   providers: [SubscriptionsService, PremiumGuard],
   exports: [SubscriptionsService, PremiumGuard],

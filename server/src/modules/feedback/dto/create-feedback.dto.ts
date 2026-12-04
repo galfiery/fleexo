@@ -1,3 +1,3 @@
 export class CreateFeedbackDto {
-    message: string;
+  message: string;
 }

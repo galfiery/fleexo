@@ -20,7 +20,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   async validate(payload: any) {
     // A token outlives its account: reject it once that is gone or deactivated.
-    if (!(await this.usersService.isActiveUser(payload.sub))) throw new UnauthorizedException();
+    if (!(await this.usersService.isActiveUser(payload.sub)))
+      throw new UnauthorizedException();
 
     return { id: payload.sub, email: payload.email };
   }

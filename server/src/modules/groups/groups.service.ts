@@ -21,7 +21,10 @@ import { UserBase } from '../users/dto/user.dto';
 import { ExpenseGroupDetail } from '../expenses/dto/expense.dto';
 import { resolveRecurringStatus } from '../expenses/mappers/expense.mapper';
 import { UserMapper } from '../users/mappers/user.mapper';
-import { CreateExpenseGroupRequestDto, UpdateExpenseGroupRequestDto } from '../expenses/dto/create-expense-group.dto';
+import {
+  CreateExpenseGroupRequestDto,
+  UpdateExpenseGroupRequestDto,
+} from '../expenses/dto/create-expense-group.dto';
 import { Expense } from '../expenses/entities/expense.entity';
 import { CurrenciesService } from '../currencies/currencies.service';
 import { GroupMember, GroupOverview } from './dto/group-overview.dto';
@@ -30,544 +33,621 @@ import { NotificationType } from '../notifications/dto/notification.dto';
 
 @Injectable()
 export class GroupsService {
-    constructor(
-        @InjectRepository(Group)
-        private readonly groupsRepo: Repository<Group>,
-        private readonly groupUsersService: GroupHasUsersService,
-        private readonly usersService: UsersService,
-        private readonly expensesService: ExpensesService,
-        private readonly expenseHasUsersService: ExpenseHasUsersService,
-        private readonly currenciesService: CurrenciesService,
-        private readonly notificationsService: NotificationsService,
-    ) {}
+  constructor(
+    @InjectRepository(Group)
+    private readonly groupsRepo: Repository<Group>,
+    private readonly groupUsersService: GroupHasUsersService,
+    private readonly usersService: UsersService,
+    private readonly expensesService: ExpensesService,
+    private readonly expenseHasUsersService: ExpenseHasUsersService,
+    private readonly currenciesService: CurrenciesService,
+    private readonly notificationsService: NotificationsService,
+  ) {}
 
-    /** Best-effort display name for notification text — never the raw
-     * email, since that's often what the recipient uses to identify the
-     * actor themselves and reads oddly in a sentence. */
-    private displayName(user: { firstName: string; alias?: string | null }): string {
-        return user.alias || user.firstName;
+  /** Best-effort display name for notification text — never the raw
+   * email, since that's often what the recipient uses to identify the
+   * actor themselves and reads oddly in a sentence. */
+  private displayName(user: {
+    firstName: string;
+    alias?: string | null;
+  }): string {
+    return user.alias || user.firstName;
+  }
+
+  async createGroup(
+    dto: CreateGroupRequestDto,
+    ownerId: string,
+  ): Promise<Omit<Group, 'owner'> & { owner: UserBase }> {
+    const owner = await this.usersService.findById(ownerId);
+    if (!owner) throw new NotFoundException('Owner not found');
+
+    // Everyone else joins through an invite: nobody can be enrolled by id.
+    this.assertOnlyAllowedUsers(dto.usersIds, [ownerId]);
+
+    const group = this.groupsRepo.create({
+      id: uuidv4(),
+      name: dto.name,
+      description: dto.description,
+      icon: dto.icon,
+      color: dto.color,
+      currencyId: dto.currencyId,
+      owner,
+      ownerId,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const saved = await this.groupsRepo.save(group);
+
+    if (dto.usersIds?.length) {
+      await this.groupUsersService.addUsersToGroup(saved, [owner]);
     }
 
-    async createGroup(
-        dto: CreateGroupRequestDto,
-        ownerId: string,
-    ): Promise<Omit<Group, 'owner'> & { owner: UserBase }> {
-        const owner = await this.usersService.findById(ownerId);
-        if (!owner) throw new NotFoundException('Owner not found');
+    return { ...saved, owner: UserMapper.toUserBase(owner) };
+  }
 
-        // Everyone else joins through an invite: nobody can be enrolled by id.
-        this.assertOnlyAllowedUsers(dto.usersIds, [ownerId]);
+  async createExpenseGroup(
+    groupId: string,
+    dto: CreateExpenseGroupRequestDto,
+    ownerId: string,
+  ): Promise<boolean> {
+    const group = await this.getGroupIfUserHasAccess(groupId, ownerId);
+    await this.assertExpenseUsersAllowed(group, dto);
 
-        const group = this.groupsRepo.create({
-            id: uuidv4(),
-            name: dto.name,
-            description: dto.description,
-            icon: dto.icon,
-            color: dto.color,
-            currencyId: dto.currencyId,
-            owner,
-            ownerId,
-            createdAt: new Date(),
-            updatedAt: new Date(),
-        });
+    const expense = await this.expensesService.createExpense(
+      {
+        description: dto.description,
+        amount: dto.amount,
+        date: dto.date,
+        categoryId: dto.categoryId,
+        ownerId: dto.ownerId || ownerId,
+      },
+      ownerId,
+      { groupId: group.id, payerId: dto.ownerId || ownerId },
+    );
 
-        const saved = await this.groupsRepo.save(group);
+    await this.expenseHasUsersService.addUsersToExpense(
+      expense.id,
+      dto.splitByUsersIds,
+    );
 
-        if (dto.usersIds?.length) {
-            await this.groupUsersService.addUsersToGroup(saved, [owner]);
-        }
+    const actor = await this.usersService.findById(ownerId);
+    const currency = await this.currenciesService.getById(group.currencyId);
+    const members = await this.groupUsersService.getUsersByGroupId(groupId);
+    const recipientIds = [group.ownerId, ...members.map((m) => m.id)].filter(
+      (id) => id !== ownerId,
+    );
 
-        return { ...saved, owner: UserMapper.toUserBase(owner) };
+    if (recipientIds.length && actor) {
+      await this.notificationsService.createForUsers(
+        recipientIds,
+        NotificationType.GROUP_EXPENSE_ADDED,
+        {
+          actorName: this.displayName(actor),
+          groupName: group.name,
+          amount: `${currency?.symbol ?? ''}${Number(dto.amount).toFixed(2)}`,
+        },
+      );
     }
 
-    async createExpenseGroup(groupId: string, dto: CreateExpenseGroupRequestDto, ownerId: string): Promise<boolean> {
-        const group = await this.getGroupIfUserHasAccess(groupId, ownerId);
-        await this.assertExpenseUsersAllowed(group, dto);
+    return true;
+  }
 
-        const expense = await this.expensesService.createExpense(
-            {
-                description: dto.description,
-                amount: dto.amount,
-                date: dto.date,
-                categoryId: dto.categoryId,
-                ownerId: dto.ownerId || ownerId,
-            },
-            ownerId,
-            { groupId: group.id, payerId: dto.ownerId || ownerId },
+  async updateExpenseGroup(
+    userId: string,
+    dto: UpdateExpenseGroupRequestDto,
+  ): Promise<boolean> {
+    const expense = await this.expensesService.getExpenseEntityById(dto.id);
+    if (!expense?.groupId) throw new NotFoundException('Expense not found');
+
+    // Checked against the expense's own group: the route's :groupId can't
+    // be used, since the mobile app sends the expense id there.
+    const group = await this.getGroupIfUserHasAccess(expense.groupId, userId);
+    const currentUsers = await this.expenseHasUsersService.getExpenseUsers(
+      expense.id,
+    );
+    await this.assertExpenseUsersAllowed(group, dto, [
+      expense.ownerId,
+      ...currentUsers.map((u) => u.id),
+    ]);
+
+    await this.expenseHasUsersService.updateUsersForExpense(
+      expense.id,
+      dto.splitByUsersIds,
+    );
+
+    await this.expensesService.updateExpenseFields(expense.id, {
+      amount: dto.amount,
+      categoryId: dto.categoryId,
+      description: dto.description,
+      date: dto.date,
+      ownerId: dto.ownerId || userId,
+    });
+
+    return true;
+  }
+
+  async deleteExpenseGroup(
+    userId: string,
+    groupId: string,
+    expenseId: string,
+  ): Promise<boolean> {
+    const group = await this.getGroupIfUserHasAccess(groupId, userId);
+    const expense = await this.expensesService.getExpenseEntityById(expenseId);
+
+    if (expense.groupId !== groupId)
+      throw new NotFoundException('Expense not found in this group');
+
+    const actor = await this.usersService.findById(userId);
+    const currency = await this.currenciesService.getById(group.currencyId);
+    const members = await this.groupUsersService.getUsersByGroupId(groupId);
+    const recipientIds = [group.ownerId, ...members.map((m) => m.id)].filter(
+      (id) => id !== userId,
+    );
+    const amount = Number(expense.amount);
+
+    await this.expenseHasUsersService.deleteByExpenseId(expenseId);
+
+    await this.expensesService.deleteExpenseEntity(expenseId);
+
+    if (recipientIds.length && actor) {
+      await this.notificationsService.createForUsers(
+        recipientIds,
+        NotificationType.GROUP_EXPENSE_DELETED,
+        {
+          actorName: this.displayName(actor),
+          groupName: group.name,
+          amount: `${currency?.symbol ?? ''}${amount.toFixed(2)}`,
+        },
+      );
+    }
+
+    return true;
+  }
+
+  /**
+   * A member leaves a group. This only removes the caller's own
+   * group_has_users row — the group, its other members, and every
+   * expense (including the ones the caller created) are left untouched,
+   * so historical financial records stay attributed to the original user.
+   *
+   * When the caller is the owner, ownership is handed to the
+   * earliest-joined member first (see transferOwnershipToEarliestMember)
+   * so the group keeps exactly one owner. If there's no other member to
+   * hand it to, leaving is rejected — the group would otherwise be left
+   * with an owner who isn't actually associated with it anymore.
+   */
+  async leaveGroup(groupId: string, userId: string): Promise<boolean> {
+    const group = await this.groupsRepo.findOne({ where: { id: groupId } });
+    if (!group) throw new NotFoundException('Group not found');
+
+    const leavingUser = await this.usersService.findById(userId);
+    const actorName = leavingUser ? this.displayName(leavingUser) : '';
+
+    if (group.ownerId === userId) {
+      const transferred =
+        await this.groupUsersService.transferOwnershipToEarliestMember(
+          groupId,
+          userId,
+        );
+      if (!transferred) {
+        throw new ForbiddenException(
+          'You are the only member of this group. Delete the group instead of leaving.',
+        );
+      }
+
+      // transferOwnershipToEarliestMember already deleted both the
+      // successor's and the outgoing owner's group_has_users rows, so
+      // whatever's left in getUsersByGroupId is exactly "everyone
+      // else" — the new owner gets a more specific notification below.
+      const updatedGroup = await this.groupsRepo.findOne({
+        where: { id: groupId },
+      });
+      if (updatedGroup) {
+        await this.notificationsService.create(
+          updatedGroup.ownerId,
+          NotificationType.GROUP_OWNERSHIP_TRANSFERRED,
+          { groupName: group.name },
         );
 
-        await this.expenseHasUsersService.addUsersToExpense(expense.id, dto.splitByUsersIds);
+        const otherMembers =
+          await this.groupUsersService.getUsersByGroupId(groupId);
+        const otherRecipientIds = otherMembers
+          .map((m) => m.id)
+          .filter((id) => id !== updatedGroup.ownerId);
 
-        const actor = await this.usersService.findById(ownerId);
-        const currency = await this.currenciesService.getById(group.currencyId);
-        const members = await this.groupUsersService.getUsersByGroupId(groupId);
-        const recipientIds = [group.ownerId, ...members.map((m) => m.id)].filter((id) => id !== ownerId);
-
-        if (recipientIds.length && actor) {
-            await this.notificationsService.createForUsers(
-                recipientIds,
-                NotificationType.GROUP_EXPENSE_ADDED,
-                {
-                    actorName: this.displayName(actor),
-                    groupName: group.name,
-                    amount: `${currency?.symbol ?? ''}${Number(dto.amount).toFixed(2)}`,
-                },
-            );
+        if (otherRecipientIds.length) {
+          await this.notificationsService.createForUsers(
+            otherRecipientIds,
+            NotificationType.GROUP_MEMBER_LEFT,
+            { actorName, groupName: group.name },
+          );
         }
+      }
 
-        return true;
+      return true;
     }
 
-    async updateExpenseGroup(
-        userId: string,
-        dto: UpdateExpenseGroupRequestDto,
-    ): Promise<boolean> {
-        const expense = await this.expensesService.getExpenseEntityById(dto.id);
-        if (!expense?.groupId) throw new NotFoundException('Expense not found');
+    const remainingMembers =
+      await this.groupUsersService.getUsersByGroupId(groupId);
+    await this.groupUsersService.removeMembership(groupId, userId);
 
-        // Checked against the expense's own group: the route's :groupId can't
-        // be used, since the mobile app sends the expense id there.
-        const group = await this.getGroupIfUserHasAccess(expense.groupId, userId);
-        const currentUsers = await this.expenseHasUsersService.getExpenseUsers(expense.id);
-        await this.assertExpenseUsersAllowed(group, dto, [
-            expense.ownerId,
-            ...currentUsers.map((u) => u.id),
-        ]);
+    const recipientIds = [
+      group.ownerId,
+      ...remainingMembers.map((m) => m.id),
+    ].filter((id) => id !== userId);
+    if (recipientIds.length) {
+      await this.notificationsService.createForUsers(
+        recipientIds,
+        NotificationType.GROUP_MEMBER_LEFT,
+        { actorName, groupName: group.name },
+      );
+    }
 
-        await this.expenseHasUsersService.updateUsersForExpense(
-            expense.id,
-            dto.splitByUsersIds,
+    return true;
+  }
+
+  async getGroupsByUser(userId: string): Promise<Group[]> {
+    return this.groupsRepo
+      .createQueryBuilder('g')
+      .leftJoinAndSelect('g.owner', 'owner')
+      .leftJoinAndSelect('g.currency', 'currency')
+      .leftJoin('group_has_users', 'ghu', 'ghu.groupId = g.id')
+      .where('g.ownerId = :userId', { userId })
+      .orWhere('ghu.userId = :userId', { userId })
+      .orderBy('g.createdAt', 'DESC')
+      .getMany();
+  }
+
+  async getGroupDetail(groupId: string, userId: string): Promise<GroupDetail> {
+    const group = await this.getGroupIfUserHasAccess(groupId, userId);
+    const members = await this.groupUsersService.getUsersByGroupId(groupId);
+
+    return {
+      id: group.id,
+      name: group.name,
+      description: group.description,
+      owner: UserMapper.toUserBase(group.owner),
+      currency: group.currency,
+      icon: group.icon,
+      color: group.color,
+      members,
+    };
+  }
+
+  async getGroupUsers(
+    groupId: string,
+    userId: string,
+    includeOwner = true,
+  ): Promise<UserBase[]> {
+    await this.getGroupIfUserHasAccess(groupId, userId);
+
+    // Recupera il gruppo
+    const group = await this.groupsRepo.findOne({ where: { id: groupId } });
+    if (!group) throw new NotFoundException('Group not found');
+
+    const groupUsers = await this.groupUsersService.getUsersByGroupId(groupId);
+
+    if (includeOwner) {
+      const owner = await this.usersService.findById(group.ownerId);
+      if (owner) groupUsers.push(UserMapper.toUserBase(owner));
+    }
+
+    return groupUsers;
+  }
+
+  private assertOnlyAllowedUsers(
+    usersIds: unknown,
+    allowedIds: string[],
+  ): void {
+    if (usersIds === undefined || usersIds === null) return;
+
+    if (
+      !Array.isArray(usersIds) ||
+      usersIds.some((id) => !allowedIds.includes(id))
+    ) {
+      throw new BadRequestException(
+        'Users can only join a group through an invite',
+      );
+    }
+  }
+
+  async updateGroup(
+    groupId: string,
+    userId: string,
+    dto: UpdateGroupRequestDto,
+  ): Promise<string> {
+    await this.getGroupOwnedOrFail(groupId, userId);
+
+    const { usersIds, currencyId, ...groupData } = dto;
+
+    // Can only keep or remove current members; the app may send the owner
+    // too, who isn't necessarily one. Checked before anything is written.
+    let keptIds: string[] | undefined;
+    if (usersIds) {
+      const members = await this.groupUsersService.getUsersByGroupId(groupId);
+      const memberIds = members.map((m) => m.id);
+      this.assertOnlyAllowedUsers(usersIds, [...memberIds, userId]);
+      keptIds = usersIds.filter((id) => memberIds.includes(id));
+    }
+
+    const currency = await this.currenciesService.getById(currencyId);
+    if (!currency) throw new NotFoundException('Currency not found');
+
+    await this.groupsRepo
+      .createQueryBuilder()
+      .update(Group)
+      .set({
+        ...groupData,
+        currencyId: currencyId,
+      })
+      .where('id = :id', { id: groupId })
+      .execute();
+
+    if (keptIds) {
+      const users = await this.usersService.findByIds(keptIds);
+      await this.groupUsersService.updateUsersForGroup(groupId, users);
+    }
+
+    return groupId;
+  }
+
+  async getGroupsOverview(userId: string): Promise<GroupBase[]> {
+    const groups = await this.getGroupsByUser(userId);
+    if (!groups.length) return [];
+
+    const groupIds = groups.map((g) => g.id);
+
+    const [membersMap, expensesCountMap, userCreditMap] = await Promise.all([
+      this.groupUsersService.getUsersByGroupIds(groupIds),
+      this.expensesService.countExpensesByGroupIds(groupIds),
+      this.expensesService.getUserCreditByGroupIds(userId, groupIds),
+    ]);
+
+    return groups.map((group) => {
+      const userCredit = userCreditMap.get(group.id) ?? 0;
+      return {
+        id: group.id,
+        name: group.name,
+        icon: group.icon,
+        color: group.color,
+        currency: group.currency,
+        ownerId: group.ownerId,
+        members: membersMap.get(group.id) ?? [],
+        expenses: expensesCountMap.get(group.id) ?? 0,
+        userCredit,
+        type: userCredit >= 0 ? 'receive' : 'owe',
+      };
+    });
+  }
+
+  async getGroupOverview(
+    userId: string,
+    groupId: string,
+  ): Promise<GroupOverview> {
+    const groups = await this.getGroupsByUser(userId);
+    const group = groups.find((g) => g.id === groupId);
+    if (!group) throw new NotFoundException('Group not found');
+
+    const [membersMap, totalExpensesMap, userCreditMap, userExpendedMap] =
+      await Promise.all([
+        this.groupUsersService.getUsersByGroupIds([groupId]),
+        this.expensesService.sumExpensesByGroupIds([groupId]),
+        this.expensesService.getUserCreditByGroupIds(userId, [groupId]),
+        this.expensesService.getTotalExpendedByUserInGroups(userId, [groupId]),
+      ]);
+
+    const members = membersMap.get(groupId) ?? [];
+    const totalExpenses = totalExpensesMap.get(groupId) ?? 0;
+    const userBalance = userCreditMap.get(groupId) ?? 0;
+    const totalExpended = userExpendedMap.get(groupId) ?? 0;
+
+    const memberIds = members.map((m) => m.id);
+    const memberCreditMaps = await Promise.all(
+      memberIds.map((id) =>
+        this.expensesService.getUserCreditByGroupIds(id, [groupId]),
+      ),
+    );
+
+    const membersWithBalance: GroupMember[] = members.map((m, index) => ({
+      id: m.id,
+      firstName: m.firstName,
+      lastName: m.lastName,
+      alias: m.alias,
+      email: m.email,
+      balance: memberCreditMaps[index].get(groupId) ?? 0,
+      currency: m.currency,
+    }));
+
+    return {
+      totalExpenses,
+      userBalance,
+      totalExpended,
+      members: membersWithBalance,
+    };
+  }
+
+  async deleteGroup(groupId: string, ownerId: string): Promise<boolean> {
+    const group = await this.getGroupOwnedOrFail(groupId, ownerId);
+    const members = await this.groupUsersService.getUsersByGroupId(groupId);
+
+    await this.expensesService.deleteExpensesByGroupId(groupId);
+    await this.groupUsersService.deleteUsersByGroupId(groupId);
+    await this.groupsRepo.delete(groupId);
+
+    const recipientIds = members
+      .map((m) => m.id)
+      .filter((id) => id !== ownerId);
+    if (recipientIds.length) {
+      await this.notificationsService.createForUsers(
+        recipientIds,
+        NotificationType.GROUP_DELETED,
+        { groupName: group.name },
+      );
+    }
+
+    return true;
+  }
+
+  async getExpensesGroup(
+    groupId: string,
+    userId: string,
+  ): Promise<ExpenseGroupDetail[]> {
+    await this.getGroupIfUserHasAccess(groupId, userId);
+
+    const expenses = await this.expensesService.getExpensesByGroupId(groupId);
+    if (!expenses.length) return [];
+
+    const result: ExpenseGroupDetail[] = [];
+
+    for (const exp of expenses) {
+      const groupUsers = await this.expenseHasUsersService.getExpenseUsers(
+        exp.id,
+      );
+      result.push(this.mapExpenseToGroupDetail(exp, groupUsers));
+    }
+
+    return result;
+  }
+
+  async getGroupExpenseDetail(
+    userId: string,
+    groupId: string,
+    expenseId: string,
+  ): Promise<ExpenseGroupDetail> {
+    await this.getGroupIfUserHasAccess(groupId, userId);
+
+    const expense = await this.expensesService.getExpenseById(
+      expenseId,
+      userId,
+    );
+    if (!expense || expense.groupId !== groupId)
+      throw new NotFoundException('Expense not found');
+
+    const groupUsers = await this.groupUsersService.getUsersByGroupId(groupId);
+
+    return {
+      id: expense.id,
+      description: expense.description,
+      amount: Number(expense.amount),
+      isIncome: expense.isIncome,
+      date: expense.date,
+      category: expense.category,
+      owner: expense.owner,
+      groupUsers,
+      recurringStatus: expense.recurringStatus,
+    };
+  }
+
+  async inviteUserToGroup(groupId: string, userId: string): Promise<Group> {
+    const group = await this.groupsRepo.findOne({ where: { id: groupId } });
+    if (!group) throw new NotFoundException('Group not found');
+
+    const user = await this.usersService.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+
+    const isMember = await this.groupUsersService.isUserInGroup(
+      groupId,
+      userId,
+    );
+    if (!isMember) {
+      const existingMembers =
+        await this.groupUsersService.getUsersByGroupId(groupId);
+      await this.groupUsersService.addUsersToGroup(group, [user]);
+
+      const recipientIds = [
+        group.ownerId,
+        ...existingMembers.map((m) => m.id),
+      ].filter((id) => id !== userId);
+
+      if (recipientIds.length) {
+        await this.notificationsService.createForUsers(
+          recipientIds,
+          NotificationType.GROUP_MEMBER_JOINED,
+          { actorName: this.displayName(user), groupName: group.name },
         );
-
-        await this.expensesService.updateExpenseFields(expense.id, {
-            amount: dto.amount,
-            categoryId: dto.categoryId,
-            description: dto.description,
-            date: dto.date,
-            ownerId: dto.ownerId || userId,
-        });
-
-        return true;
+      }
     }
 
-    async deleteExpenseGroup(
-        userId: string,
-        groupId: string,
-        expenseId: string,
-    ): Promise<boolean> {
-        const group = await this.getGroupIfUserHasAccess(groupId, userId);
-        const expense = await this.expensesService.getExpenseEntityById(expenseId);
+    return group;
+  }
 
-        if (expense.groupId !== groupId) throw new NotFoundException('Expense not found in this group');
+  private async getGroupIfUserHasAccess(
+    groupId: string,
+    userId: string,
+  ): Promise<Group> {
+    const group = await this.groupsRepo.findOne({
+      where: { id: groupId },
+      relations: ['owner'],
+    });
+    if (!group) throw new NotFoundException('Group not found');
 
-        const actor = await this.usersService.findById(userId);
-        const currency = await this.currenciesService.getById(group.currencyId);
-        const members = await this.groupUsersService.getUsersByGroupId(groupId);
-        const recipientIds = [group.ownerId, ...members.map((m) => m.id)].filter((id) => id !== userId);
-        const amount = Number(expense.amount);
+    if (group.ownerId === userId) return group;
 
-        await this.expenseHasUsersService.deleteByExpenseId(expenseId);
+    const isMember = await this.groupUsersService.isUserInGroup(
+      groupId,
+      userId,
+    );
+    if (!isMember) throw new ForbiddenException();
 
-        await this.expensesService.deleteExpenseEntity(expenseId);
+    return group;
+  }
 
-        if (recipientIds.length && actor) {
-            await this.notificationsService.createForUsers(
-                recipientIds,
-                NotificationType.GROUP_EXPENSE_DELETED,
-                {
-                    actorName: this.displayName(actor),
-                    groupName: group.name,
-                    amount: `${currency?.symbol ?? ''}${amount.toFixed(2)}`,
-                },
-            );
-        }
+  /**
+   * The payer and every participant must belong to the group. When editing,
+   * users already on the expense stay valid (`alreadyOnExpense`): someone
+   * may have left the group since, and their past expenses must remain
+   * editable.
+   */
+  private async assertExpenseUsersAllowed(
+    group: Group,
+    dto: CreateExpenseGroupRequestDto,
+    alreadyOnExpense: string[] = [],
+  ): Promise<void> {
+    const members = await this.groupUsersService.getUsersByGroupId(group.id);
+    const allowed = new Set([
+      group.ownerId,
+      ...members.map((m) => m.id),
+      ...alreadyOnExpense,
+    ]);
 
-        return true;
+    const requested = [...(dto.splitByUsersIds ?? [])];
+    if (dto.ownerId) requested.push(dto.ownerId);
+
+    if (requested.some((id) => !allowed.has(id))) {
+      throw new BadRequestException(
+        'Payer and participants must belong to the group',
+      );
     }
-
-    /**
-     * A member leaves a group. This only removes the caller's own
-     * group_has_users row — the group, its other members, and every
-     * expense (including the ones the caller created) are left untouched,
-     * so historical financial records stay attributed to the original user.
-     *
-     * When the caller is the owner, ownership is handed to the
-     * earliest-joined member first (see transferOwnershipToEarliestMember)
-     * so the group keeps exactly one owner. If there's no other member to
-     * hand it to, leaving is rejected — the group would otherwise be left
-     * with an owner who isn't actually associated with it anymore.
-     */
-    async leaveGroup(groupId: string, userId: string): Promise<boolean> {
-        const group = await this.groupsRepo.findOne({ where: { id: groupId } });
-        if (!group) throw new NotFoundException('Group not found');
-
-        const leavingUser = await this.usersService.findById(userId);
-        const actorName = leavingUser ? this.displayName(leavingUser) : '';
-
-        if (group.ownerId === userId) {
-            const transferred = await this.groupUsersService.transferOwnershipToEarliestMember(groupId, userId);
-            if (!transferred) {
-                throw new ForbiddenException(
-                    'You are the only member of this group. Delete the group instead of leaving.',
-                );
-            }
-
-            // transferOwnershipToEarliestMember already deleted both the
-            // successor's and the outgoing owner's group_has_users rows, so
-            // whatever's left in getUsersByGroupId is exactly "everyone
-            // else" — the new owner gets a more specific notification below.
-            const updatedGroup = await this.groupsRepo.findOne({ where: { id: groupId } });
-            if (updatedGroup) {
-                await this.notificationsService.create(
-                    updatedGroup.ownerId,
-                    NotificationType.GROUP_OWNERSHIP_TRANSFERRED,
-                    { groupName: group.name },
-                );
-
-                const otherMembers = await this.groupUsersService.getUsersByGroupId(groupId);
-                const otherRecipientIds = otherMembers
-                    .map((m) => m.id)
-                    .filter((id) => id !== updatedGroup.ownerId);
-
-                if (otherRecipientIds.length) {
-                    await this.notificationsService.createForUsers(
-                        otherRecipientIds,
-                        NotificationType.GROUP_MEMBER_LEFT,
-                        { actorName, groupName: group.name },
-                    );
-                }
-            }
-
-            return true;
-        }
-
-        const remainingMembers = await this.groupUsersService.getUsersByGroupId(groupId);
-        await this.groupUsersService.removeMembership(groupId, userId);
-
-        const recipientIds = [group.ownerId, ...remainingMembers.map((m) => m.id)].filter((id) => id !== userId);
-        if (recipientIds.length) {
-            await this.notificationsService.createForUsers(
-                recipientIds,
-                NotificationType.GROUP_MEMBER_LEFT,
-                { actorName, groupName: group.name },
-            );
-        }
-
-        return true;
-    }
-
-    async getGroupsByUser(userId: string): Promise<Group[]> {
-        return this.groupsRepo
-            .createQueryBuilder('g')
-            .leftJoinAndSelect('g.owner', 'owner')
-            .leftJoinAndSelect('g.currency', 'currency')
-            .leftJoin('group_has_users', 'ghu', 'ghu.groupId = g.id')
-            .where('g.ownerId = :userId', { userId })
-            .orWhere('ghu.userId = :userId', { userId })
-            .orderBy('g.createdAt', 'DESC')
-            .getMany();
-    }
-
-    async getGroupDetail(groupId: string, userId: string): Promise<GroupDetail> {
-        const group = await this.getGroupIfUserHasAccess(groupId, userId);
-        const members = await this.groupUsersService.getUsersByGroupId(groupId);
-
-        return {
-            id: group.id,
-            name: group.name,
-            description: group.description,
-            owner: UserMapper.toUserBase(group.owner),
-            currency: group.currency,
-            icon: group.icon,
-            color: group.color,
-            members,
-        };
-    }
-
-    async getGroupUsers(
-        groupId: string,
-        userId: string,
-        includeOwner = true,
-    ): Promise<UserBase[]> {
-        await this.getGroupIfUserHasAccess(groupId, userId);
-
-        // Recupera il gruppo
-        const group = await this.groupsRepo.findOne({ where: { id: groupId } });
-        if (!group) throw new NotFoundException('Group not found');
-
-        const groupUsers = await this.groupUsersService.getUsersByGroupId(groupId);
-
-        if (includeOwner) {
-            const owner = await this.usersService.findById(group.ownerId);
-            if (owner) groupUsers.push(UserMapper.toUserBase(owner));
-        }
-
-        return groupUsers;
-    }
-
-    private assertOnlyAllowedUsers(usersIds: unknown, allowedIds: string[]): void {
-        if (usersIds === undefined || usersIds === null) return;
-
-        if (!Array.isArray(usersIds) || usersIds.some((id) => !allowedIds.includes(id))) {
-            throw new BadRequestException('Users can only join a group through an invite');
-        }
-    }
-
-    async updateGroup(
-        groupId: string,
-        userId: string,
-        dto: UpdateGroupRequestDto,
-    ): Promise<string> {
-        await this.getGroupOwnedOrFail(groupId, userId);
-
-        const { usersIds, currencyId, ...groupData } = dto;
-
-        // Can only keep or remove current members; the app may send the owner
-        // too, who isn't necessarily one. Checked before anything is written.
-        let keptIds: string[] | undefined;
-        if (usersIds) {
-            const members = await this.groupUsersService.getUsersByGroupId(groupId);
-            const memberIds = members.map((m) => m.id);
-            this.assertOnlyAllowedUsers(usersIds, [...memberIds, userId]);
-            keptIds = usersIds.filter((id) => memberIds.includes(id));
-        }
-
-        const currency = await this.currenciesService.getById(currencyId);
-        if (!currency) throw new NotFoundException('Currency not found');
-
-        await this.groupsRepo
-            .createQueryBuilder()
-            .update(Group)
-            .set({
-                ...groupData,
-                currencyId: currencyId,
-            })
-            .where('id = :id', { id: groupId })
-            .execute();
-
-        if (keptIds) {
-            const users = await this.usersService.findByIds(keptIds);
-            await this.groupUsersService.updateUsersForGroup(groupId, users);
-        }
-
-        return groupId;
-    }
-
-    async getGroupsOverview(userId: string): Promise<GroupBase[]> {
-        const groups = await this.getGroupsByUser(userId);
-        if (!groups.length) return [];
-
-        const groupIds = groups.map(g => g.id);
-
-        const [membersMap, expensesCountMap, userCreditMap] = await Promise.all([
-            this.groupUsersService.getUsersByGroupIds(groupIds),
-            this.expensesService.countExpensesByGroupIds(groupIds),
-            this.expensesService.getUserCreditByGroupIds(userId, groupIds),
-        ]);
-
-        return groups.map(group => {
-            const userCredit = userCreditMap.get(group.id) ?? 0;
-            return {
-                id: group.id,
-                name: group.name,
-                icon: group.icon,
-                color: group.color,
-                currency: group.currency,
-                ownerId: group.ownerId,
-                members: membersMap.get(group.id) ?? [],
-                expenses: expensesCountMap.get(group.id) ?? 0,
-                userCredit,
-                type: userCredit >= 0 ? 'receive' : 'owe',
-            };
-        });
-    }
-
-    async getGroupOverview(userId: string, groupId: string): Promise<GroupOverview> {
-        const groups = await this.getGroupsByUser(userId);
-        const group = groups.find(g => g.id === groupId);
-        if (!group) throw new NotFoundException('Group not found');
-
-        const [membersMap, totalExpensesMap, userCreditMap, userExpendedMap] = await Promise.all([
-            this.groupUsersService.getUsersByGroupIds([groupId]),
-            this.expensesService.sumExpensesByGroupIds([groupId]),
-            this.expensesService.getUserCreditByGroupIds(userId, [groupId]),
-            this.expensesService.getTotalExpendedByUserInGroups(userId, [groupId]),
-        ]);
-
-        const members = membersMap.get(groupId) ?? [];
-        const totalExpenses = totalExpensesMap.get(groupId) ?? 0;
-        const userBalance = userCreditMap.get(groupId) ?? 0;
-        const totalExpended = userExpendedMap.get(groupId) ?? 0;
-
-        const memberIds = members.map(m => m.id);
-        const memberCreditMaps = await Promise.all(
-            memberIds.map(id => this.expensesService.getUserCreditByGroupIds(id, [groupId]))
-        );
-
-        const membersWithBalance: GroupMember[] = members.map((m, index) => ({
-            id: m.id,
-            firstName: m.firstName,
-            lastName: m.lastName,
-            alias: m.alias,
-            email: m.email,
-            balance: memberCreditMaps[index].get(groupId) ?? 0,
-            currency: m.currency,
-        }));
-
-        return {
-            totalExpenses,
-            userBalance,
-            totalExpended,
-            members: membersWithBalance,
-        };
-    }
-
-    async deleteGroup(groupId: string, ownerId: string): Promise<boolean> {
-        const group = await this.getGroupOwnedOrFail(groupId, ownerId);
-        const members = await this.groupUsersService.getUsersByGroupId(groupId);
-
-        await this.expensesService.deleteExpensesByGroupId(groupId);
-        await this.groupUsersService.deleteUsersByGroupId(groupId);
-        await this.groupsRepo.delete(groupId);
-
-        const recipientIds = members.map((m) => m.id).filter((id) => id !== ownerId);
-        if (recipientIds.length) {
-            await this.notificationsService.createForUsers(
-                recipientIds,
-                NotificationType.GROUP_DELETED,
-                { groupName: group.name },
-            );
-        }
-
-        return true;
-    }
-
-    async getExpensesGroup(groupId: string, userId: string): Promise<ExpenseGroupDetail[]> {
-        await this.getGroupIfUserHasAccess(groupId, userId);
-
-        const expenses = await this.expensesService.getExpensesByGroupId(groupId);
-        if (!expenses.length) return [];
-
-        const result: ExpenseGroupDetail[] = [];
-
-        for (const exp of expenses) {
-            const groupUsers = await this.expenseHasUsersService.getExpenseUsers(exp.id);
-            result.push(this.mapExpenseToGroupDetail(exp, groupUsers));
-        }
-
-        return result;
-    }
-
-    async getGroupExpenseDetail(userId: string, groupId: string, expenseId: string): Promise<ExpenseGroupDetail> {
-        await this.getGroupIfUserHasAccess(groupId, userId);
-
-        const expense = await this.expensesService.getExpenseById(expenseId, userId);
-        if (!expense || expense.groupId !== groupId) throw new NotFoundException('Expense not found');
-
-        const groupUsers = await this.groupUsersService.getUsersByGroupId(groupId);
-
-        return {
-            id: expense.id,
-            description: expense.description,
-            amount: Number(expense.amount),
-            isIncome: expense.isIncome,
-            date: expense.date,
-            category: expense.category,
-            owner: expense.owner,
-            groupUsers,
-            recurringStatus: expense.recurringStatus,
-        };
-    }
-
-    async inviteUserToGroup(groupId: string, userId: string): Promise<Group> {
-        const group = await this.groupsRepo.findOne({ where: { id: groupId } });
-        if (!group) throw new NotFoundException('Group not found');
-
-        const user = await this.usersService.findById(userId);
-        if (!user) throw new NotFoundException('User not found');
-
-        const isMember = await this.groupUsersService.isUserInGroup(groupId, userId);
-        if (!isMember) {
-            const existingMembers = await this.groupUsersService.getUsersByGroupId(groupId);
-            await this.groupUsersService.addUsersToGroup(group, [user]);
-
-            const recipientIds = [group.ownerId, ...existingMembers.map((m) => m.id)].filter(
-                (id) => id !== userId,
-            );
-
-            if (recipientIds.length) {
-                await this.notificationsService.createForUsers(
-                    recipientIds,
-                    NotificationType.GROUP_MEMBER_JOINED,
-                    { actorName: this.displayName(user), groupName: group.name },
-                );
-            }
-        }
-
-        return group;
-    }
-
-    private async getGroupIfUserHasAccess(groupId: string, userId: string): Promise<Group> {
-        const group = await this.groupsRepo.findOne({
-            where: { id: groupId },
-            relations: ['owner'],
-        });
-        if (!group) throw new NotFoundException('Group not found');
-
-        if (group.ownerId === userId) return group;
-
-        const isMember = await this.groupUsersService.isUserInGroup(groupId, userId);
-        if (!isMember) throw new ForbiddenException();
-
-        return group;
-    }
-
-    /**
-     * The payer and every participant must belong to the group. When editing,
-     * users already on the expense stay valid (`alreadyOnExpense`): someone
-     * may have left the group since, and their past expenses must remain
-     * editable.
-     */
-    private async assertExpenseUsersAllowed(
-        group: Group,
-        dto: CreateExpenseGroupRequestDto,
-        alreadyOnExpense: string[] = [],
-    ): Promise<void> {
-        const members = await this.groupUsersService.getUsersByGroupId(group.id);
-        const allowed = new Set([group.ownerId, ...members.map((m) => m.id), ...alreadyOnExpense]);
-
-        const requested = [...(dto.splitByUsersIds ?? [])];
-        if (dto.ownerId) requested.push(dto.ownerId);
-
-        if (requested.some((id) => !allowed.has(id))) {
-            throw new BadRequestException('Payer and participants must belong to the group');
-        }
-    }
-
-    private async getGroupOwnedOrFail(groupId: string, ownerId: string): Promise<Group> {
-        const group = await this.groupsRepo.findOne({
-            where: { id: groupId, ownerId },
-            relations: ['currency'],
-        });
-        if (!group) throw new NotFoundException('Group not found or not owned');
-
-        return group;
-    }
-
-    private mapExpenseToGroupDetail(
-        expense: Expense,
-        groupUsers: UserBase[],
-    ): ExpenseGroupDetail {
-        return {
-            id: expense.id,
-            description: expense.description,
-            amount: Number(expense.amount),
-            isIncome: expense.isIncome,
-            date: expense.date,
-            category: expense.category,
-            owner: UserMapper.toUserBase(expense.owner),
-            groupUsers,
-            recurringStatus: resolveRecurringStatus(expense),
-        };
-    }
+  }
+
+  private async getGroupOwnedOrFail(
+    groupId: string,
+    ownerId: string,
+  ): Promise<Group> {
+    const group = await this.groupsRepo.findOne({
+      where: { id: groupId, ownerId },
+      relations: ['currency'],
+    });
+    if (!group) throw new NotFoundException('Group not found or not owned');
+
+    return group;
+  }
+
+  private mapExpenseToGroupDetail(
+    expense: Expense,
+    groupUsers: UserBase[],
+  ): ExpenseGroupDetail {
+    return {
+      id: expense.id,
+      description: expense.description,
+      amount: Number(expense.amount),
+      isIncome: expense.isIncome,
+      date: expense.date,
+      category: expense.category,
+      owner: UserMapper.toUserBase(expense.owner),
+      groupUsers,
+      recurringStatus: resolveRecurringStatus(expense),
+    };
+  }
 }

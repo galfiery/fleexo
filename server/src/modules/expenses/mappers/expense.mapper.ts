@@ -1,6 +1,6 @@
-import { UserMapper } from "src/modules/users/mappers/user.mapper";
-import { ExpenseBase, ExpenseDetail } from "../dto/expense.dto";
-import { Expense } from "../entities/expense.entity";
+import { UserMapper } from 'src/modules/users/mappers/user.mapper';
+import { ExpenseBase, ExpenseDetail } from '../dto/expense.dto';
+import { Expense } from '../entities/expense.entity';
 
 // Returns undefined — not a guess — when the recurringTransaction relation
 // wasn't loaded by the query that fetched this expense, since we genuinely
@@ -8,7 +8,9 @@ import { Expense } from "../entities/expense.entity";
 // producing a recurring-eligible expense view (e.g.
 // GroupsService.mapExpenseToGroupDetail) can reuse the exact same
 // resolution rules instead of re-deriving them.
-export function resolveRecurringStatus(expense: Expense): 'active' | 'paused' | undefined {
+export function resolveRecurringStatus(
+  expense: Expense,
+): 'active' | 'paused' | undefined {
   if (!expense.recurringTransactionId) return undefined;
   if (!expense.recurringTransaction) return undefined;
   return expense.recurringTransaction.isActive ? 'active' : 'paused';
@@ -40,8 +42,12 @@ export class ExpenseMapper {
       budgetId: expense.budgetId ?? undefined,
       createdAt: expense.createdAt,
       isRecurrent: expense.isRecurrent,
-      recurringTransactionId: recurringLoaded ? expense.recurringTransactionId ?? undefined : undefined,
-      recurringFrequency: recurringLoaded ? expense.recurringTransaction?.frequency : undefined,
+      recurringTransactionId: recurringLoaded
+        ? (expense.recurringTransactionId ?? undefined)
+        : undefined,
+      recurringFrequency: recurringLoaded
+        ? expense.recurringTransaction?.frequency
+        : undefined,
       recurringStatus: resolveRecurringStatus(expense),
       isIncome: expense.isIncome,
       owner: UserMapper.toUserBase(expense.owner),
@@ -63,8 +69,12 @@ export class ExpenseMapper {
       category: expense.category,
       currency: expense.currency ?? undefined,
       isRecurrent: expense.isRecurrent,
-      recurringTransactionId: recurringLoaded ? expense.recurringTransactionId ?? undefined : undefined,
-      recurringFrequency: recurringLoaded ? expense.recurringTransaction?.frequency : undefined,
+      recurringTransactionId: recurringLoaded
+        ? (expense.recurringTransactionId ?? undefined)
+        : undefined,
+      recurringFrequency: recurringLoaded
+        ? expense.recurringTransaction?.frequency
+        : undefined,
       recurringStatus: resolveRecurringStatus(expense),
     };
   }

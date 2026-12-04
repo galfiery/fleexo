@@ -16,7 +16,9 @@ function setup({ successor, shared }: { successor?: any; shared: boolean }) {
       if (entity === GroupHasUsers) return successor ?? null;
       return null;
     }),
-    find: jest.fn(async (entity: any) => (entity === Group ? [{ id: 'group-1' }] : [])),
+    find: jest.fn(async (entity: any) =>
+      entity === Group ? [{ id: 'group-1' }] : [],
+    ),
     exists: jest.fn(async () => shared),
     update: jest.fn(),
     delete: jest.fn(),
@@ -27,11 +29,18 @@ function setup({ successor, shared }: { successor?: any; shared: boolean }) {
 
 describe('deleteAccountData', () => {
   it('hands a shared group over and keeps it', async () => {
-    const { manager } = setup({ successor: { userId: 'user-2' }, shared: false });
+    const { manager } = setup({
+      successor: { userId: 'user-2' },
+      shared: false,
+    });
 
     await deleteAccountData(manager, 'user-1');
 
-    expect(manager.update).toHaveBeenCalledWith(Group, { id: 'group-1' }, { ownerId: 'user-2' });
+    expect(manager.update).toHaveBeenCalledWith(
+      Group,
+      { id: 'group-1' },
+      { ownerId: 'user-2' },
+    );
     expect(manager.delete).toHaveBeenCalledWith(GroupHasUsers, {
       groupId: 'group-1',
       userId: 'user-2',

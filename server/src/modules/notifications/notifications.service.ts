@@ -51,7 +51,9 @@ export class NotificationsService {
     const uniqueUserIds = [...new Set(userIds)];
     if (!uniqueUserIds.length) return;
 
-    const repo = manager ? manager.getRepository(Notification) : this.notificationsRepo;
+    const repo = manager
+      ? manager.getRepository(Notification)
+      : this.notificationsRepo;
     const now = new Date();
 
     const rows = uniqueUserIds.map((userId) =>
@@ -73,7 +75,11 @@ export class NotificationsService {
    * time window (e.g. one MONTHLY_EXPENSE_LIMIT_EXCEEDED per calendar
    * month) without a dedicated tracking table — this table's own rows
    * already record when the last one went out. */
-  async existsSince(userId: string, type: NotificationType, since: Date): Promise<boolean> {
+  async existsSince(
+    userId: string,
+    type: NotificationType,
+    since: Date,
+  ): Promise<boolean> {
     return this.notificationsRepo.exists({
       where: { userId, type, createdAt: MoreThanOrEqual(since) },
     });
@@ -90,7 +96,9 @@ export class NotificationsService {
   }
 
   async getUnreadCount(userId: string): Promise<UnreadCountResponse> {
-    const count = await this.notificationsRepo.count({ where: { userId, isRead: false } });
+    const count = await this.notificationsRepo.count({
+      where: { userId, isRead: false },
+    });
     return { count };
   }
 
@@ -106,16 +114,24 @@ export class NotificationsService {
     // A quick existence check keeps this honest without complicating the
     // common (already-read) path with an extra query on every call.
     if (result.affected === 0) {
-      const exists = await this.notificationsRepo.exists({ where: { id, userId } });
+      const exists = await this.notificationsRepo.exists({
+        where: { id, userId },
+      });
       if (!exists) throw new NotFoundException('Notification not found');
     }
   }
 
   async markAllAsRead(userId: string): Promise<void> {
-    await this.notificationsRepo.update({ userId, isRead: false }, { isRead: true, readAt: new Date() });
+    await this.notificationsRepo.update(
+      { userId, isRead: false },
+      { isRead: true, readAt: new Date() },
+    );
   }
 
-  private async render(row: Notification, lang: string): Promise<NotificationView> {
+  private async render(
+    row: Notification,
+    lang: string,
+  ): Promise<NotificationView> {
     const message =
       row.type === NotificationType.ADMIN_BROADCAST
         ? this.renderBroadcast(row.params as AdminBroadcastParams | null, lang)
@@ -133,8 +149,16 @@ export class NotificationsService {
     };
   }
 
-  private renderBroadcast(params: AdminBroadcastParams | null, lang: string): string {
+  private renderBroadcast(
+    params: AdminBroadcastParams | null,
+    lang: string,
+  ): string {
     const translations = params?.translations ?? {};
-    return translations[lang] ?? translations[DEFAULT_LANG] ?? Object.values(translations)[0] ?? '';
+    return (
+      translations[lang] ??
+      translations[DEFAULT_LANG] ??
+      Object.values(translations)[0] ??
+      ''
+    );
   }
 }

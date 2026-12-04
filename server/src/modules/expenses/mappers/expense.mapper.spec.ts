@@ -6,7 +6,13 @@ function buildExpense(overrides: Partial<Expense> = {}): Expense {
     id: 'exp-1',
     ownerId: 'user-1',
     categoryId: 'cat-1',
-    category: { id: 'cat-1', code: 'food', description: 'Food', icon: '🍔', color: '#000' } as any,
+    category: {
+      id: 'cat-1',
+      code: 'food',
+      description: 'Food',
+      icon: '🍔',
+      color: '#000',
+    } as any,
     amount: 20,
     isIncome: false,
     currencyId: 'eur',
@@ -48,7 +54,10 @@ describe('ExpenseMapper — recurringStatus', () => {
 
   it('is undefined (not a guess) when the recurringTransaction relation was not loaded by the query', () => {
     const base = ExpenseMapper.toExpenseBase(
-      buildExpense({ recurringTransactionId: 'rt-1', recurringTransaction: undefined }),
+      buildExpense({
+        recurringTransactionId: 'rt-1',
+        recurringTransaction: undefined,
+      }),
     );
     expect(base.recurringStatus).toBeUndefined();
   });
@@ -89,7 +98,10 @@ describe('ExpenseMapper — recurringFrequency / recurringTransactionId', () => 
 
   it('is undefined for both when the recurringTransaction relation was not loaded', () => {
     const base = ExpenseMapper.toExpenseBase(
-      buildExpense({ recurringTransactionId: 'rt-1', recurringTransaction: undefined }),
+      buildExpense({
+        recurringTransactionId: 'rt-1',
+        recurringTransaction: undefined,
+      }),
     );
     expect(base.recurringFrequency).toBeUndefined();
     expect(base.recurringTransactionId).toBeUndefined();

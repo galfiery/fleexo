@@ -13,38 +13,38 @@ import { Currency } from 'src/modules/currencies/entities/currency.entity';
 
 @Entity({ name: 'groups' })
 export class Group {
-    @PrimaryColumn({ type: 'char', length: 36 })
-    id: string;
+  @PrimaryColumn({ type: 'char', length: 36 })
+  id: string;
 
-    @Column({ type: 'varchar', length: 255 })
-    name: string;
+  @Column({ type: 'varchar', length: 255 })
+  name: string;
 
-    @Column({ type: 'varchar', length: 191 })
-    icon: string;
+  @Column({ type: 'varchar', length: 191 })
+  icon: string;
 
-    @Column({ type: 'varchar', length: 25 })
-    color: string;
+  @Column({ type: 'varchar', length: 25 })
+  color: string;
 
-    @Column({ type: 'varchar', length: 255, nullable: true })
-    description?: string;
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  description?: string;
 
-    @Column({ name: 'currency_id', type: 'char', length: 36 })
-    currencyId: string;
-  
-    @ManyToOne(() => Currency)
-    @JoinColumn({ name: 'currency_id' })
-    currency: Currency;
+  @Column({ name: 'currency_id', type: 'char', length: 36 })
+  currencyId: string;
 
-    @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
-    createdAt: Date;
+  @ManyToOne(() => Currency)
+  @JoinColumn({ name: 'currency_id' })
+  currency: Currency;
 
-    @UpdateDateColumn({ name: 'updated_at', type: 'timestamp' })
-    updatedAt: Date;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
+  createdAt: Date;
 
-    @Column({ name: 'owner_id', type: 'char', length: 36 })
-    ownerId: string;
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamp' })
+  updatedAt: Date;
 
-    @ManyToOne(() => User)
-    @JoinColumn({ name: 'owner_id' })
-    owner: User;
+  @Column({ name: 'owner_id', type: 'char', length: 36 })
+  ownerId: string;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'owner_id' })
+  owner: User;
 }
