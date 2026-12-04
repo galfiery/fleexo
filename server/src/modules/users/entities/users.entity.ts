@@ -7,6 +7,7 @@ import {
   UpdateDateColumn,
   OneToOne,
   JoinColumn,
+  Index,
 } from 'typeorm';
 
 @Entity({ name: 'users' })
@@ -36,9 +37,11 @@ export class User {
   @Column()
   password: string;
 
+  @Index('users_google_id_unique', { unique: true })
   @Column({ name: 'google_id', type: 'varchar', nullable: true })
   googleId: string | null;
 
+  @Index('users_apple_id_unique', { unique: true })
   @Column({ name: 'apple_id', type: 'varchar', nullable: true })
   appleId: string | null;
 

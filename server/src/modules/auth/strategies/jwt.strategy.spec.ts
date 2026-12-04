@@ -21,9 +21,9 @@ describe('JwtStrategy.validate', () => {
   });
 
   it('rejects the token of a deleted or deactivated user', async () => {
-    await expect(build(false).validate({ sub: 'user-1' })).rejects.toThrow(
-      UnauthorizedException,
-    );
+    await expect(
+      build(false).validate({ sub: 'user-1', email: 'a@b.c' }),
+    ).rejects.toThrow(UnauthorizedException);
   });
 });
 

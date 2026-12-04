@@ -13,6 +13,7 @@ server/
 ├── src/
 │   ├── main.ts             Bootstrap: CORS, static /.well-known, listen on PORT
 │   ├── app.module.ts       Config, i18n, TypeORM connection, feature modules
+│   ├── common/             Helpers shared by modules (e.g. database error checks)
 │   ├── i18n/<lang>/        Server-side translations (exports, notifications)
 │   └── modules/<feature>/  One folder per domain module
 └── test/                   End-to-end tests
