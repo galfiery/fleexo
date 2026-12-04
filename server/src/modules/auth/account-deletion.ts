@@ -10,6 +10,7 @@ import {
   In,
   IsNull,
   Not,
+  ObjectLiteral,
 } from 'typeorm';
 import { Budget } from '../budgets/entities/budget.entity';
 import { ExpenseCategory } from '../expense-categories/entities/expense-category.entity';
@@ -237,7 +238,7 @@ async function findIds<T extends { id: string }>(
 
 async function setNull(
   manager: EntityManager,
-  entity: any,
+  entity: EntityTarget<ObjectLiteral>,
   property: string,
   ids: string[],
 ): Promise<void> {

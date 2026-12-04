@@ -344,7 +344,9 @@ export class GroupsService {
 
     if (
       !Array.isArray(usersIds) ||
-      usersIds.some((id) => !allowedIds.includes(id))
+      usersIds.some(
+        (id: unknown) => typeof id !== 'string' || !allowedIds.includes(id),
+      )
     ) {
       throw new BadRequestException(
         'Users can only join a group through an invite',
