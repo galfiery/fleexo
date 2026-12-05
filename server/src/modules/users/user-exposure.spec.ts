@@ -51,10 +51,13 @@ describe('user data exposed in API responses', () => {
         addUsersToGroup: async () => undefined,
       } as any,
       usersService,
-      {} as any,
-      {} as any,
-      {} as any,
-      {} as any,
+      {} as any, // expensesService
+      {} as any, // expenseHasUsersService
+      {} as any, // currenciesService
+      {} as any, // notificationsService
+      {} as any, // groupInvitesService
+      {} as any, // dataSource
+      {} as any, // expenseCategoriesService
     );
 
     it('created group', async () => {
