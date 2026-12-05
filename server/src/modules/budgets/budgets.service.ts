@@ -18,7 +18,10 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
 import { ExpenseCategoriesService } from '../expense-categories/expense-categories.service';
 import { Wallet } from '../wallets/entities/wallet.entity';
-import { assertOwnedWallet } from '../wallets/wallet-ownership';
+import {
+  assertLinkedIdsOwned,
+  LinkedIdsCheckers,
+} from '../../common/linked-ids';
 
 const BUDGET_THRESHOLD_RATIO = 0.9;
 
@@ -100,6 +103,14 @@ export class BudgetsService {
     private readonly walletsRepo: Repository<Wallet>,
   ) {}
 
+  // A budget links to a category and a wallet, never to another budget.
+  private linkedIdsCheckers(): LinkedIdsCheckers {
+    return {
+      categories: this.expenseCategoriesService,
+      walletRepo: this.walletsRepo,
+    };
+  }
+
   async findAllByUserAndWallet(
     ownerId: string,
     walletId?: string,
@@ -135,16 +146,11 @@ export class BudgetsService {
   }
 
   async create(ownerId: string, dto: CreateBudgetDto): Promise<boolean> {
-    // The category must be the owner's (or a system one) and the wallet,
-    // when present, must be the owner's: a budget is never a transaction,
-    // so only ownership is checked here, not the Premium category lock.
-    await this.expenseCategoriesService.assertCategoryOwned(
-      dto.categoryId,
-      ownerId,
-    );
-    if (dto.walletId) {
-      await assertOwnedWallet(this.walletsRepo, dto.walletId, ownerId);
-    }
+    // A budget is never a transaction, so only ownership is checked, not
+    // the Premium category lock.
+    await assertLinkedIdsOwned(this.linkedIdsCheckers(), dto, ownerId, {
+      category: 'owned',
+    });
 
     const { startDate, endDate } =
       dto.type === 'long'
@@ -190,17 +196,10 @@ export class BudgetsService {
   ): Promise<BudgetBase> {
     const { budget } = await this.findOneOrFail(id, ownerId);
 
-    // Same checks as create(), but only for ids that actually change, so
-    // editing other fields of an existing budget keeps working.
-    if (dto.categoryId && dto.categoryId !== budget.categoryId) {
-      await this.expenseCategoriesService.assertCategoryOwned(
-        dto.categoryId,
-        ownerId,
-      );
-    }
-    if (dto.walletId && dto.walletId !== budget.walletId) {
-      await assertOwnedWallet(this.walletsRepo, dto.walletId, ownerId);
-    }
+    await assertLinkedIdsOwned(this.linkedIdsCheckers(), dto, ownerId, {
+      category: 'owned',
+      current: budget,
+    });
 
     let newStartDate: Date;
     let newEndDate: Date;

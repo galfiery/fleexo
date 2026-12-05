@@ -20,9 +20,11 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
 import { CurrenciesService } from '../currencies/currencies.service';
 import { Wallet } from '../wallets/entities/wallet.entity';
-import { assertOwnedWallet } from '../wallets/wallet-ownership';
 import { Budget } from '../budgets/entities/budget.entity';
-import { assertOwnedBudget } from '../budgets/budget-ownership';
+import {
+  assertLinkedIdsOwned,
+  LinkedIdsCheckers,
+} from '../../common/linked-ids';
 
 import { CreateExpenseRequestDto } from './dto/create-expense.dto';
 import { UpdateExpenseRequestDto } from './dto/update-expense.dto';
@@ -46,6 +48,14 @@ export class ExpensesService {
     @InjectRepository(Budget)
     private readonly budgetsRepo: Repository<Budget>,
   ) {}
+
+  private linkedIdsCheckers(): LinkedIdsCheckers {
+    return {
+      categories: this.expenseCategoriesService,
+      walletRepo: this.walletsRepo,
+      budgetRepo: this.budgetsRepo,
+    };
+  }
 
   async getExpenses(userId: string, walletId?: string): Promise<ExpenseBase[]> {
     // Lazy catch-up: same pattern as BudgetsService.renewExpiredBudgets —
@@ -185,20 +195,12 @@ export class ExpensesService {
       throw new UnauthorizedException('User not found');
     }
 
-    await this.expenseCategoriesService.assertCategoryUsable(
-      dto.categoryId,
-      userId,
-    );
-    // Wallet and budget are optional, but when present they must belong to
-    // the user: otherwise the expense would count towards someone else's
-    // budget (and trigger their threshold warning) or pin their wallet
-    // through expenses_wallet_fk so they can no longer delete it.
-    if (dto.walletId) {
-      await assertOwnedWallet(this.walletsRepo, dto.walletId, userId);
-    }
-    if (dto.budgetId) {
-      await assertOwnedBudget(this.budgetsRepo, dto.budgetId, userId);
-    }
+    // Someone else's wallet or budget would otherwise get this expense
+    // counted towards their budget (and trigger their threshold warning)
+    // or pin their wallet through expenses_wallet_fk.
+    await assertLinkedIdsOwned(this.linkedIdsCheckers(), dto, userId, {
+      category: 'usable',
+    });
 
     // A client-supplied currencyId is honored when it resolves to a real
     // currency; blank/omitted falls back to the owner's own currency (see
@@ -252,24 +254,10 @@ export class ExpensesService {
   ): Promise<Expense> {
     const expense = await this.getExpenseOrFail(expenseId, userId);
 
-    // Only re-checked when the category is actually changing — editing any
-    // other field of a transaction that already sits on a (now) locked
-    // category must keep working; only *newly associating* one is blocked.
-    if (dto.categoryId && dto.categoryId !== expense.categoryId) {
-      await this.expenseCategoriesService.assertCategoryUsable(
-        dto.categoryId,
-        userId,
-      );
-    }
-    // Same rule for wallet and budget: checked only when the expense is
-    // being re-pointed at a different one, and `null` (detaching it) is
-    // always allowed.
-    if (dto.walletId && dto.walletId !== expense.walletId) {
-      await assertOwnedWallet(this.walletsRepo, dto.walletId, userId);
-    }
-    if (dto.budgetId && dto.budgetId !== expense.budgetId) {
-      await assertOwnedBudget(this.budgetsRepo, dto.budgetId, userId);
-    }
+    await assertLinkedIdsOwned(this.linkedIdsCheckers(), dto, userId, {
+      category: 'usable',
+      current: expense,
+    });
 
     // currencyId is resolved through CurrenciesService.resolveCurrencyId
     // rather than assigned directly — expenses.currency_id is a required

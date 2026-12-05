@@ -24,9 +24,11 @@ import { NotificationType } from '../notifications/dto/notification.dto';
 import { CurrenciesService } from '../currencies/currencies.service';
 import { ExpenseCategoriesService } from '../expense-categories/expense-categories.service';
 import { Wallet } from '../wallets/entities/wallet.entity';
-import { assertOwnedWallet } from '../wallets/wallet-ownership';
 import { Budget } from '../budgets/entities/budget.entity';
-import { assertOwnedBudget } from '../budgets/budget-ownership';
+import {
+  assertLinkedIdsOwned,
+  LinkedIdsCheckers,
+} from '../../common/linked-ids';
 import { isDuplicateKeyError } from '../../common/database-errors';
 
 // Safety cap on how many missed occurrences a single lazy catch-up will
@@ -104,6 +106,14 @@ export class RecurringTransactionsService {
     private readonly budgetsRepo: Repository<Budget>,
   ) {}
 
+  private linkedIdsCheckers(): LinkedIdsCheckers {
+    return {
+      categories: this.expenseCategoriesService,
+      walletRepo: this.walletsRepo,
+      budgetRepo: this.budgetsRepo,
+    };
+  }
+
   async create(
     ownerId: string,
     dto: CreateRecurringTransactionRequestDto,
@@ -118,19 +128,10 @@ export class RecurringTransactionsService {
     );
 
     // Every occurrence copies these ids onto a real expense, so they're
-    // held to the same rules as ExpensesService.createExpense: the category
-    // must be the owner's (or a system one) and not locked, and wallet and
-    // budget, when present, must belong to the owner.
-    await this.expenseCategoriesService.assertCategoryUsable(
-      dto.categoryId,
-      ownerId,
-    );
-    if (dto.walletId) {
-      await assertOwnedWallet(this.walletsRepo, dto.walletId, ownerId);
-    }
-    if (dto.budgetId) {
-      await assertOwnedBudget(this.budgetsRepo, dto.budgetId, ownerId);
-    }
+    // held to the same rules as ExpensesService.createExpense.
+    await assertLinkedIdsOwned(this.linkedIdsCheckers(), dto, ownerId, {
+      category: 'usable',
+    });
 
     const template = this.recurringRepo.create({
       id: uuidv4(),
@@ -208,20 +209,10 @@ export class RecurringTransactionsService {
     // (they're independent rows, not derived live from this template).
     const reanchoredDate = dto.date ? atUtcNoon(dto.date) : undefined;
 
-    // Same checks as create(), but only for ids that actually change, so
-    // editing other fields of an existing template keeps working.
-    if (dto.categoryId && dto.categoryId !== row.categoryId) {
-      await this.expenseCategoriesService.assertCategoryUsable(
-        dto.categoryId,
-        ownerId,
-      );
-    }
-    if (dto.walletId && dto.walletId !== row.walletId) {
-      await assertOwnedWallet(this.walletsRepo, dto.walletId, ownerId);
-    }
-    if (dto.budgetId && dto.budgetId !== row.budgetId) {
-      await assertOwnedBudget(this.budgetsRepo, dto.budgetId, ownerId);
-    }
+    await assertLinkedIdsOwned(this.linkedIdsCheckers(), dto, ownerId, {
+      category: 'usable',
+      current: row,
+    });
 
     const updated = this.recurringRepo.merge(row, {
       ...(dto.description !== undefined && { description: dto.description }),

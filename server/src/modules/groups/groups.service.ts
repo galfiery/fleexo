@@ -17,6 +17,7 @@ import { UsersService } from '../users/users.service';
 import { ExpensesService } from '../expenses/expenses.service';
 import { ExpenseHasUsersService } from '../expense-has-users/expense-has-users.service';
 import { ExpenseCategoriesService } from '../expense-categories/expense-categories.service';
+import { assertLinkedIdsOwned } from '../../common/linked-ids';
 
 import { CreateGroupRequestDto } from './dto/create-group.dto';
 import { UpdateGroupRequestDto } from './dto/update-group.dto';
@@ -165,17 +166,17 @@ export class GroupsService {
       ...currentUsers.map((u) => u.id),
     ]);
 
-    // Same rule as creation (ExpensesService.createExpense): the category
-    // must be the acting member's own or a system one. Checked only when it
-    // changes, because the edit form sends back the current category, which
-    // may belong to whichever member created the expense. Done before any
-    // write, so a rejected category leaves the participants untouched too.
-    if (dto.categoryId && dto.categoryId !== expense.categoryId) {
-      await this.expenseCategoriesService.assertCategoryUsable(
-        dto.categoryId,
-        userId,
-      );
-    }
+    // The category must be the acting member's own or a system one. The
+    // edit form sends back the current category, which may belong to the
+    // member who created the expense: assertLinkedIdsOwned only checks it
+    // when it changes. Done before any write, so a rejected category leaves
+    // the participants untouched too.
+    await assertLinkedIdsOwned(
+      { categories: this.expenseCategoriesService },
+      { categoryId: dto.categoryId },
+      userId,
+      { category: 'usable', current: expense },
+    );
 
     await this.expenseHasUsersService.updateUsersForExpense(
       expense.id,
