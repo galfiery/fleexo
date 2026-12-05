@@ -93,7 +93,7 @@ flowchart LR
 
 - **CORS** is open to any origin, since the only client is the mobile app.
 - **Validation**: there is no global `ValidationPipe`. Services check their input and ownership explicitly and throw Nest HTTP exceptions (`NotFoundException`, `ForbiddenException`, ...).
-- **Ownership**: every query is scoped by the authenticated user's id (`ownerId`, group membership). Resources the user cannot access answer `404` or `403`.
+- **Ownership**: every query is scoped by the authenticated user's id (`ownerId`, group membership). Resources the user cannot access answer `404` or `403`. Ids that a request body links to another row (`categoryId`, `walletId`, `budgetId`) are checked the same way before saving: `ExpenseCategoriesService.assertCategoryOwned` / `assertCategoryUsable`, `assertOwnedWallet` (`wallets/wallet-ownership.ts`) and `assertOwnedBudget` (`budgets/budget-ownership.ts`). Someone else's id answers `404`. The last two are plain functions over the repository, so modules can use them without importing `WalletsModule` or `BudgetsModule`, which would create a circular dependency.
 
 ## Authentication
 

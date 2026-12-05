@@ -89,20 +89,6 @@ export class WalletsService {
     };
   }
 
-  // Guards every place a wallet id from a request body gets attached to
-  // another row (expense, recurring transaction, budget). Someone else's
-  // wallet is reported as not found, so the id can't be used to probe for
-  // other users' wallets. A blank id is rejected before querying: a where
-  // with `id: undefined` drops the condition and would match any wallet.
-  async assertOwnedWallet(walletId: string, userId: string): Promise<void> {
-    const exists =
-      !!walletId &&
-      (await this.walletRepository.exists({
-        where: { id: walletId, ownerId: userId },
-      }));
-    if (!exists) throw new NotFoundException('Wallet not found');
-  }
-
   async getWalletExpenses(
     walletId: string,
     userId: string,

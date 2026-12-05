@@ -81,17 +81,14 @@ export class ExpenseCategoriesService {
     return lockedIds.has(category.id);
   }
 
-  // Guards every place a category gets attached to a transaction (new
-  // expense/income, or an existing one being re-pointed at a different
-  // category). The category must be a system one (no owner) or belong to
-  // `userId`: anyone else's is reported as not found, so the id can't be
-  // used to attach or probe other users' categories. A locked category
-  // can't be used going forward either, even though the transactions it
-  // already backs are left untouched.
-  async assertCategoryUsable(
-    categoryId: string,
+  // Guards every place a category id from a request body gets attached to
+  // another row. The category must be a system one (no owner) or belong
+  // to `userId`: anyone else's is reported as not found, so the id can't
+  // be used to attach or probe other users' categories.
+  async assertCategoryOwned(
+    categoryId: string | null | undefined,
     userId: string,
-  ): Promise<void> {
+  ): Promise<ExpenseCategory> {
     // A blank id is rejected before querying: findOne with `id: undefined`
     // drops the condition and would match an arbitrary row.
     const category = categoryId
@@ -105,6 +102,19 @@ export class ExpenseCategoriesService {
     if (!category) {
       throw new NotFoundException('Category not found');
     }
+    return category;
+  }
+
+  // Guards every place a category gets attached to a transaction (new
+  // expense/income, or an existing one being re-pointed at a different
+  // category): on top of assertCategoryOwned, a locked category can't be
+  // used going forward, even though the transactions it already backs are
+  // left untouched.
+  async assertCategoryUsable(
+    categoryId: string | null | undefined,
+    userId: string,
+  ): Promise<void> {
+    const category = await this.assertCategoryOwned(categoryId, userId);
 
     if (await this.isCategoryLocked(category)) {
       const kind = this.kindOf(category.isIncome);

@@ -16,6 +16,9 @@ import { ExpenseBase } from '../expenses/dto/expense.dto';
 import { UsersService } from '../users/users.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
+import { ExpenseCategoriesService } from '../expense-categories/expense-categories.service';
+import { Wallet } from '../wallets/entities/wallet.entity';
+import { assertOwnedWallet } from '../wallets/wallet-ownership';
 
 const BUDGET_THRESHOLD_RATIO = 0.9;
 
@@ -77,6 +80,9 @@ export class BudgetsService {
     private readonly expensesService: ExpensesService,
     private readonly usersService: UsersService,
     private readonly notificationsService: NotificationsService,
+    private readonly expenseCategoriesService: ExpenseCategoriesService,
+    @InjectRepository(Wallet)
+    private readonly walletsRepo: Repository<Wallet>,
   ) {}
 
   async findAllByUserAndWallet(
@@ -112,21 +118,6 @@ export class BudgetsService {
     );
   }
 
-  // Guards every place a budget id from a request body gets attached to
-  // another row (expense, recurring transaction). Someone else's budget is
-  // reported as not found — not forbidden like findOneOrFail below — so
-  // the id can't be used to probe for other users' budgets. A blank id is
-  // rejected before querying: a where with `id: undefined` drops the
-  // condition and would match any budget.
-  async assertOwnedBudget(budgetId: string, ownerId: string): Promise<void> {
-    const exists =
-      !!budgetId &&
-      (await this.budgetRepository.exists({
-        where: { id: budgetId, ownerId },
-      }));
-    if (!exists) throw new NotFoundException(`Budget ${budgetId} not found`);
-  }
-
   async findExpensesByBudget(
     budgetId: string,
     ownerId: string,
@@ -136,6 +127,17 @@ export class BudgetsService {
   }
 
   async create(ownerId: string, dto: CreateBudgetDto): Promise<boolean> {
+    // The category must be the owner's (or a system one) and the wallet,
+    // when present, must be the owner's: a budget is never a transaction,
+    // so only ownership is checked here, not the Premium category lock.
+    await this.expenseCategoriesService.assertCategoryOwned(
+      dto.categoryId,
+      ownerId,
+    );
+    if (dto.walletId) {
+      await assertOwnedWallet(this.walletsRepo, dto.walletId, ownerId);
+    }
+
     const { startDate, endDate } =
       dto.type === 'long'
         ? { startDate: new Date(dto.startDate), endDate: new Date(dto.endDate) }
@@ -179,6 +181,18 @@ export class BudgetsService {
     dto: UpdateBudgetDto,
   ): Promise<BudgetBase> {
     const { budget } = await this.findOneOrFail(id, ownerId);
+
+    // Same checks as create(), but only for ids that actually change, so
+    // editing other fields of an existing budget keeps working.
+    if (dto.categoryId && dto.categoryId !== budget.categoryId) {
+      await this.expenseCategoriesService.assertCategoryOwned(
+        dto.categoryId,
+        ownerId,
+      );
+    }
+    if (dto.walletId && dto.walletId !== budget.walletId) {
+      await assertOwnedWallet(this.walletsRepo, dto.walletId, ownerId);
+    }
 
     let newStartDate: Date;
     let newEndDate: Date;

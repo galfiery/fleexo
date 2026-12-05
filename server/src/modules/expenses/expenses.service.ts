@@ -19,6 +19,10 @@ import { BudgetsService } from '../budgets/budgets.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
 import { CurrenciesService } from '../currencies/currencies.service';
+import { Wallet } from '../wallets/entities/wallet.entity';
+import { assertOwnedWallet } from '../wallets/wallet-ownership';
+import { Budget } from '../budgets/entities/budget.entity';
+import { assertOwnedBudget } from '../budgets/budget-ownership';
 
 import { CreateExpenseRequestDto } from './dto/create-expense.dto';
 import { UpdateExpenseRequestDto } from './dto/update-expense.dto';
@@ -37,6 +41,10 @@ export class ExpensesService {
     private readonly budgetsService: BudgetsService,
     private readonly notificationsService: NotificationsService,
     private readonly currenciesService: CurrenciesService,
+    @InjectRepository(Wallet)
+    private readonly walletsRepo: Repository<Wallet>,
+    @InjectRepository(Budget)
+    private readonly budgetsRepo: Repository<Budget>,
   ) {}
 
   async getExpenses(userId: string, walletId?: string): Promise<ExpenseBase[]> {
@@ -181,6 +189,16 @@ export class ExpensesService {
       dto.categoryId,
       userId,
     );
+    // Wallet and budget are optional, but when present they must belong to
+    // the user: otherwise the expense would count towards someone else's
+    // budget (and trigger their threshold warning) or pin their wallet
+    // through expenses_wallet_fk so they can no longer delete it.
+    if (dto.walletId) {
+      await assertOwnedWallet(this.walletsRepo, dto.walletId, userId);
+    }
+    if (dto.budgetId) {
+      await assertOwnedBudget(this.budgetsRepo, dto.budgetId, userId);
+    }
 
     // A client-supplied currencyId is honored when it resolves to a real
     // currency; blank/omitted falls back to the owner's own currency (see
@@ -242,6 +260,15 @@ export class ExpensesService {
         dto.categoryId,
         userId,
       );
+    }
+    // Same rule for wallet and budget: checked only when the expense is
+    // being re-pointed at a different one, and `null` (detaching it) is
+    // always allowed.
+    if (dto.walletId && dto.walletId !== expense.walletId) {
+      await assertOwnedWallet(this.walletsRepo, dto.walletId, userId);
+    }
+    if (dto.budgetId && dto.budgetId !== expense.budgetId) {
+      await assertOwnedBudget(this.budgetsRepo, dto.budgetId, userId);
     }
 
     // currencyId is resolved through CurrenciesService.resolveCurrencyId

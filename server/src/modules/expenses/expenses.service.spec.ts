@@ -1,4 +1,8 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { ExpensesService } from './expenses.service';
 
 describe('ExpensesService', () => {
@@ -67,6 +71,11 @@ describe('ExpensesService', () => {
       ),
     };
 
+    // Ownership lookups: every wallet/budget id belongs to the caller unless
+    // a test says otherwise.
+    const walletsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
+    const budgetsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
+
     const service = new ExpensesService(
       expensesRepo,
       expenseHasUsersService,
@@ -76,10 +85,14 @@ describe('ExpensesService', () => {
       budgetsService,
       notificationsService,
       currenciesService,
+      walletsRepo,
+      budgetsRepo,
     );
 
     return {
       service,
+      walletsRepo,
+      budgetsRepo,
       expensesRepo,
       recurringTransactionsService,
       usersService,
@@ -200,6 +213,128 @@ describe('ExpensesService', () => {
       expect(
         expenseCategoriesService.assertCategoryUsable,
       ).toHaveBeenCalledWith('cat-income-locked', 'user-1');
+    });
+  });
+
+  describe('wallet and budget ownership', () => {
+    const baseDto = {
+      description: 'Groceries',
+      categoryId: 'cat-food',
+      amount: 20,
+      date: '2026-09-01',
+    };
+
+    it('checks wallet and budget against the authenticated user on create', async () => {
+      const { service, walletsRepo, budgetsRepo, expensesRepo } =
+        buildService();
+
+      await service.createExpense(
+        { ...baseDto, walletId: 'wallet-1', budgetId: 'budget-1' } as any,
+        'user-1',
+      );
+
+      expect(walletsRepo.exists).toHaveBeenCalledWith({
+        where: { id: 'wallet-1', ownerId: 'user-1' },
+      });
+      expect(budgetsRepo.exists).toHaveBeenCalledWith({
+        where: { id: 'budget-1', ownerId: 'user-1' },
+      });
+      expect(expensesRepo.save).toHaveBeenCalled();
+    });
+
+    it("rejects someone else's wallet on create without saving", async () => {
+      const { service, walletsRepo, expensesRepo } = buildService();
+      walletsRepo.exists.mockResolvedValue(false);
+
+      await expect(
+        service.createExpense(
+          { ...baseDto, walletId: 'victim-wallet' } as any,
+          'user-1',
+        ),
+      ).rejects.toThrow(NotFoundException);
+      expect(expensesRepo.save).not.toHaveBeenCalled();
+    });
+
+    it("rejects someone else's budget on create without saving or touching its threshold", async () => {
+      const { service, budgetsRepo, expensesRepo, budgetsService } =
+        buildService();
+      budgetsRepo.exists.mockResolvedValue(false);
+
+      await expect(
+        service.createExpense(
+          { ...baseDto, budgetId: 'victim-budget' } as any,
+          'user-1',
+        ),
+      ).rejects.toThrow(NotFoundException);
+      expect(expensesRepo.save).not.toHaveBeenCalled();
+      expect(budgetsService.checkThreshold).not.toHaveBeenCalled();
+    });
+
+    it('skips the checks when no wallet or budget is given', async () => {
+      const { service, walletsRepo, budgetsRepo } = buildService();
+
+      await service.createExpense(
+        { ...baseDto, walletId: null, budgetId: null } as any,
+        'user-1',
+      );
+
+      expect(walletsRepo.exists).not.toHaveBeenCalled();
+      expect(budgetsRepo.exists).not.toHaveBeenCalled();
+    });
+
+    it("rejects re-pointing an expense at someone else's wallet or budget", async () => {
+      const { service, expensesRepo, walletsRepo, budgetsRepo } =
+        buildService();
+      expensesRepo.findOne.mockResolvedValue({
+        id: 'exp-1',
+        ownerId: 'user-1',
+        walletId: 'wallet-1',
+        budgetId: 'budget-1',
+      });
+      walletsRepo.exists.mockResolvedValue(false);
+      budgetsRepo.exists.mockResolvedValue(false);
+
+      await expect(
+        service.updateExpense(
+          'exp-1',
+          { walletId: 'victim-wallet' } as any,
+          'user-1',
+        ),
+      ).rejects.toThrow(NotFoundException);
+      await expect(
+        service.updateExpense(
+          'exp-1',
+          { budgetId: 'victim-budget' } as any,
+          'user-1',
+        ),
+      ).rejects.toThrow(NotFoundException);
+      expect(expensesRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('does not re-check an unchanged wallet/budget, and always allows detaching them', async () => {
+      const { service, expensesRepo, walletsRepo, budgetsRepo } =
+        buildService();
+      expensesRepo.findOne.mockResolvedValue({
+        id: 'exp-1',
+        ownerId: 'user-1',
+        walletId: 'wallet-1',
+        budgetId: 'budget-1',
+      });
+
+      await service.updateExpense(
+        'exp-1',
+        { walletId: 'wallet-1', budgetId: 'budget-1' } as any,
+        'user-1',
+      );
+      await service.updateExpense(
+        'exp-1',
+        { walletId: null, budgetId: null } as any,
+        'user-1',
+      );
+
+      expect(walletsRepo.exists).not.toHaveBeenCalled();
+      expect(budgetsRepo.exists).not.toHaveBeenCalled();
+      expect(expensesRepo.save).toHaveBeenCalledTimes(2);
     });
   });
 

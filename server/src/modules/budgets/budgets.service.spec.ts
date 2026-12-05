@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import { BudgetsService } from './budgets.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
 
@@ -38,14 +39,30 @@ function buildService(overrides: { budget?: any; spentTotal?: string } = {}) {
     create: jest.fn().mockResolvedValue(undefined),
   };
 
+  // Ownership lookups: every category/wallet id belongs to the caller
+  // unless a test says otherwise.
+  const expenseCategoriesService: any = {
+    assertCategoryOwned: jest.fn().mockResolvedValue(undefined),
+  };
+  const walletsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
+
   const service = new BudgetsService(
     budgetRepository,
     expensesService,
     usersService,
     notificationsService,
+    expenseCategoriesService,
+    walletsRepo,
   );
 
-  return { service, budgetRepository, usersService, notificationsService };
+  return {
+    service,
+    budgetRepository,
+    usersService,
+    notificationsService,
+    expenseCategoriesService,
+    walletsRepo,
+  };
 }
 
 describe('BudgetsService.checkThreshold', () => {
@@ -150,14 +167,30 @@ function buildManagementService(budget: any) {
   const usersService: any = { findById: jest.fn() };
   const notificationsService: any = { create: jest.fn() };
 
+  // Ownership lookups: every category/wallet id belongs to the caller
+  // unless a test says otherwise.
+  const expenseCategoriesService: any = {
+    assertCategoryOwned: jest.fn().mockResolvedValue(undefined),
+  };
+  const walletsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
+
   const service = new BudgetsService(
     budgetRepository,
     expensesService,
     usersService,
     notificationsService,
+    expenseCategoriesService,
+    walletsRepo,
   );
 
-  return { service, budgetRepository, expensesService, queryBuilder };
+  return {
+    service,
+    budgetRepository,
+    expensesService,
+    queryBuilder,
+    expenseCategoriesService,
+    walletsRepo,
+  };
 }
 
 describe('BudgetsService management (edit / pause / resume / ownership)', () => {
@@ -253,6 +286,103 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
       await expect(
         service.update('missing', 'user-1', { amount: 150 } as any),
       ).rejects.toThrow('Budget missing not found');
+    });
+  });
+
+  describe('category and wallet ownership', () => {
+    const createDto: any = {
+      title: 'Rent',
+      amount: 500,
+      frequency: 'monthly',
+      type: 'standard',
+      walletId: 'wallet-1',
+      categoryId: 'cat-housing',
+    };
+
+    it('checks category and wallet against the owner on create', async () => {
+      const { service, expenseCategoriesService, walletsRepo } =
+        buildManagementService(null);
+
+      await service.create('user-1', createDto);
+
+      expect(expenseCategoriesService.assertCategoryOwned).toHaveBeenCalledWith(
+        'cat-housing',
+        'user-1',
+      );
+      expect(walletsRepo.exists).toHaveBeenCalledWith({
+        where: { id: 'wallet-1', ownerId: 'user-1' },
+      });
+    });
+
+    it("rejects someone else's category or wallet on create without saving", async () => {
+      const {
+        service,
+        budgetRepository,
+        expenseCategoriesService,
+        walletsRepo,
+      } = buildManagementService(null);
+
+      expenseCategoriesService.assertCategoryOwned.mockRejectedValueOnce(
+        new NotFoundException(),
+      );
+      await expect(
+        service.create('user-1', { ...createDto, categoryId: 'victim-cat' }),
+      ).rejects.toThrow(NotFoundException);
+
+      walletsRepo.exists.mockResolvedValue(false);
+      await expect(
+        service.create('user-1', { ...createDto, walletId: 'victim-wallet' }),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(budgetRepository.save).not.toHaveBeenCalled();
+    });
+
+    it("rejects re-pointing a budget at someone else's category or wallet", async () => {
+      const {
+        service,
+        budgetRepository,
+        expenseCategoriesService,
+        walletsRepo,
+      } = buildManagementService({ ...baseBudget });
+
+      expenseCategoriesService.assertCategoryOwned.mockRejectedValueOnce(
+        new NotFoundException(),
+      );
+      await expect(
+        service.update('budget-1', 'user-1', {
+          categoryId: 'victim-cat',
+        } as any),
+      ).rejects.toThrow(NotFoundException);
+
+      walletsRepo.exists.mockResolvedValue(false);
+      await expect(
+        service.update('budget-1', 'user-1', {
+          walletId: 'victim-wallet',
+        } as any),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(budgetRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('does not re-check a category or wallet that is not changing', async () => {
+      const {
+        service,
+        budgetRepository,
+        expenseCategoriesService,
+        walletsRepo,
+      } = buildManagementService({ ...baseBudget });
+
+      await service.update('budget-1', 'user-1', {
+        categoryId: 'cat-food',
+        walletId: 'wallet-1',
+        amount: 150,
+      } as any);
+
+      expect(
+        expenseCategoriesService.assertCategoryOwned,
+      ).not.toHaveBeenCalled();
+      expect(walletsRepo.exists).not.toHaveBeenCalled();
+      expect(budgetRepository.save).toHaveBeenCalled();
     });
   });
 
