@@ -66,7 +66,7 @@ flowchart TD
     groups --> users & groupHasUsers(group-has-users) & expenses & expenseHasUsers(expense-has-users) & currencies & notifications & linkedIds(linked-ids)
     expenses --> expenseHasUsers & users & recurring[recurring-transactions] & linkedIds & notifications & currencies & budgets
     budgets -. forwardRef .-> expenses
-    budgets --> users & wallets & notifications & linkedIds
+    budgets --> users & notifications & linkedIds
     recurring --> groupHasUsers & subscriptions & notifications & currencies & linkedIds
     overview[expenses-overview] --> expenses & users & fileExport(file-export) & subscriptions
     wallets --> users & expenses & subscriptions
