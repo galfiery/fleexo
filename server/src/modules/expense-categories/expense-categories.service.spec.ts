@@ -24,12 +24,17 @@ describe('ExpenseCategoriesService', () => {
     const subscriptionsService: any = {
       getCurrentPlan: jest.fn().mockResolvedValue('PREMIUM'),
     };
+    // Every wallet id is the user's own unless a test says otherwise.
+    const walletRepo: any = {
+      exists: jest.fn().mockResolvedValue(true),
+    };
 
     const service = new ExpenseCategoriesService(
       categoryRepo,
       expenseRepo,
       budgetRepo,
       subscriptionsService,
+      walletRepo,
     );
 
     return {
@@ -38,6 +43,7 @@ describe('ExpenseCategoriesService', () => {
       expenseRepo,
       budgetRepo,
       subscriptionsService,
+      walletRepo,
     };
   }
 
@@ -245,10 +251,106 @@ describe('ExpenseCategoriesService', () => {
 
       expect(categoryRepo.save).toHaveBeenCalled();
     });
+    it("rejects a walletId that isn't the user's own, without saving", async () => {
+      const { service, categoryRepo, walletRepo } = buildService();
+      walletRepo.exists.mockResolvedValue(false);
+
+      await expect(
+        service.createCategory('user-1', {
+          code: 'FUN',
+          description: 'Fun',
+          isIncome: false,
+          ownerId: 'user-1',
+          walletId: 'someone-elses-wallet',
+          icon: '🎉',
+          color: '#fff',
+        }),
+      ).rejects.toThrow(NotFoundException);
+      expect(walletRepo.exists).toHaveBeenCalledWith({
+        where: { id: 'someone-elses-wallet', ownerId: 'user-1' },
+      });
+      expect(categoryRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('does not check the wallet when no walletId is given', async () => {
+      const { service, categoryRepo, walletRepo } = buildService();
+
+      await service.createCategory('user-1', {
+        code: 'FUN',
+        description: 'Fun',
+        isIncome: false,
+        ownerId: 'user-1',
+        icon: '🎉',
+        color: '#fff',
+      } as any);
+
+      expect(walletRepo.exists).not.toHaveBeenCalled();
+      expect(categoryRepo.save).toHaveBeenCalled();
+    });
   });
 
   describe('syncCategories', () => {
     const owner: any = { id: 'user-1' };
+
+    it("rejects the whole batch when a new category uses a wallet that isn't the owner's", async () => {
+      const { service, categoryRepo, expenseRepo, walletRepo } = buildService();
+      categoryRepo.find.mockResolvedValue([cat({ id: 'cat-1' })]);
+      walletRepo.exists.mockResolvedValue(false);
+
+      await expect(
+        service.syncCategories(owner, [
+          { ...cat({ id: 'cat-1' }), deleted: true } as any,
+          {
+            id: 'new_1',
+            description: 'Fun',
+            icon: '🎉',
+            color: '#fff',
+            isIncome: false,
+            walletId: 'someone-elses-wallet',
+          } as any,
+        ]),
+      ).rejects.toThrow(NotFoundException);
+      expect(walletRepo.exists).toHaveBeenCalledWith({
+        where: { id: 'someone-elses-wallet', ownerId: 'user-1' },
+      });
+      expect(categoryRepo.save).not.toHaveBeenCalled();
+      expect(categoryRepo.delete).not.toHaveBeenCalled();
+      expect(expenseRepo.update).not.toHaveBeenCalled();
+    });
+
+    it("only checks new categories' wallets, not existing or deleted ones", async () => {
+      const { service, categoryRepo, walletRepo } = buildService();
+      categoryRepo.find.mockResolvedValue([
+        cat({ id: 'cat-1', walletId: 'wallet-old' }),
+      ]);
+
+      await service.syncCategories(owner, [
+        { ...cat({ id: 'cat-1' }), walletId: 'wallet-old' } as any,
+        {
+          id: 'new_1',
+          description: 'Gone',
+          icon: '🎉',
+          color: '#fff',
+          isIncome: false,
+          walletId: 'wallet-deleted',
+          deleted: true,
+        } as any,
+        {
+          id: 'new_2',
+          description: 'Fun',
+          icon: '🎉',
+          color: '#fff',
+          isIncome: false,
+          walletId: 'wallet-1',
+        } as any,
+      ]);
+
+      expect(walletRepo.exists).toHaveBeenCalledTimes(1);
+      expect(walletRepo.exists).toHaveBeenCalledWith({
+        where: { id: 'wallet-1', ownerId: 'user-1' },
+      });
+      expect(categoryRepo.save).toHaveBeenCalledTimes(1);
+    });
 
     it('rejects adding a new income category when the user is not Premium', async () => {
       const { service, subscriptionsService } = buildService();

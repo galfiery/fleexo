@@ -5,11 +5,14 @@ import { ExpenseCategoriesController } from './expense-categories.controller';
 import { ExpenseCategoriesService } from './expense-categories.service';
 import { Expense } from '../expenses/entities/expense.entity';
 import { Budget } from '../budgets/entities/budget.entity';
+import { Wallet } from '../wallets/entities/wallet.entity';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([ExpenseCategory, Expense, Budget]),
+    // Wallet is registered here rather than importing WalletsModule, which
+    // depends on ExpensesModule and would create a circular dependency.
+    TypeOrmModule.forFeature([ExpenseCategory, Expense, Budget, Wallet]),
     SubscriptionsModule,
   ],
   controllers: [ExpenseCategoriesController],

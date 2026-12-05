@@ -16,6 +16,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { User } from '../users/entities/users.entity';
 import { Expense } from '../expenses/entities/expense.entity';
 import { Budget } from '../budgets/entities/budget.entity';
+import { Wallet } from '../wallets/entities/wallet.entity';
+import { assertOwnedWallet } from '../wallets/wallet-ownership';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { SubscriptionPlan } from '../subscriptions/dto/subscription.dto';
 
@@ -40,6 +42,8 @@ export class ExpenseCategoriesService {
     @InjectRepository(Budget)
     private readonly budgetRepo: Repository<Budget>,
     private readonly subscriptionsService: SubscriptionsService,
+    @InjectRepository(Wallet)
+    private readonly walletRepo: Repository<Wallet>,
   ) {}
 
   private kindOf(isIncome?: boolean | null): CategoryKind {
@@ -336,6 +340,24 @@ export class ExpenseCategoriesService {
       }
     }
 
+    // A new category's walletId must be one of the owner's wallets:
+    // otherwise expense_categories_wallet_fk would pin someone else's
+    // wallet, which they could then no longer delete. Checked for the whole
+    // batch before any write, like the checks above.
+    const newWalletIds = new Set(
+      incoming
+        .filter(
+          (item) =>
+            !item.deleted &&
+            (item.id?.startsWith('new_') || !existingIds.has(item.id)) &&
+            !!item.walletId,
+        )
+        .map((item) => item.walletId),
+    );
+    for (const walletId of newWalletIds) {
+      await assertOwnedWallet(this.walletRepo, walletId, owner.id);
+    }
+
     const noneCategory = await this.categoryRepo.findOne({
       where: { code: 'NONE' },
     });
@@ -391,6 +413,11 @@ export class ExpenseCategoriesService {
     dto: CreateExpenseCategoryRequestDto,
   ): Promise<ExpenseCategoryBase> {
     await this.assertCanCreateCategory(userId, !!dto.isIncome);
+    // Same rule as syncCategories: the wallet, when given, must be the
+    // user's own.
+    if (dto.walletId) {
+      await assertOwnedWallet(this.walletRepo, dto.walletId, userId);
+    }
 
     const category = this.categoryRepo.create({
       id: uuidv4(),
