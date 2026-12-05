@@ -21,13 +21,9 @@ import { applyPatch } from '../../common/apply-patch';
 
 const BUDGET_THRESHOLD_RATIO = 0.9;
 
-// What a budget has spent: only the budget owner's own expenses count.
-// Expenses are checked against the budget's owner when they're linked to
-// it (see LinkedIdsService), but filtering here as well keeps someone
-// else's expense, such as a row linked before that check existed, from
-// inflating the total or triggering the owner's threshold warning.
-// Correlated with the outer query's `budget` alias; only used through
-// BudgetsService.findWithSpent.
+// What a budget has spent: only its owner's expenses count, so a row
+// linked before LinkedIdsService existed can't inflate it. Correlated with
+// the outer `budget` alias; used only through BudgetsService.findWithSpent.
 const spentSubQuery = (
   subQuery: SelectQueryBuilder<ObjectLiteral>,
 ): SelectQueryBuilder<ObjectLiteral> =>
@@ -162,12 +158,9 @@ export class BudgetsService {
   }
 
   /**
-   * Every editable field is assigned individually — no `Object.assign`/
-   * `repository.merge(budget, { ...dto })` — so only what's explicitly
-   * listed here can ever change, regardless of what UpdateBudgetDto's
-   * shape is today or gains later. `ownerId`, `id` and `isActive` are
-   * deliberately absent: ownership never changes through this endpoint,
-   * and `isActive` only ever changes through pause()/resume() below.
+   * Only the fields passed to applyPatch can change. `ownerId`, `id` and
+   * `isActive` are left out on purpose: `isActive` changes only through
+   * pause()/resume().
    */
   async update(
     id: string,
@@ -247,15 +240,9 @@ export class BudgetsService {
     return toBudgetBase(reloaded, spent);
   }
 
-  // Pause / resume mirror RecurringTransactionsService.stop/resume exactly
-  // — a paused budget is simply skipped by renewExpiredBudgets (see its
-  // query below) and by checkThreshold, so it stops auto-renewing into a
-  // new period and stops generating threshold warnings, without touching
-  // its current period, its already-tracked spend, or any historical data.
-  // Resuming just flips the flag back; the next list read's
-  // renewExpiredBudgets call picks it up and renews it if its period has
-  // since expired, the same lazy-catch-up pattern used everywhere else in
-  // this app.
+  // A paused budget is skipped by renewExpiredBudgets and checkThreshold;
+  // its period and data are untouched. After resume, the next list read
+  // renews it if its period has expired.
   async pause(id: string, ownerId: string): Promise<void> {
     const budget = await this.findActiveFlagOrFail(id, ownerId);
     if (!budget.isActive) return;
@@ -489,11 +476,8 @@ export class BudgetsService {
   }
 
   /**
-   * Ownership + isActive check for pause()/resume() — unlike findOneOrFail
-   * above (needed everywhere a budget's full computed view, category/wallet
-   * joins and "spent" subquery included, is actually used), pausing or
-   * resuming only ever reads `isActive` before flipping it, so this skips
-   * all of that and selects just the three columns it needs.
+   * Ownership check for pause()/resume(), which only need `isActive`: a
+   * lighter query than findOneOrFail (no joins, no spent subquery).
    */
   private async findActiveFlagOrFail(
     id: string,

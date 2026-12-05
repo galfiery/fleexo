@@ -193,14 +193,9 @@ export class ExpensesService {
       owner.currencyId,
     );
 
-    // Built from an explicit allowlist, not `...dto` — a create request
-    // must never be able to set `id` (or any other column not named here).
-    // Spreading the raw body previously let a client send `id:
-    // <someone-else's-expense-id>`; TypeORM's save() then issues an UPDATE
-    // instead of an INSERT for a primary key that already exists, silently
-    // hijacking/overwriting that row. `ownerId` and `groupId` never come
-    // from the body for the same reason: only from the authenticated user,
-    // or from the groupContext the caller has already validated.
+    // An explicit allowlist, never `...dto`: a client-sent `id` would turn
+    // save() into an UPDATE of someone else's row. `ownerId` and `groupId`
+    // come only from the authenticated user or the validated groupContext.
     const expense = this.expensesRepo.create({
       id: uuidv4(),
       description: dto.description,
@@ -242,12 +237,8 @@ export class ExpensesService {
       current: expense,
     });
 
-    // currencyId is resolved through CurrenciesService.resolveCurrencyId
-    // rather than assigned directly — expenses.currency_id is a required
-    // (NOT NULL) FK to currencies.id, and the client can send it as
-    // `''`/`null` before the logged-in user's own currency has finished
-    // loading (see that method's own comment). This is what produced the
-    // production ER_NO_REFERENCED_ROW_2 error on expense_currency_fk.
+    // Resolved, not assigned: the client may send ''/null before its
+    // currency has loaded, and currency_id is a NOT NULL FK.
     if (dto.currencyId !== undefined) {
       expense.currencyId = await this.currenciesService.resolveCurrencyId(
         dto.currencyId,
@@ -255,10 +246,8 @@ export class ExpensesService {
       );
     }
 
-    // Only the fields listed here are read, never the whole body: copying
-    // every property once let a stray `ownerId` reach expenses.owner_id
-    // (production ER_NO_REFERENCED_ROW_2 on expense_owner_fk). Ownership
-    // only ever comes from the authenticated user via getExpenseOrFail.
+    // Only the listed fields are read, never the whole body: ownership
+    // comes from the authenticated user via getExpenseOrFail.
     applyPatch(expense, dto, {
       description: 'value',
       amount: 'required',

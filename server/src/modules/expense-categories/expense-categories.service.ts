@@ -82,12 +82,9 @@ export class ExpenseCategoriesService {
     return lockedIds.has(category.id);
   }
 
-  // Guards every place a category gets attached to a transaction (new
-  // expense/income, or an existing one being re-pointed at a different
-  // category): on top of OwnershipService.assertCategoryOwned, a locked
-  // category can't be
-  // used going forward, even though the transactions it already backs are
-  // left untouched.
+  // For a category being attached to a transaction: on top of
+  // OwnershipService.assertCategoryOwned, a locked category can't be used
+  // going forward (transactions it already backs are left untouched).
   async assertCategoryUsable(
     categoryId: string | null | undefined,
     userId: string,
