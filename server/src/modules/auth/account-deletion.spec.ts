@@ -1,5 +1,6 @@
 import { Group } from '../groups/entities/groups.entity';
 import { GroupHasUsers } from '../group-has-users/entities/group-has-users.entity';
+import { GroupInvite } from '../group-invites/entities/group-invite.entity';
 import { User } from '../users/entities/users.entity';
 import { deleteAccountData } from './account-deletion';
 
@@ -71,5 +72,15 @@ describe('deleteAccountData', () => {
         isActive: false,
       }),
     );
+  });
+
+  it('removes the invites the user created', async () => {
+    const { manager } = setup({ shared: false });
+
+    await deleteAccountData(manager, 'user-1');
+
+    expect(manager.delete).toHaveBeenCalledWith(GroupInvite, {
+      createdBy: 'user-1',
+    });
   });
 });

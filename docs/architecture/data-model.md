@@ -38,6 +38,7 @@ erDiagram
     users ||--o{ expense_categories : "owns (custom)"
     users ||--o{ groups : owns
     users ||--o{ group_has_users : "member of"
+    users ||--o{ group_invites : creates
     users ||--o{ expense_has_users : "shares"
     users ||--o| subscriptions : has
     users ||--o{ notifications : receives
@@ -45,6 +46,7 @@ erDiagram
     users }o--|| currencies : "default currency"
 
     groups ||--o{ group_has_users : has
+    groups ||--o{ group_invites : has
     groups ||--o{ expenses : contains
     groups ||--o{ recurring_transactions : contains
     groups }o--|| currencies : uses
@@ -169,11 +171,12 @@ erDiagram
 
 ### Groups
 
-| Table               | Purpose                                                                 |
-| ------------------- | ----------------------------------------------------------------------- |
-| `groups`            | Shared group with one owner and its own currency                        |
-| `group_has_users`   | Group members. Join order decides who inherits ownership                |
-| `expense_has_users` | Participants of a group expense. The amount is split equally among them |
+| Table               | Purpose                                                                                                                |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `groups`            | Shared group with one owner and its own currency                                                                       |
+| `group_has_users`   | Group members, one row per (group, user). Join order decides who inherits ownership                                    |
+| `group_invites`     | Single-use invite links: SHA-256 of the token and expiry. Deleted once used or revoked, cascade-deleted with the group |
+| `expense_has_users` | Participants of a group expense. The amount is split equally among them                                                |
 
 ### Accounts and security
 

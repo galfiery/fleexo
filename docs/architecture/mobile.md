@@ -53,7 +53,7 @@ flowchart TD
     root --> auth["(auth)<br/>only when logged out"]
     root --> tabs["(tabs)<br/>only when logged in"]
     root --> reset[reset-password]
-    root --> invite["invite/[groupId]"]
+    root --> invite["invite/[token]"]
 
     auth --> login & register & verify[verify-email] & forgot[forgot-password]
 
@@ -65,7 +65,7 @@ flowchart TD
 ```
 
 - `(auth)` and `(tabs)` are wrapped in `Stack.Protected`, guarded by `isLoggedIn` from the auth store. Logging in or out switches between them automatically.
-- `reset-password` and `invite/[groupId]` are reachable in both states, because they are opened from deep links.
+- `reset-password` and `invite/[token]` are reachable in both states, because they are opened from deep links.
 - Deep links: the custom scheme `fleexo://` and Android app links on `https://fleexo.app/invite` and `/reset-password`. The server serves `/.well-known/apple-app-site-association` and `assetlinks.json` for iOS universal links and Android app links.
 
 ## App startup
@@ -131,7 +131,7 @@ The auth store registers its handlers with `configureApiAuth()` so that `api.ts`
 | `useRegisterStore`                        | Registration data between the form and the verification code screen | No                               |
 | `useSubscriptionStore`                    | Premium state from RevenueCat and from the server                   | No                               |
 | `usePaywallStore`                         | Paywall visibility                                                  | No                               |
-| `usePendingInviteStore`                   | Group invite received while logged out                              | No                               |
+| `usePendingInviteStore`                   | Group invite token received while logged out                        | No                               |
 | `useGroupsStore`, `useGroupExpensesStore` | Group screen state                                                  | No                               |
 | `useExpensesOverviewStore`                | Statistics filters                                                  | No                               |
 | `useTheme`                                | Light or dark theme                                                 | `AsyncStorage`                   |

@@ -8,7 +8,7 @@ export default function InviteLayout() {
         animation: "fade",
       }}
     >
-      <Stack.Screen name="[groupId]" />
+      <Stack.Screen name="[token]" />
     </Stack>
   );
 }

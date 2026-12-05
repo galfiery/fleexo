@@ -583,6 +583,18 @@ export default {
         title: "Fleexo group invitation",
         message:
           "Hi, I'm inviting you to join my group on Fleexo. Click the link to join!",
+        expiryNote: "The link works once and expires in 7 days.",
+      },
+      invite: {
+        revokeLinks: "Disable invite links",
+        revokeTitle: "Disable invite links",
+        revokeMessage:
+          "Every invite link already shared for this group will stop working. You can share new ones afterwards.",
+        revokeConfirm: "Disable",
+        revokeSuccess: "Invite links disabled",
+        joining: "Joining group…",
+        invalid:
+          "This invite is invalid, has expired or has already been used. Ask for a new link.",
       },
     },
     downloadAnalytics: {

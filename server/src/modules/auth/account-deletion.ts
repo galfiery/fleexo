@@ -17,6 +17,7 @@ import { ExpenseCategory } from '../expense-categories/entities/expense-category
 import { ExpenseHasUsers } from '../expense-has-users/entities/expense-has-users.entity';
 import { Expense } from '../expenses/entities/expense.entity';
 import { GroupHasUsers } from '../group-has-users/entities/group-has-users.entity';
+import { GroupInvite } from '../group-invites/entities/group-invite.entity';
 import { Group } from '../groups/entities/groups.entity';
 import { Notification } from '../notifications/entities/notification.entity';
 import { RecurringTransaction } from '../recurring-transactions/entities/recurring-transaction.entity';
@@ -54,6 +55,7 @@ export async function deleteAccountData(
       await findIds(manager, Expense, { groupId: In(abandonedGroupIds) }),
     );
     await manager.delete(GroupHasUsers, { groupId: In(abandonedGroupIds) });
+    await manager.delete(GroupInvite, { groupId: In(abandonedGroupIds) });
     await manager.delete(Group, { id: In(abandonedGroupIds) });
   }
 
@@ -62,6 +64,8 @@ export async function deleteAccountData(
     await findIds(manager, Expense, { ownerId: userId, groupId: IsNull() }),
   );
   await manager.delete(GroupHasUsers, { userId });
+  // Links the user shared stop working.
+  await manager.delete(GroupInvite, { createdBy: userId });
 
   await deleteBudgets(manager, userId);
   await deleteCategories(manager, userId);

@@ -590,6 +590,18 @@ export default {
         title: "Invito al gruppo Fleexo",
         message:
           "Ciao, ti invito a unirti al mio gruppo su Fleexo. Clicca sul link per unirti!",
+        expiryNote: "Il link funziona una sola volta e scade tra 7 giorni.",
+      },
+      invite: {
+        revokeLinks: "Disattiva i link di invito",
+        revokeTitle: "Disattiva i link di invito",
+        revokeMessage:
+          "Tutti i link di invito già condivisi per questo gruppo smetteranno di funzionare. Potrai condividerne di nuovi in seguito.",
+        revokeConfirm: "Disattiva",
+        revokeSuccess: "Link di invito disattivati",
+        joining: "Accesso al gruppo…",
+        invalid:
+          "Questo invito non è valido, è scaduto o è già stato usato. Chiedi un nuovo link.",
       },
     },
     downloadAnalytics: {

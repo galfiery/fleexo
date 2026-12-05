@@ -8,9 +8,14 @@ import {
   JoinColumn,
   CreateDateColumn,
   UpdateDateColumn,
+  Index,
 } from 'typeorm';
 
+/** One row per (group, user): enforced by a unique index. */
 @Entity({ name: 'group_has_users' })
+@Index('group_has_users_group_user_unique', ['groupId', 'userId'], {
+  unique: true,
+})
 export class GroupHasUsers {
   @PrimaryColumn({ type: 'char', length: 36 })
   id: string;

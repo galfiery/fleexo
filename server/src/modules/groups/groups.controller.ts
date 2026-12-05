@@ -15,6 +15,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../users/entities/users.entity';
 import type { CreateGroupRequestDto } from './dto/create-group.dto';
 import type { UpdateGroupRequestDto } from './dto/update-group.dto';
+import type { AcceptGroupInviteRequestDto } from './dto/accept-group-invite.dto';
 import {
   CreateExpenseGroupRequestDto,
   UpdateExpenseGroupRequestDto,
@@ -29,6 +30,16 @@ export class GroupsController {
   @Post()
   create(@CurrentUser() user: User, @Body() dto: CreateGroupRequestDto) {
     return this.groupsService.createGroup(dto, user.id);
+  }
+
+  @Post('invites/accept')
+  acceptInvite(
+    @CurrentUser() user: User,
+    @Body() dto: AcceptGroupInviteRequestDto,
+  ) {
+    // No global ValidationPipe: a missing or malformed token is rejected by
+    // GroupInvitesService.findUsable with the same 404 as an unknown one.
+    return this.groupsService.acceptInvite(dto?.token, user.id);
   }
 
   @Get('overview')
@@ -89,9 +100,14 @@ export class GroupsController {
     return this.groupsService.createExpenseGroup(groupId, dto, user.id);
   }
 
-  @Post(':id/invite')
-  async inviteUser(@CurrentUser() user: User, @Param('id') groupId: string) {
-    return this.groupsService.inviteUserToGroup(groupId, user.id);
+  @Post(':groupId/invites')
+  createInvite(@CurrentUser() user: User, @Param('groupId') groupId: string) {
+    return this.groupsService.createInvite(groupId, user.id);
+  }
+
+  @Delete(':groupId/invites')
+  revokeInvites(@CurrentUser() user: User, @Param('groupId') groupId: string) {
+    return this.groupsService.revokeInvites(groupId, user.id);
   }
 
   @Post(':groupId/leave')
