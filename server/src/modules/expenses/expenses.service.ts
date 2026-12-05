@@ -177,7 +177,10 @@ export class ExpensesService {
       throw new UnauthorizedException('User not found');
     }
 
-    await this.expenseCategoriesService.assertCategoryUsable(dto.categoryId);
+    await this.expenseCategoriesService.assertCategoryUsable(
+      dto.categoryId,
+      userId,
+    );
 
     // A client-supplied currencyId is honored when it resolves to a real
     // currency; blank/omitted falls back to the owner's own currency (see
@@ -235,7 +238,10 @@ export class ExpensesService {
     // other field of a transaction that already sits on a (now) locked
     // category must keep working; only *newly associating* one is blocked.
     if (dto.categoryId && dto.categoryId !== expense.categoryId) {
-      await this.expenseCategoriesService.assertCategoryUsable(dto.categoryId);
+      await this.expenseCategoriesService.assertCategoryUsable(
+        dto.categoryId,
+        userId,
+      );
     }
 
     // currencyId is resolved through CurrenciesService.resolveCurrencyId

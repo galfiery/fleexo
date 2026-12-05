@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ExpenseCategoriesService } from './expense-categories.service';
 
 describe('ExpenseCategoriesService', () => {
@@ -64,9 +64,9 @@ describe('ExpenseCategoriesService', () => {
       categoryRepo.find.mockResolvedValue([income]);
       subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
 
-      await expect(service.assertCategoryUsable('cat-income')).rejects.toThrow(
-        ForbiddenException,
-      );
+      await expect(
+        service.assertCategoryUsable('cat-income', 'user-1'),
+      ).rejects.toThrow(ForbiddenException);
     });
 
     it("allows a user's only (first) expense category — the free one — even when not Premium", async () => {
@@ -77,7 +77,7 @@ describe('ExpenseCategoriesService', () => {
       subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
 
       await expect(
-        service.assertCategoryUsable('cat-1'),
+        service.assertCategoryUsable('cat-1', 'user-1'),
       ).resolves.toBeUndefined();
     });
 
@@ -94,13 +94,13 @@ describe('ExpenseCategoriesService', () => {
 
       categoryRepo.findOne.mockResolvedValue(first);
       await expect(
-        service.assertCategoryUsable('cat-1'),
+        service.assertCategoryUsable('cat-1', 'user-1'),
       ).resolves.toBeUndefined();
 
       categoryRepo.findOne.mockResolvedValue(second);
-      await expect(service.assertCategoryUsable('cat-2')).rejects.toThrow(
-        ForbiddenException,
-      );
+      await expect(
+        service.assertCategoryUsable('cat-2', 'user-1'),
+      ).rejects.toThrow(ForbiddenException);
     });
 
     it('allows any number of expense categories while the owner is Premium', async () => {
@@ -111,7 +111,7 @@ describe('ExpenseCategoriesService', () => {
       subscriptionsService.getCurrentPlan.mockResolvedValue('PREMIUM');
 
       await expect(
-        service.assertCategoryUsable('cat-2'),
+        service.assertCategoryUsable('cat-2', 'user-1'),
       ).resolves.toBeUndefined();
     });
 
@@ -123,10 +123,50 @@ describe('ExpenseCategoriesService', () => {
       subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
 
       await expect(
-        service.assertCategoryUsable('cat-3'),
+        service.assertCategoryUsable('cat-3', 'user-1'),
       ).resolves.toBeUndefined();
       expect(subscriptionsService.getCurrentPlan).not.toHaveBeenCalled();
     });
+
+    it('only looks up a category owned by the user or a system one', async () => {
+      const { service, categoryRepo } = buildService();
+      categoryRepo.findOne.mockResolvedValue(cat({ id: 'cat-1' }));
+
+      await service.assertCategoryUsable('cat-1', 'user-1');
+
+      expect(categoryRepo.findOne).toHaveBeenCalledWith({
+        where: [
+          { id: 'cat-1', ownerId: 'user-1' },
+          {
+            id: 'cat-1',
+            ownerId: expect.objectContaining({ _type: 'isNull' }),
+          },
+        ],
+      });
+    });
+
+    it("rejects another user's category as not found", async () => {
+      const { service, categoryRepo, subscriptionsService } = buildService();
+      // Scoped query: another user's category doesn't come back.
+      categoryRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.assertCategoryUsable('someone-elses-cat', 'user-1'),
+      ).rejects.toThrow(NotFoundException);
+      expect(subscriptionsService.getCurrentPlan).not.toHaveBeenCalled();
+    });
+
+    it.each([undefined, null, ''])(
+      'rejects a blank category id (%p) without querying',
+      async (blank) => {
+        const { service, categoryRepo } = buildService();
+
+        await expect(
+          service.assertCategoryUsable(blank as any, 'user-1'),
+        ).rejects.toThrow(NotFoundException);
+        expect(categoryRepo.findOne).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('createCategory', () => {

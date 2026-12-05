@@ -112,6 +112,21 @@ export class BudgetsService {
     );
   }
 
+  // Guards every place a budget id from a request body gets attached to
+  // another row (expense, recurring transaction). Someone else's budget is
+  // reported as not found — not forbidden like findOneOrFail below — so
+  // the id can't be used to probe for other users' budgets. A blank id is
+  // rejected before querying: a where with `id: undefined` drops the
+  // condition and would match any budget.
+  async assertOwnedBudget(budgetId: string, ownerId: string): Promise<void> {
+    const exists =
+      !!budgetId &&
+      (await this.budgetRepository.exists({
+        where: { id: budgetId, ownerId },
+      }));
+    if (!exists) throw new NotFoundException(`Budget ${budgetId} not found`);
+  }
+
   async findExpensesByBudget(
     budgetId: string,
     ownerId: string,

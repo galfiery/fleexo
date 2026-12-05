@@ -136,7 +136,7 @@ describe('ExpensesService', () => {
 
       expect(
         expenseCategoriesService.assertCategoryUsable,
-      ).toHaveBeenCalledWith('cat-income-locked');
+      ).toHaveBeenCalledWith('cat-income-locked', 'user-1');
       expect(expensesRepo.save).not.toHaveBeenCalled();
     });
 
@@ -199,7 +199,7 @@ describe('ExpensesService', () => {
 
       expect(
         expenseCategoriesService.assertCategoryUsable,
-      ).toHaveBeenCalledWith('cat-income-locked');
+      ).toHaveBeenCalledWith('cat-income-locked', 'user-1');
     });
   });
 
@@ -657,7 +657,7 @@ describe('ExpensesService', () => {
       expect(saved.ownerId).toBe('real-owner-uuid');
       expect(
         expenseCategoriesService.assertCategoryUsable,
-      ).toHaveBeenCalledWith('cat-transport');
+      ).toHaveBeenCalledWith('cat-transport', 'real-owner-uuid');
     });
 
     it('updates only the description, leaving owner_id untouched', async () => {

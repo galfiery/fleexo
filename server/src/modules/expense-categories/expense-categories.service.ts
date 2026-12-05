@@ -2,6 +2,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
@@ -82,13 +83,28 @@ export class ExpenseCategoriesService {
 
   // Guards every place a category gets attached to a transaction (new
   // expense/income, or an existing one being re-pointed at a different
-  // category) — a locked category can't be used going forward, even
-  // though the transactions it already backs are left untouched.
-  async assertCategoryUsable(categoryId: string): Promise<void> {
-    const category = await this.categoryRepo.findOne({
-      where: { id: categoryId },
-    });
-    if (!category) return; // not this method's job — the caller's own FK/lookup handles a missing category
+  // category). The category must be a system one (no owner) or belong to
+  // `userId`: anyone else's is reported as not found, so the id can't be
+  // used to attach or probe other users' categories. A locked category
+  // can't be used going forward either, even though the transactions it
+  // already backs are left untouched.
+  async assertCategoryUsable(
+    categoryId: string,
+    userId: string,
+  ): Promise<void> {
+    // A blank id is rejected before querying: findOne with `id: undefined`
+    // drops the condition and would match an arbitrary row.
+    const category = categoryId
+      ? await this.categoryRepo.findOne({
+          where: [
+            { id: categoryId, ownerId: userId },
+            { id: categoryId, ownerId: IsNull() },
+          ],
+        })
+      : null;
+    if (!category) {
+      throw new NotFoundException('Category not found');
+    }
 
     if (await this.isCategoryLocked(category)) {
       const kind = this.kindOf(category.isIncome);
