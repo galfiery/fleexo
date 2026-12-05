@@ -53,6 +53,8 @@ Every feature module follows the same structure:
 | `subscriptions`          | `/subscriptions`          | Premium plan: RevenueCat webhook, reconcile, current plan, Premium guard                                                                 |
 | `mail`                   | none                      | Transactional emails through Nodemailer (internal)                                                                                       |
 | `feedback`               | `/feedback`               | User feedback, forwarded by email                                                                                                        |
+| `ownership`              | none                      | Checks that a wallet, budget or category id belongs to the user (internal)                                                               |
+| `linked-ids`             | none                      | Checks every category, wallet and budget id a request body links to a row, on create and update (internal)                               |
 
 ### Dependencies between modules
 
@@ -61,15 +63,16 @@ Arrows point from a module to the modules it imports. Internal-only modules are 
 ```mermaid
 flowchart TD
     auth --> users & wallets & expenses & groups & expenseCategories[expense-categories] & mail & subscriptions
-    groups --> users & groupHasUsers(group-has-users) & expenses & expenseHasUsers(expense-has-users) & currencies & notifications
-    expenses --> expenseHasUsers & users & recurring[recurring-transactions] & expenseCategories & notifications & currencies & budgets
+    groups --> users & groupHasUsers(group-has-users) & expenses & expenseHasUsers(expense-has-users) & currencies & notifications & linkedIds(linked-ids)
+    expenses --> expenseHasUsers & users & recurring[recurring-transactions] & linkedIds & notifications & currencies & budgets
     budgets -. forwardRef .-> expenses
-    budgets --> users & wallets & notifications
-    recurring --> groupHasUsers & subscriptions & notifications & currencies
+    budgets --> users & wallets & notifications & linkedIds
+    recurring --> groupHasUsers & subscriptions & notifications & currencies & linkedIds
     overview[expenses-overview] --> expenses & users & fileExport(file-export) & subscriptions
     wallets --> users & expenses & subscriptions
     userSettings[user-settings] --> users & subscriptions
-    expenseCategories --> subscriptions
+    linkedIds --> ownership(ownership) & expenseCategories
+    expenseCategories --> subscriptions & ownership
     subscriptions --> notifications & users
     users --> currencies
     feedback --> mail
@@ -93,7 +96,7 @@ flowchart LR
 
 - **CORS** is open to any origin, since the only client is the mobile app.
 - **Validation**: there is no global `ValidationPipe`. Services check their input and ownership explicitly and throw Nest HTTP exceptions (`NotFoundException`, `ForbiddenException`, ...).
-- **Ownership**: every query is scoped by the authenticated user's id (`ownerId`, group membership). Resources the user cannot access answer `404` or `403`. Ids that a request body links to another row (`categoryId`, `walletId`, `budgetId`) are checked the same way before saving, through one helper, `assertLinkedIdsOwned` (`src/common/linked-ids.ts`). On create it always checks the category and checks wallet and budget when present; on update it checks only the ids that change. It delegates to `ExpenseCategoriesService.assertCategoryOwned` / `assertCategoryUsable`, `assertOwnedWallet` (`wallets/wallet-ownership.ts`) and `assertOwnedBudget` (`budgets/budget-ownership.ts`). Someone else's id answers `404`. A category is checked by owner only, not by wallet: the owner's categories and system ones (`ownerId` null) are usable in any of the owner's wallets. The last two are plain functions over the repository, so modules can use them without importing `WalletsModule` or `BudgetsModule`, which would create a circular dependency.
+- **Ownership**: every query is scoped by the authenticated user's id (`ownerId`, group membership). Resources the user cannot access answer `404` or `403`. Ids that a request body links to another row (`categoryId`, `walletId`, `budgetId`) are checked the same way before saving, through `LinkedIdsService.assertOwned` (`linked-ids` module). On create it always checks the category and checks wallet and budget when present; on update it checks only the ids that change. Transactions (expenses, group expenses, recurring templates) need a usable category (`ExpenseCategoriesService.assertCategoryUsable`, which adds the Premium lock); budgets only an owned one. The row checks themselves live in `OwnershipService` (`ownership` module): `assertWalletOwned`, `assertBudgetOwned`, `assertCategoryOwned`. Someone else's id answers `404` with a generic message that never echoes the id. A category is checked by owner only, not by wallet: the owner's categories and system ones (`ownerId` null) are usable in any of the owner's wallets. `ownership` only registers repositories and imports no domain module, so any module can use it without creating a circular dependency; `linked-ids` is a separate module because it also needs `expense-categories`, which itself uses `ownership`.
 
 ## Authentication
 

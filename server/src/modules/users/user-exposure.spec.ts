@@ -57,7 +57,7 @@ describe('user data exposed in API responses', () => {
       {} as any, // notificationsService
       {} as any, // groupInvitesService
       {} as any, // dataSource
-      {} as any, // expenseCategoriesService
+      {} as any, // linkedIdsService
     );
 
     it('created group', async () => {

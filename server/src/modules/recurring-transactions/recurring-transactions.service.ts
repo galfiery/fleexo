@@ -22,13 +22,7 @@ import { SubscriptionPlan } from '../subscriptions/dto/subscription.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
 import { CurrenciesService } from '../currencies/currencies.service';
-import { ExpenseCategoriesService } from '../expense-categories/expense-categories.service';
-import { Wallet } from '../wallets/entities/wallet.entity';
-import { Budget } from '../budgets/entities/budget.entity';
-import {
-  assertLinkedIdsOwned,
-  LinkedIdsCheckers,
-} from '../../common/linked-ids';
+import { LinkedIdsService } from '../linked-ids/linked-ids.service';
 import { isDuplicateKeyError } from '../../common/database-errors';
 
 // Safety cap on how many missed occurrences a single lazy catch-up will
@@ -99,20 +93,8 @@ export class RecurringTransactionsService {
     private readonly subscriptionsService: SubscriptionsService,
     private readonly notificationsService: NotificationsService,
     private readonly currenciesService: CurrenciesService,
-    private readonly expenseCategoriesService: ExpenseCategoriesService,
-    @InjectRepository(Wallet)
-    private readonly walletsRepo: Repository<Wallet>,
-    @InjectRepository(Budget)
-    private readonly budgetsRepo: Repository<Budget>,
+    private readonly linkedIdsService: LinkedIdsService,
   ) {}
-
-  private linkedIdsCheckers(): LinkedIdsCheckers {
-    return {
-      categories: this.expenseCategoriesService,
-      walletRepo: this.walletsRepo,
-      budgetRepo: this.budgetsRepo,
-    };
-  }
 
   async create(
     ownerId: string,
@@ -129,7 +111,7 @@ export class RecurringTransactionsService {
 
     // Every occurrence copies these ids onto a real expense, so they're
     // held to the same rules as ExpensesService.createExpense.
-    await assertLinkedIdsOwned(this.linkedIdsCheckers(), dto, ownerId, {
+    await this.linkedIdsService.assertOwned(dto, ownerId, {
       category: 'usable',
     });
 
@@ -209,7 +191,7 @@ export class RecurringTransactionsService {
     // (they're independent rows, not derived live from this template).
     const reanchoredDate = dto.date ? atUtcNoon(dto.date) : undefined;
 
-    await assertLinkedIdsOwned(this.linkedIdsCheckers(), dto, ownerId, {
+    await this.linkedIdsService.assertOwned(dto, ownerId, {
       category: 'usable',
       current: row,
     });

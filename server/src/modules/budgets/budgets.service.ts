@@ -16,18 +16,13 @@ import { ExpenseBase } from '../expenses/dto/expense.dto';
 import { UsersService } from '../users/users.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
-import { ExpenseCategoriesService } from '../expense-categories/expense-categories.service';
-import { Wallet } from '../wallets/entities/wallet.entity';
-import {
-  assertLinkedIdsOwned,
-  LinkedIdsCheckers,
-} from '../../common/linked-ids';
+import { LinkedIdsService } from '../linked-ids/linked-ids.service';
 
 const BUDGET_THRESHOLD_RATIO = 0.9;
 
 // What a budget has spent: only the budget owner's own expenses count.
 // Expenses are checked against the budget's owner when they're linked to
-// it (see assertOwnedBudget), but filtering here as well keeps someone
+// it (see LinkedIdsService), but filtering here as well keeps someone
 // else's expense, such as a row linked before that check existed, from
 // inflating the total or triggering the owner's threshold warning.
 // Correlated with the outer query's `budget` alias.
@@ -98,18 +93,8 @@ export class BudgetsService {
     private readonly expensesService: ExpensesService,
     private readonly usersService: UsersService,
     private readonly notificationsService: NotificationsService,
-    private readonly expenseCategoriesService: ExpenseCategoriesService,
-    @InjectRepository(Wallet)
-    private readonly walletsRepo: Repository<Wallet>,
+    private readonly linkedIdsService: LinkedIdsService,
   ) {}
-
-  // A budget links to a category and a wallet, never to another budget.
-  private linkedIdsCheckers(): LinkedIdsCheckers {
-    return {
-      categories: this.expenseCategoriesService,
-      walletRepo: this.walletsRepo,
-    };
-  }
 
   async findAllByUserAndWallet(
     ownerId: string,
@@ -148,7 +133,7 @@ export class BudgetsService {
   async create(ownerId: string, dto: CreateBudgetDto): Promise<boolean> {
     // A budget is never a transaction, so only ownership is checked, not
     // the Premium category lock.
-    await assertLinkedIdsOwned(this.linkedIdsCheckers(), dto, ownerId, {
+    await this.linkedIdsService.assertOwned(dto, ownerId, {
       category: 'owned',
     });
 
@@ -196,7 +181,7 @@ export class BudgetsService {
   ): Promise<BudgetBase> {
     const { budget } = await this.findOneOrFail(id, ownerId);
 
-    await assertLinkedIdsOwned(this.linkedIdsCheckers(), dto, ownerId, {
+    await this.linkedIdsService.assertOwned(dto, ownerId, {
       category: 'owned',
       current: budget,
     });

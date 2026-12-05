@@ -1,6 +1,8 @@
 import { NotFoundException } from '@nestjs/common';
 import { BudgetsService } from './budgets.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
+import { LinkedIdsService } from '../linked-ids/linked-ids.service';
+import { OwnershipService } from '../ownership/ownership.service';
 
 function buildService(overrides: { budget?: any; spentTotal?: string } = {}) {
   const budget = overrides.budget ?? {
@@ -43,18 +45,26 @@ function buildService(overrides: { budget?: any; spentTotal?: string } = {}) {
 
   // Ownership lookups: every category/wallet id belongs to the caller
   // unless a test says otherwise.
-  const expenseCategoriesService: any = {
-    assertCategoryOwned: jest.fn().mockResolvedValue(undefined),
-  };
   const walletsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
+  // `any` so tests can reach the spied method's jest mock API.
+  const ownershipService: any = new OwnershipService(
+    walletsRepo,
+    {} as any,
+    {} as any,
+  );
+  jest
+    .spyOn(ownershipService, 'assertCategoryOwned')
+    .mockResolvedValue({} as any);
+  // A budget's category is only checked for ownership, never through
+  // ExpenseCategoriesService's Premium lock.
+  const linkedIdsService = new LinkedIdsService(ownershipService, {} as any);
 
   const service = new BudgetsService(
     budgetRepository,
     expensesService,
     usersService,
     notificationsService,
-    expenseCategoriesService,
-    walletsRepo,
+    linkedIdsService,
   );
 
   return {
@@ -63,7 +73,7 @@ function buildService(overrides: { budget?: any; spentTotal?: string } = {}) {
     spentQueryBuilder,
     usersService,
     notificationsService,
-    expenseCategoriesService,
+    ownershipService,
     walletsRepo,
   };
 }
@@ -187,18 +197,26 @@ function buildManagementService(budget: any) {
 
   // Ownership lookups: every category/wallet id belongs to the caller
   // unless a test says otherwise.
-  const expenseCategoriesService: any = {
-    assertCategoryOwned: jest.fn().mockResolvedValue(undefined),
-  };
   const walletsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
+  // `any` so tests can reach the spied method's jest mock API.
+  const ownershipService: any = new OwnershipService(
+    walletsRepo,
+    {} as any,
+    {} as any,
+  );
+  jest
+    .spyOn(ownershipService, 'assertCategoryOwned')
+    .mockResolvedValue({} as any);
+  // A budget's category is only checked for ownership, never through
+  // ExpenseCategoriesService's Premium lock.
+  const linkedIdsService = new LinkedIdsService(ownershipService, {} as any);
 
   const service = new BudgetsService(
     budgetRepository,
     expensesService,
     usersService,
     notificationsService,
-    expenseCategoriesService,
-    walletsRepo,
+    linkedIdsService,
   );
 
   return {
@@ -206,7 +224,7 @@ function buildManagementService(budget: any) {
     budgetRepository,
     expensesService,
     queryBuilder,
-    expenseCategoriesService,
+    ownershipService,
     walletsRepo,
   };
 }
@@ -349,12 +367,12 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
     };
 
     it('checks category and wallet against the owner on create', async () => {
-      const { service, expenseCategoriesService, walletsRepo } =
+      const { service, ownershipService, walletsRepo } =
         buildManagementService(null);
 
       await service.create('user-1', createDto);
 
-      expect(expenseCategoriesService.assertCategoryOwned).toHaveBeenCalledWith(
+      expect(ownershipService.assertCategoryOwned).toHaveBeenCalledWith(
         'cat-housing',
         'user-1',
       );
@@ -364,14 +382,10 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
     });
 
     it("rejects someone else's category or wallet on create without saving", async () => {
-      const {
-        service,
-        budgetRepository,
-        expenseCategoriesService,
-        walletsRepo,
-      } = buildManagementService(null);
+      const { service, budgetRepository, ownershipService, walletsRepo } =
+        buildManagementService(null);
 
-      expenseCategoriesService.assertCategoryOwned.mockRejectedValueOnce(
+      ownershipService.assertCategoryOwned.mockRejectedValueOnce(
         new NotFoundException(),
       );
       await expect(
@@ -387,14 +401,10 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
     });
 
     it("rejects re-pointing a budget at someone else's category or wallet", async () => {
-      const {
-        service,
-        budgetRepository,
-        expenseCategoriesService,
-        walletsRepo,
-      } = buildManagementService({ ...baseBudget });
+      const { service, budgetRepository, ownershipService, walletsRepo } =
+        buildManagementService({ ...baseBudget });
 
-      expenseCategoriesService.assertCategoryOwned.mockRejectedValueOnce(
+      ownershipService.assertCategoryOwned.mockRejectedValueOnce(
         new NotFoundException(),
       );
       await expect(
@@ -414,12 +424,8 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
     });
 
     it('does not re-check a category or wallet that is not changing', async () => {
-      const {
-        service,
-        budgetRepository,
-        expenseCategoriesService,
-        walletsRepo,
-      } = buildManagementService({ ...baseBudget });
+      const { service, budgetRepository, ownershipService, walletsRepo } =
+        buildManagementService({ ...baseBudget });
 
       await service.update('budget-1', 'user-1', {
         categoryId: 'cat-food',
@@ -427,9 +433,7 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
         amount: 150,
       } as any);
 
-      expect(
-        expenseCategoriesService.assertCategoryOwned,
-      ).not.toHaveBeenCalled();
+      expect(ownershipService.assertCategoryOwned).not.toHaveBeenCalled();
       expect(walletsRepo.exists).not.toHaveBeenCalled();
       expect(budgetRepository.save).toHaveBeenCalled();
     });

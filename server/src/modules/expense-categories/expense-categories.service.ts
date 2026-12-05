@@ -2,7 +2,6 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
@@ -16,8 +15,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { User } from '../users/entities/users.entity';
 import { Expense } from '../expenses/entities/expense.entity';
 import { Budget } from '../budgets/entities/budget.entity';
-import { Wallet } from '../wallets/entities/wallet.entity';
-import { assertOwnedWallet } from '../wallets/wallet-ownership';
+import { OwnershipService } from '../ownership/ownership.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { SubscriptionPlan } from '../subscriptions/dto/subscription.dto';
 
@@ -42,8 +40,7 @@ export class ExpenseCategoriesService {
     @InjectRepository(Budget)
     private readonly budgetRepo: Repository<Budget>,
     private readonly subscriptionsService: SubscriptionsService,
-    @InjectRepository(Wallet)
-    private readonly walletRepo: Repository<Wallet>,
+    private readonly ownershipService: OwnershipService,
   ) {}
 
   private kindOf(isIncome?: boolean | null): CategoryKind {
@@ -85,43 +82,20 @@ export class ExpenseCategoriesService {
     return lockedIds.has(category.id);
   }
 
-  // Guards every place a category id from a request body gets attached to
-  // another row. The category must be a system one (no owner) or belong
-  // to `userId`: anyone else's is reported as not found, so the id can't
-  // be used to attach or probe other users' categories.
-  // The category's own walletId is deliberately not checked: an owner's
-  // categories (and system ones) can be used in any of that owner's
-  // wallets, not only the one they were created in.
-  async assertCategoryOwned(
-    categoryId: string | null | undefined,
-    userId: string,
-  ): Promise<ExpenseCategory> {
-    // A blank id is rejected before querying: findOne with `id: undefined`
-    // drops the condition and would match an arbitrary row.
-    const category = categoryId
-      ? await this.categoryRepo.findOne({
-          where: [
-            { id: categoryId, ownerId: userId },
-            { id: categoryId, ownerId: IsNull() },
-          ],
-        })
-      : null;
-    if (!category) {
-      throw new NotFoundException('Category not found');
-    }
-    return category;
-  }
-
   // Guards every place a category gets attached to a transaction (new
   // expense/income, or an existing one being re-pointed at a different
-  // category): on top of assertCategoryOwned, a locked category can't be
+  // category): on top of OwnershipService.assertCategoryOwned, a locked
+  // category can't be
   // used going forward, even though the transactions it already backs are
   // left untouched.
   async assertCategoryUsable(
     categoryId: string | null | undefined,
     userId: string,
   ): Promise<void> {
-    const category = await this.assertCategoryOwned(categoryId, userId);
+    const category = await this.ownershipService.assertCategoryOwned(
+      categoryId,
+      userId,
+    );
 
     if (await this.isCategoryLocked(category)) {
       const kind = this.kindOf(category.isIncome);
@@ -358,7 +332,7 @@ export class ExpenseCategoriesService {
         .map((item) => item.walletId),
     );
     for (const walletId of newWalletIds) {
-      await assertOwnedWallet(this.walletRepo, walletId, owner.id);
+      await this.ownershipService.assertWalletOwned(walletId, owner.id);
     }
 
     const noneCategory = await this.categoryRepo.findOne({
@@ -419,7 +393,7 @@ export class ExpenseCategoriesService {
     // Same rule as syncCategories: the wallet, when given, must be the
     // user's own.
     if (dto.walletId) {
-      await assertOwnedWallet(this.walletRepo, dto.walletId, userId);
+      await this.ownershipService.assertWalletOwned(dto.walletId, userId);
     }
 
     const category = this.categoryRepo.create({

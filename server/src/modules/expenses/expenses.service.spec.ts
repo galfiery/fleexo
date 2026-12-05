@@ -4,6 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ExpensesService } from './expenses.service';
+import { LinkedIdsService } from '../linked-ids/linked-ids.service';
+import { OwnershipService } from '../ownership/ownership.service';
 
 describe('ExpensesService', () => {
   function buildService() {
@@ -76,17 +78,20 @@ describe('ExpensesService', () => {
     const walletsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
     const budgetsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
 
+    const linkedIdsService = new LinkedIdsService(
+      new OwnershipService(walletsRepo, budgetsRepo, {} as any),
+      expenseCategoriesService,
+    );
+
     const service = new ExpensesService(
       expensesRepo,
       expenseHasUsersService,
       usersService,
       recurringTransactionsService,
-      expenseCategoriesService,
+      linkedIdsService,
       budgetsService,
       notificationsService,
       currenciesService,
-      walletsRepo,
-      budgetsRepo,
     );
 
     return {

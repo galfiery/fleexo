@@ -14,17 +14,11 @@ import { Expense } from './entities/expense.entity';
 import { ExpenseHasUsersService } from '../expense-has-users/expense-has-users.service';
 import { UsersService } from '../users/users.service';
 import { RecurringTransactionsService } from '../recurring-transactions/recurring-transactions.service';
-import { ExpenseCategoriesService } from '../expense-categories/expense-categories.service';
 import { BudgetsService } from '../budgets/budgets.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
 import { CurrenciesService } from '../currencies/currencies.service';
-import { Wallet } from '../wallets/entities/wallet.entity';
-import { Budget } from '../budgets/entities/budget.entity';
-import {
-  assertLinkedIdsOwned,
-  LinkedIdsCheckers,
-} from '../../common/linked-ids';
+import { LinkedIdsService } from '../linked-ids/linked-ids.service';
 
 import { CreateExpenseRequestDto } from './dto/create-expense.dto';
 import { UpdateExpenseRequestDto } from './dto/update-expense.dto';
@@ -38,24 +32,12 @@ export class ExpensesService {
     private readonly expenseHasUsersService: ExpenseHasUsersService,
     private readonly usersService: UsersService,
     private readonly recurringTransactionsService: RecurringTransactionsService,
-    private readonly expenseCategoriesService: ExpenseCategoriesService,
+    private readonly linkedIdsService: LinkedIdsService,
     @Inject(forwardRef(() => BudgetsService))
     private readonly budgetsService: BudgetsService,
     private readonly notificationsService: NotificationsService,
     private readonly currenciesService: CurrenciesService,
-    @InjectRepository(Wallet)
-    private readonly walletsRepo: Repository<Wallet>,
-    @InjectRepository(Budget)
-    private readonly budgetsRepo: Repository<Budget>,
   ) {}
-
-  private linkedIdsCheckers(): LinkedIdsCheckers {
-    return {
-      categories: this.expenseCategoriesService,
-      walletRepo: this.walletsRepo,
-      budgetRepo: this.budgetsRepo,
-    };
-  }
 
   async getExpenses(userId: string, walletId?: string): Promise<ExpenseBase[]> {
     // Lazy catch-up: same pattern as BudgetsService.renewExpiredBudgets —
@@ -198,7 +180,7 @@ export class ExpensesService {
     // Someone else's wallet or budget would otherwise get this expense
     // counted towards their budget (and trigger their threshold warning)
     // or pin their wallet through expenses_wallet_fk.
-    await assertLinkedIdsOwned(this.linkedIdsCheckers(), dto, userId, {
+    await this.linkedIdsService.assertOwned(dto, userId, {
       category: 'usable',
     });
 
@@ -254,7 +236,7 @@ export class ExpensesService {
   ): Promise<Expense> {
     const expense = await this.getExpenseOrFail(expenseId, userId);
 
-    await assertLinkedIdsOwned(this.linkedIdsCheckers(), dto, userId, {
+    await this.linkedIdsService.assertOwned(dto, userId, {
       category: 'usable',
       current: expense,
     });

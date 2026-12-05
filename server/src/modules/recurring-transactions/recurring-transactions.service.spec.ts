@@ -4,6 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { RecurringTransactionsService } from './recurring-transactions.service';
+import { LinkedIdsService } from '../linked-ids/linked-ids.service';
+import { OwnershipService } from '../ownership/ownership.service';
 
 describe('RecurringTransactionsService', () => {
   function buildService() {
@@ -84,9 +86,10 @@ describe('RecurringTransactionsService', () => {
       subscriptionsService,
       notificationsService,
       currenciesService,
-      expenseCategoriesService,
-      walletsRepo,
-      budgetsRepo,
+      new LinkedIdsService(
+        new OwnershipService(walletsRepo, budgetsRepo, {} as any),
+        expenseCategoriesService,
+      ),
     );
 
     return {

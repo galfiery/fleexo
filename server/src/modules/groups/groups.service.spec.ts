@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { GroupsService } from './groups.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
+import { LinkedIdsService } from '../linked-ids/linked-ids.service';
 
 function buildService(overrides: { group?: any } = {}) {
   const group = overrides.group ?? {
@@ -83,7 +84,8 @@ function buildService(overrides: { group?: any } = {}) {
     notificationsService,
     groupInvitesService,
     dataSource,
-    expenseCategoriesService,
+    // Group expenses only link a category, so OwnershipService is unused.
+    new LinkedIdsService({} as any, expenseCategoriesService),
   );
 
   return {

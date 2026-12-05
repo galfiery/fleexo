@@ -7,21 +7,20 @@ import { Currency } from '../currencies/entities/currency.entity';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ExpenseHasUserModule } from '../expense-has-users/expense-has-users.module';
 import { Wallet } from '../wallets/entities/wallet.entity';
-import { Budget } from '../budgets/entities/budget.entity';
 import { UsersModule } from '../users/users.module';
 import { RecurringTransactionsModule } from '../recurring-transactions/recurring-transactions.module';
-import { ExpenseCategoriesModule } from '../expense-categories/expense-categories.module';
+import { LinkedIdsModule } from '../linked-ids/linked-ids.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { BudgetsModule } from '../budgets/budgets.module';
 import { CurrenciesModule } from '../currencies/currencies.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Expense, Group, Currency, Wallet, Budget]),
+    TypeOrmModule.forFeature([Expense, Group, Currency, Wallet]),
     ExpenseHasUserModule,
     UsersModule,
     RecurringTransactionsModule,
-    ExpenseCategoriesModule,
+    LinkedIdsModule,
     NotificationsModule,
     CurrenciesModule,
     forwardRef(() => BudgetsModule),

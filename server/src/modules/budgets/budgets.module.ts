@@ -7,16 +7,15 @@ import { UsersModule } from '../users/users.module';
 import { WalletsModule } from '../wallets/wallets.module';
 import { ExpensesModule } from '../expenses/expenses.module';
 import { NotificationsModule } from '../notifications/notifications.module';
-import { ExpenseCategoriesModule } from '../expense-categories/expense-categories.module';
-import { Wallet } from '../wallets/entities/wallet.entity';
+import { LinkedIdsModule } from '../linked-ids/linked-ids.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Budget, Wallet]),
+    TypeOrmModule.forFeature([Budget]),
     UsersModule,
     forwardRef(() => WalletsModule),
     NotificationsModule,
-    ExpenseCategoriesModule,
+    LinkedIdsModule,
     forwardRef(() => ExpensesModule),
   ],
   controllers: [BudgetsController],
