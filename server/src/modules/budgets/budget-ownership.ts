@@ -6,7 +6,8 @@ import { Budget } from './entities/budget.entity';
  * Guards every place a budget id from a request body gets attached to
  * another row (expense, recurring transaction). Someone else's budget is
  * reported as not found, so the id can't be used to probe for other
- * users' budgets. A blank id is rejected before querying: a where with
+ * users' budgets. The message never echoes the id, like the wallet and
+ * category checks. A blank id is rejected before querying: a where with
  * `id: undefined` drops the condition and would match any budget.
  *
  * A plain function over the Budget repository, not a BudgetsService
@@ -22,5 +23,5 @@ export async function assertOwnedBudget(
   const exists =
     !!budgetId &&
     (await budgetRepo.exists({ where: { id: budgetId, ownerId } }));
-  if (!exists) throw new NotFoundException(`Budget ${budgetId} not found`);
+  if (!exists) throw new NotFoundException('Budget not found');
 }

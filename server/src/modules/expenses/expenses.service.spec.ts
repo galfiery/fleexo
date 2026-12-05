@@ -251,7 +251,7 @@ describe('ExpensesService', () => {
           { ...baseDto, walletId: 'victim-wallet' } as any,
           'user-1',
         ),
-      ).rejects.toThrow(NotFoundException);
+      ).rejects.toThrow(new NotFoundException('Wallet not found'));
       expect(expensesRepo.save).not.toHaveBeenCalled();
     });
 
@@ -265,7 +265,7 @@ describe('ExpensesService', () => {
           { ...baseDto, budgetId: 'victim-budget' } as any,
           'user-1',
         ),
-      ).rejects.toThrow(NotFoundException);
+      ).rejects.toThrow(new NotFoundException('Budget not found'));
       expect(expensesRepo.save).not.toHaveBeenCalled();
       expect(budgetsService.checkThreshold).not.toHaveBeenCalled();
     });
