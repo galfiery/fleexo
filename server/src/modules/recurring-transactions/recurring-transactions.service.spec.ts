@@ -563,6 +563,37 @@ describe('RecurringTransactionsService', () => {
       );
       expect(result.nextOccurrenceDate).toBe('2026-09-05');
     });
+
+    it('keeps NOT NULL fields on a blank value and detaches a blank wallet', async () => {
+      const { service, recurringRepo } = buildService();
+      recurringRepo.findOne.mockResolvedValue({
+        id: 'rt-12',
+        ownerId: 'user-1',
+        frequency: 'daily',
+        nextOccurrenceDate: new Date('2026-09-05T12:00:00.000Z'),
+        startDate: new Date('2026-09-01T12:00:00.000Z'),
+        isActive: true,
+        amount: 14,
+        currencyId: 'eur',
+        categoryId: 'cat-food',
+        walletId: 'wallet-1',
+        createdAt: new Date(),
+      });
+
+      await service.update('rt-12', 'user-1', {
+        categoryId: '',
+        frequency: '' as any,
+        walletId: '',
+      });
+
+      expect(recurringRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          categoryId: 'cat-food',
+          frequency: 'daily',
+          walletId: null,
+        }),
+      );
+    });
   });
 
   describe('category, wallet and budget ownership', () => {

@@ -341,6 +341,46 @@ describe('ExpensesService', () => {
       expect(budgetsRepo.exists).not.toHaveBeenCalled();
       expect(expensesRepo.save).toHaveBeenCalledTimes(2);
     });
+
+    it('keeps NOT NULL fields on a blank value and treats a blank wallet/budget as detaching', async () => {
+      const { service, expensesRepo, expenseCategoriesService, walletsRepo } =
+        buildService();
+      expensesRepo.findOne.mockResolvedValue({
+        id: 'exp-1',
+        ownerId: 'user-1',
+        categoryId: 'cat-food',
+        amount: 10,
+        date: '2026-09-01',
+        walletId: 'wallet-1',
+        budgetId: 'budget-1',
+      });
+
+      await service.updateExpense(
+        'exp-1',
+        {
+          categoryId: '',
+          amount: null,
+          date: '',
+          walletId: '',
+          budgetId: '',
+        } as any,
+        'user-1',
+      );
+
+      expect(
+        expenseCategoriesService.assertCategoryUsable,
+      ).not.toHaveBeenCalled();
+      expect(walletsRepo.exists).not.toHaveBeenCalled();
+      expect(expensesRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          categoryId: 'cat-food',
+          amount: 10,
+          date: '2026-09-01',
+          walletId: null,
+          budgetId: null,
+        }),
+      );
+    });
   });
 
   describe('expense owner', () => {

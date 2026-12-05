@@ -451,6 +451,23 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
       expect(walletsRepo.exists).not.toHaveBeenCalled();
       expect(budgetRepository.save).toHaveBeenCalled();
     });
+
+    it('keeps the current wallet and title when the edit form sends them blank', async () => {
+      const { service, budgetRepository, walletsRepo } = buildManagementService(
+        { ...baseBudget, title: 'Food' },
+      );
+
+      // BudgetForm falls back to "" when it has no wallet or label.
+      await service.update('budget-1', 'user-1', {
+        walletId: '',
+        title: '',
+      } as any);
+
+      expect(walletsRepo.exists).not.toHaveBeenCalled();
+      expect(budgetRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ walletId: 'wallet-1', title: 'Food' }),
+      );
+    });
   });
 
   describe('pause / resume', () => {

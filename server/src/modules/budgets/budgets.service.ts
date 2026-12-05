@@ -17,6 +17,7 @@ import { UsersService } from '../users/users.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
 import { LinkedIdsService } from '../linked-ids/linked-ids.service';
+import { applyPatch } from '../../common/apply-patch';
 
 const BUDGET_THRESHOLD_RATIO = 0.9;
 
@@ -214,14 +215,16 @@ export class BudgetsService {
     const amountChanged =
       dto.amount != null && Number(dto.amount) !== Number(budget.amount);
 
-    if (dto.title !== undefined) budget.title = dto.title;
-    if (dto.amount !== undefined) budget.amount = dto.amount;
-    if (dto.categoryId !== undefined) budget.categoryId = dto.categoryId;
-    if (dto.walletId !== undefined) budget.walletId = dto.walletId;
-    if (dto.type !== undefined) budget.type = dto.type;
-    if (dto.frequency !== undefined) budget.frequency = dto.frequency;
-    if (dto.dayOfWeek !== undefined) budget.dayOfWeek = dto.dayOfWeek;
-    if (dto.dayOfMonth !== undefined) budget.dayOfMonth = dto.dayOfMonth;
+    applyPatch(budget, dto, {
+      title: 'required',
+      amount: 'required',
+      categoryId: 'required',
+      walletId: 'required',
+      type: 'required',
+      frequency: 'required',
+      dayOfWeek: 'value',
+      dayOfMonth: 'value',
+    });
     budget.startDate = newStartDate;
     budget.endDate = newEndDate;
     if (periodChanged || amountChanged) budget.thresholdNotified = false;

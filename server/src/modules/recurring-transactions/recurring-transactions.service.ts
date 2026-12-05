@@ -24,6 +24,7 @@ import { NotificationType } from '../notifications/dto/notification.dto';
 import { CurrenciesService } from '../currencies/currencies.service';
 import { LinkedIdsService } from '../linked-ids/linked-ids.service';
 import { isDuplicateKeyError } from '../../common/database-errors';
+import { applyPatch } from '../../common/apply-patch';
 
 // Safety cap on how many missed occurrences a single lazy catch-up will
 // backfill in one pass. Further occurrences are picked up on the next read
@@ -196,22 +197,22 @@ export class RecurringTransactionsService {
       current: row,
     });
 
-    const updated = this.recurringRepo.merge(row, {
-      ...(dto.description !== undefined && { description: dto.description }),
-      ...(dto.categoryId && { categoryId: dto.categoryId }),
-      ...(dto.amount !== undefined && { amount: dto.amount }),
-      ...(currencyId && { currencyId }),
-      ...(dto.walletId !== undefined && { walletId: dto.walletId }),
-      ...(dto.budgetId !== undefined && { budgetId: dto.budgetId }),
-      ...(dto.frequency && { frequency: dto.frequency }),
-      ...(reanchoredDate && {
-        startDate: reanchoredDate,
-        nextOccurrenceDate: reanchoredDate,
-      }),
-      updatedAt: new Date(),
+    applyPatch(row, dto, {
+      description: 'value',
+      categoryId: 'required',
+      amount: 'required',
+      frequency: 'required',
+      walletId: 'optionalRef',
+      budgetId: 'optionalRef',
     });
+    if (currencyId) row.currencyId = currencyId;
+    if (reanchoredDate) {
+      row.startDate = reanchoredDate;
+      row.nextOccurrenceDate = reanchoredDate;
+    }
+    row.updatedAt = new Date();
 
-    const saved = await this.recurringRepo.save(updated);
+    const saved = await this.recurringRepo.save(row);
     return this.findOne(saved.id, ownerId);
   }
 

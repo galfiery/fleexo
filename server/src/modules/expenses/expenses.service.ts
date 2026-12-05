@@ -23,6 +23,7 @@ import { LinkedIdsService } from '../linked-ids/linked-ids.service';
 import { CreateExpenseRequestDto } from './dto/create-expense.dto';
 import { UpdateExpenseRequestDto } from './dto/update-expense.dto';
 import { ExpenseBase, ExpenseDetail } from './dto/expense.dto';
+import { applyPatch } from '../../common/apply-patch';
 
 @Injectable()
 export class ExpensesService {
@@ -254,25 +255,19 @@ export class ExpensesService {
       );
     }
 
-    // Every other field is applied individually rather than via
-    // `Object.assign(expense, dto, ...)` — that previously copied *every*
-    // property present in the request body onto the loaded entity, which
-    // is how a stray/incorrect `ownerId` in the payload could reassign
-    // ownership and fail expense_owner_fk (the production
-    // ER_NO_REFERENCED_ROW_2 incident on owner_id, mirroring the
-    // currency_id one above: both were the same "trust the whole body"
-    // defect, just surfacing on different columns). `ownerId` — along with
-    // `id` and `groupId` — is not part of UpdateExpenseRequestDto at all
-    // any more (see that DTO), so this loop has nothing to read even if a
-    // client sends one; ownership can only ever come from the
-    // authenticated user via getExpenseOrFail above.
-    if (dto.description !== undefined) expense.description = dto.description;
-    if (dto.amount !== undefined) expense.amount = dto.amount;
-    if (dto.categoryId !== undefined) expense.categoryId = dto.categoryId;
-    if (dto.date !== undefined) expense.date = dto.date;
-    if (dto.budgetId !== undefined) expense.budgetId = dto.budgetId;
-    if (dto.isIncome !== undefined) expense.isIncome = dto.isIncome;
-    if (dto.walletId !== undefined) expense.walletId = dto.walletId;
+    // Only the fields listed here are read, never the whole body: copying
+    // every property once let a stray `ownerId` reach expenses.owner_id
+    // (production ER_NO_REFERENCED_ROW_2 on expense_owner_fk). Ownership
+    // only ever comes from the authenticated user via getExpenseOrFail.
+    applyPatch(expense, dto, {
+      description: 'value',
+      amount: 'required',
+      categoryId: 'required',
+      date: 'required',
+      isIncome: 'value',
+      budgetId: 'optionalRef',
+      walletId: 'optionalRef',
+    });
     expense.updatedAt = new Date();
 
     const saved = await this.expensesRepo.save(expense);
