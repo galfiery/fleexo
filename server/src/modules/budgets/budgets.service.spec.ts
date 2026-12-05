@@ -4,6 +4,26 @@ import { NotificationType } from '../notifications/dto/notification.dto';
 import { LinkedIdsService } from '../linked-ids/linked-ids.service';
 import { OwnershipService } from '../ownership/ownership.service';
 
+// Every `spent` column must come from the subquery that only sums the
+// budget owner's expenses.
+function expectOwnerOnlySpent(queryBuilder: any) {
+  expect(queryBuilder.addSelect).toHaveBeenCalled();
+  for (const [buildSubQuery, alias] of queryBuilder.addSelect.mock.calls) {
+    expect(alias).toBe('spent');
+    const subQuery: any = {
+      select: jest.fn().mockReturnThis(),
+      from: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+    };
+    buildSubQuery(subQuery);
+    expect(subQuery.where).toHaveBeenCalledWith('e.budget_id = budget.id');
+    expect(subQuery.andWhere).toHaveBeenCalledWith(
+      'e.owner_id = budget.owner_id',
+    );
+  }
+}
+
 function buildService(overrides: { budget?: any; spentTotal?: string } = {}) {
   const budget = overrides.budget ?? {
     id: 'budget-1',
@@ -14,23 +34,20 @@ function buildService(overrides: { budget?: any; spentTotal?: string } = {}) {
     isActive: true,
   };
 
-  const spentQueryBuilder: any = {
-    select: jest.fn().mockReturnThis(),
-    from: jest.fn().mockReturnThis(),
+  // checkThreshold reads the budget and its spend in one query.
+  const queryBuilder: any = {
     where: jest.fn().mockReturnThis(),
-    andWhere: jest.fn().mockReturnThis(),
-    getRawOne: jest
-      .fn()
-      .mockResolvedValue({ total: overrides.spentTotal ?? '90' }),
-  };
-  const manager: any = {
-    createQueryBuilder: jest.fn(() => spentQueryBuilder),
+    leftJoinAndSelect: jest.fn().mockReturnThis(),
+    addSelect: jest.fn().mockReturnThis(),
+    getRawAndEntities: jest.fn().mockResolvedValue({
+      entities: [budget],
+      raw: [{ spent: overrides.spentTotal ?? '90' }],
+    }),
   };
 
   const budgetRepository: any = {
-    findOne: jest.fn().mockResolvedValue(budget),
+    createQueryBuilder: jest.fn(() => queryBuilder),
     update: jest.fn().mockResolvedValue(undefined),
-    manager,
   };
 
   const expensesService: any = {};
@@ -70,7 +87,7 @@ function buildService(overrides: { budget?: any; spentTotal?: string } = {}) {
   return {
     service,
     budgetRepository,
-    spentQueryBuilder,
+    queryBuilder,
     usersService,
     notificationsService,
     ownershipService,
@@ -79,19 +96,30 @@ function buildService(overrides: { budget?: any; spentTotal?: string } = {}) {
 }
 
 describe('BudgetsService.checkThreshold', () => {
-  it("only counts the budget owner's expenses towards the threshold", async () => {
-    const { service, spentQueryBuilder } = buildService();
+  it("reads the budget and only its owner's spend in one query", async () => {
+    const { service, queryBuilder } = buildService();
 
     await service.checkThreshold('budget-1');
 
-    expect(spentQueryBuilder.where).toHaveBeenCalledWith(
-      'e.budget_id = :budgetId',
-      { budgetId: 'budget-1' },
-    );
-    expect(spentQueryBuilder.andWhere).toHaveBeenCalledWith(
-      'e.owner_id = :ownerId',
-      { ownerId: 'user-1' },
-    );
+    expect(queryBuilder.where).toHaveBeenCalledWith('budget.id = :id', {
+      id: 'budget-1',
+    });
+    // Same spent subquery as the list and detail views.
+    expectOwnerOnlySpent(queryBuilder);
+    // No category/wallet joins: the threshold check doesn't need them.
+    expect(queryBuilder.leftJoinAndSelect).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for a budget that does not exist', async () => {
+    const { service, queryBuilder, notificationsService } = buildService();
+    queryBuilder.getRawAndEntities.mockResolvedValue({
+      entities: [],
+      raw: [],
+    });
+
+    await service.checkThreshold('missing');
+
+    expect(notificationsService.create).not.toHaveBeenCalled();
   });
 
   it('fires BUDGET_THRESHOLD_WARNING once spend reaches 90% of the limit', async () => {
@@ -338,21 +366,7 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
       // update() reads the budget back through findOneOrFail.
       await service.update('budget-1', 'user-1', { amount: 150 } as any);
 
-      expect(queryBuilder.addSelect).toHaveBeenCalled();
-      for (const [buildSubQuery, alias] of queryBuilder.addSelect.mock.calls) {
-        expect(alias).toBe('spent');
-        const subQuery: any = {
-          select: jest.fn().mockReturnThis(),
-          from: jest.fn().mockReturnThis(),
-          where: jest.fn().mockReturnThis(),
-          andWhere: jest.fn().mockReturnThis(),
-        };
-        buildSubQuery(subQuery);
-        expect(subQuery.where).toHaveBeenCalledWith('e.budget_id = budget.id');
-        expect(subQuery.andWhere).toHaveBeenCalledWith(
-          'e.owner_id = budget.owner_id',
-        );
-      }
+      expectOwnerOnlySpent(queryBuilder);
     });
   });
 

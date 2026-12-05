@@ -25,7 +25,8 @@ const BUDGET_THRESHOLD_RATIO = 0.9;
 // it (see LinkedIdsService), but filtering here as well keeps someone
 // else's expense, such as a row linked before that check existed, from
 // inflating the total or triggering the owner's threshold warning.
-// Correlated with the outer query's `budget` alias.
+// Correlated with the outer query's `budget` alias; only used through
+// BudgetsService.findWithSpent.
 const spentSubQuery = (
   subQuery: SelectQueryBuilder<ObjectLiteral>,
 ): SelectQueryBuilder<ObjectLiteral> =>
@@ -34,6 +35,8 @@ const spentSubQuery = (
     .from('expenses', 'e')
     .where('e.budget_id = budget.id')
     .andWhere('e.owner_id = budget.owner_id');
+
+type BudgetWithSpent = { budget: Budget; spent: number };
 
 const computeDateRange = (
   frequency: string,
@@ -102,24 +105,15 @@ export class BudgetsService {
   ): Promise<BudgetBase[]> {
     await this.renewExpiredBudgets(ownerId, walletId);
 
-    const query = this.budgetRepository
-      .createQueryBuilder('budget')
-      .where('budget.owner_id = :ownerId', { ownerId });
+    const rows = await this.findWithSpent((query) => {
+      query.where('budget.owner_id = :ownerId', { ownerId });
+      if (walletId) {
+        query.andWhere('budget.wallet_id = :walletId', { walletId });
+      }
+      return query.orderBy('budget.created_at', 'DESC');
+    });
 
-    if (walletId) {
-      query.andWhere('budget.wallet_id = :walletId', { walletId });
-    }
-
-    const { entities, raw } = await query
-      .leftJoinAndSelect('budget.category', 'category')
-      .leftJoinAndSelect('budget.wallet', 'wallet')
-      .addSelect(spentSubQuery, 'spent')
-      .orderBy('budget.created_at', 'DESC')
-      .getRawAndEntities<{ spent: string | null }>();
-
-    return entities.map((budget, i) =>
-      toBudgetBase(budget, parseFloat(raw[i]?.spent ?? '0')),
-    );
+    return rows.map(({ budget, spent }) => toBudgetBase(budget, spent));
   }
 
   async findExpensesByBudget(
@@ -293,10 +287,14 @@ export class BudgetsService {
    * false`.
    */
   async checkThreshold(budgetId: string): Promise<void> {
-    const budget = await this.budgetRepository.findOne({
-      where: { id: budgetId },
-    });
-    if (!budget || budget.thresholdNotified) return;
+    // Category and wallet aren't needed here, only the budget and its spend.
+    const [row] = await this.findWithSpent(
+      (query) => query.where('budget.id = :id', { id: budgetId }),
+      { withRelations: false },
+    );
+    if (!row) return;
+    const { budget, spent } = row;
+    if (budget.thresholdNotified) return;
     // Explicit `=== false` (not `!budget.isActive`): every real row has a
     // concrete boolean here post-migration (DEFAULT 1), this only guards
     // against a genuinely paused budget, never against the field being
@@ -306,7 +304,6 @@ export class BudgetsService {
     const amount = Number(budget.amount);
     if (amount <= 0) return;
 
-    const spent = await this.getSpent(budgetId, budget.ownerId);
     if (spent / amount < BUDGET_THRESHOLD_RATIO) return;
 
     const owner = await this.usersService.findById(budget.ownerId);
@@ -326,17 +323,32 @@ export class BudgetsService {
     await this.budgetRepository.update(budgetId, { thresholdNotified: true });
   }
 
-  // Same rule as spentSubQuery: only the budget owner's expenses count.
-  private async getSpent(budgetId: string, ownerId: string): Promise<number> {
-    const row = await this.budgetRepository.manager
-      .createQueryBuilder()
-      .select('COALESCE(SUM(e.amount), 0)', 'total')
-      .from('expenses', 'e')
-      .where('e.budget_id = :budgetId', { budgetId })
-      .andWhere('e.owner_id = :ownerId', { ownerId })
-      .getRawOne<{ total: string | null }>();
+  /**
+   * The one place a budget's spend is computed (see spentSubQuery): every
+   * read that needs it goes through here. `filter` adds the where and
+   * order clauses; `withRelations` also joins category and wallet, which
+   * the API views need.
+   */
+  private async findWithSpent(
+    filter: (query: SelectQueryBuilder<Budget>) => SelectQueryBuilder<Budget>,
+    { withRelations = true }: { withRelations?: boolean } = {},
+  ): Promise<BudgetWithSpent[]> {
+    const query = this.budgetRepository.createQueryBuilder('budget');
+    if (withRelations) {
+      query
+        .leftJoinAndSelect('budget.category', 'category')
+        .leftJoinAndSelect('budget.wallet', 'wallet');
+    }
+    query.addSelect(spentSubQuery, 'spent');
 
-    return parseFloat(row?.total ?? '0');
+    const { entities, raw } = await filter(query).getRawAndEntities<{
+      spent: string | null;
+    }>();
+
+    return entities.map((budget, i) => ({
+      budget,
+      spent: parseFloat(raw[i]?.spent ?? '0'),
+    }));
   }
 
   private computeRenewalDates(budget: Budget): {
@@ -458,25 +470,19 @@ export class BudgetsService {
   private async findOneOrFail(
     id: string,
     ownerId: string,
-  ): Promise<{ budget: Budget; spent: number }> {
-    const { entities, raw } = await this.budgetRepository
-      .createQueryBuilder('budget')
-      .leftJoinAndSelect('budget.category', 'category')
-      .leftJoinAndSelect('budget.wallet', 'wallet')
-      .addSelect(spentSubQuery, 'spent')
-      .where('budget.id = :id', { id })
-      .getRawAndEntities<{ spent: string | null }>();
+  ): Promise<BudgetWithSpent> {
+    const [row] = await this.findWithSpent((query) =>
+      query.where('budget.id = :id', { id }),
+    );
 
-    const budget = entities[0];
-
-    if (!budget) {
+    if (!row) {
       throw new NotFoundException(`Budget ${id} not found`);
     }
-    if (budget.ownerId !== ownerId) {
+    if (row.budget.ownerId !== ownerId) {
       throw new ForbiddenException(`You don't have access to this budget`);
     }
 
-    return { budget, spent: parseFloat(raw[0]?.spent ?? '0') };
+    return row;
   }
 
   /**
