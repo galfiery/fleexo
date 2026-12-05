@@ -58,6 +58,44 @@ describe('ExpenseCategoriesService', () => {
     ...overrides,
   });
 
+  describe('assertCategoryOwned', () => {
+    it("matches only the user's own or system categories, whatever wallet they were created in", async () => {
+      const { service, categoryRepo } = buildService();
+      const category = cat({ id: 'cat-1', walletId: 'wallet-a' });
+      categoryRepo.findOne.mockResolvedValue(category);
+
+      await expect(
+        service.assertCategoryOwned('cat-1', 'user-1'),
+      ).resolves.toBe(category);
+      // No walletId condition: a category from wallet A is usable in any
+      // other wallet of the same owner.
+      expect(categoryRepo.findOne).toHaveBeenCalledWith({
+        where: [
+          { id: 'cat-1', ownerId: 'user-1' },
+          { id: 'cat-1', ownerId: expect.anything() },
+        ],
+      });
+    });
+
+    it("reports someone else's category as not found", async () => {
+      const { service, categoryRepo } = buildService();
+      categoryRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.assertCategoryOwned('cat-other', 'user-1'),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('rejects a blank id without querying', async () => {
+      const { service, categoryRepo } = buildService();
+
+      await expect(service.assertCategoryOwned('', 'user-1')).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(categoryRepo.findOne).not.toHaveBeenCalled();
+    });
+  });
+
   describe('assertCategoryUsable', () => {
     it('rejects a user-owned income category (0 free) once its owner is no longer Premium', async () => {
       const { service, categoryRepo, subscriptionsService } = buildService();

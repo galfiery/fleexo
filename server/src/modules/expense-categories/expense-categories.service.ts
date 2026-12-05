@@ -89,6 +89,9 @@ export class ExpenseCategoriesService {
   // another row. The category must be a system one (no owner) or belong
   // to `userId`: anyone else's is reported as not found, so the id can't
   // be used to attach or probe other users' categories.
+  // The category's own walletId is deliberately not checked: an owner's
+  // categories (and system ones) can be used in any of that owner's
+  // wallets, not only the one they were created in.
   async assertCategoryOwned(
     categoryId: string | null | undefined,
     userId: string,
