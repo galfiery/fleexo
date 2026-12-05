@@ -69,6 +69,10 @@ function buildService(overrides: { group?: any } = {}) {
     transaction: jest.fn((work: (m: any) => Promise<unknown>) => work(manager)),
   };
 
+  const expenseCategoriesService: any = {
+    assertCategoryUsable: jest.fn().mockResolvedValue(undefined),
+  };
+
   const service = new GroupsService(
     groupsRepo,
     groupUsersService,
@@ -79,10 +83,12 @@ function buildService(overrides: { group?: any } = {}) {
     notificationsService,
     groupInvitesService,
     dataSource,
+    expenseCategoriesService,
   );
 
   return {
     service,
+    expenseCategoriesService,
     groupsRepo,
     groupUsersService,
     expensesService,
@@ -332,6 +338,78 @@ describe('GroupsService group expense writes', () => {
     await expect(service.updateExpenseGroup('member-1', dto)).rejects.toThrow(
       NotFoundException,
     );
+    expect(expensesService.updateExpenseFields).not.toHaveBeenCalled();
+  });
+});
+
+describe('GroupsService group expense category', () => {
+  const dto: any = {
+    id: 'exp-1',
+    amount: 10,
+    categoryId: 'cat-creator',
+    date: '2026-01-01',
+    splitByUsersIds: ['member-1'],
+  };
+
+  function setup() {
+    const mocks = buildService();
+    mocks.groupUsersService.getUsersByGroupId.mockResolvedValue([
+      { id: 'member-1' },
+    ]);
+    // Created by another member, with that member's own category.
+    mocks.expensesService.getExpenseEntityById.mockResolvedValue({
+      id: 'exp-1',
+      groupId: 'group-1',
+      ownerId: 'owner-1',
+      categoryId: 'cat-creator',
+    });
+    return mocks;
+  }
+
+  it("keeps the creator's category when the editing member does not change it", async () => {
+    const { service, expenseCategoriesService, expensesService } = setup();
+
+    await expect(service.updateExpenseGroup('member-1', dto)).resolves.toBe(
+      true,
+    );
+    expect(
+      expenseCategoriesService.assertCategoryUsable,
+    ).not.toHaveBeenCalled();
+    expect(expensesService.updateExpenseFields).toHaveBeenCalled();
+  });
+
+  it('checks a new category against the editing member', async () => {
+    const { service, expenseCategoriesService } = setup();
+
+    await service.updateExpenseGroup('member-1', {
+      ...dto,
+      categoryId: 'cat-member',
+    });
+
+    expect(expenseCategoriesService.assertCategoryUsable).toHaveBeenCalledWith(
+      'cat-member',
+      'member-1',
+    );
+  });
+
+  it("rejects someone else's category before writing anything", async () => {
+    const {
+      service,
+      expenseCategoriesService,
+      expensesService,
+      expenseHasUsersService,
+    } = setup();
+    expenseCategoriesService.assertCategoryUsable.mockRejectedValue(
+      new NotFoundException('Category not found'),
+    );
+
+    await expect(
+      service.updateExpenseGroup('member-1', {
+        ...dto,
+        categoryId: 'victim-cat',
+      }),
+    ).rejects.toThrow(NotFoundException);
+    expect(expenseHasUsersService.updateUsersForExpense).not.toHaveBeenCalled();
     expect(expensesService.updateExpenseFields).not.toHaveBeenCalled();
   });
 });

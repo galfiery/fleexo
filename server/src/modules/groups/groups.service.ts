@@ -16,6 +16,7 @@ import { GroupHasUsersService } from '../group-has-users/group-has-users.service
 import { UsersService } from '../users/users.service';
 import { ExpensesService } from '../expenses/expenses.service';
 import { ExpenseHasUsersService } from '../expense-has-users/expense-has-users.service';
+import { ExpenseCategoriesService } from '../expense-categories/expense-categories.service';
 
 import { CreateGroupRequestDto } from './dto/create-group.dto';
 import { UpdateGroupRequestDto } from './dto/update-group.dto';
@@ -54,6 +55,7 @@ export class GroupsService {
     private readonly notificationsService: NotificationsService,
     private readonly groupInvitesService: GroupInvitesService,
     private readonly dataSource: DataSource,
+    private readonly expenseCategoriesService: ExpenseCategoriesService,
   ) {}
 
   /** Best-effort display name for notification text — never the raw
@@ -162,6 +164,18 @@ export class GroupsService {
       expense.ownerId,
       ...currentUsers.map((u) => u.id),
     ]);
+
+    // Same rule as creation (ExpensesService.createExpense): the category
+    // must be the acting member's own or a system one. Checked only when it
+    // changes, because the edit form sends back the current category, which
+    // may belong to whichever member created the expense. Done before any
+    // write, so a rejected category leaves the participants untouched too.
+    if (dto.categoryId && dto.categoryId !== expense.categoryId) {
+      await this.expenseCategoriesService.assertCategoryUsable(
+        dto.categoryId,
+        userId,
+      );
+    }
 
     await this.expenseHasUsersService.updateUsersForExpense(
       expense.id,
