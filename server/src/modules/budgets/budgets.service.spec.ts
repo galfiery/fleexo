@@ -12,15 +12,17 @@ function buildService(overrides: { budget?: any; spentTotal?: string } = {}) {
     isActive: true,
   };
 
+  const spentQueryBuilder: any = {
+    select: jest.fn().mockReturnThis(),
+    from: jest.fn().mockReturnThis(),
+    where: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
+    getRawOne: jest
+      .fn()
+      .mockResolvedValue({ total: overrides.spentTotal ?? '90' }),
+  };
   const manager: any = {
-    createQueryBuilder: jest.fn(() => ({
-      select: jest.fn().mockReturnThis(),
-      from: jest.fn().mockReturnThis(),
-      where: jest.fn().mockReturnThis(),
-      getRawOne: jest
-        .fn()
-        .mockResolvedValue({ total: overrides.spentTotal ?? '90' }),
-    })),
+    createQueryBuilder: jest.fn(() => spentQueryBuilder),
   };
 
   const budgetRepository: any = {
@@ -58,6 +60,7 @@ function buildService(overrides: { budget?: any; spentTotal?: string } = {}) {
   return {
     service,
     budgetRepository,
+    spentQueryBuilder,
     usersService,
     notificationsService,
     expenseCategoriesService,
@@ -66,6 +69,21 @@ function buildService(overrides: { budget?: any; spentTotal?: string } = {}) {
 }
 
 describe('BudgetsService.checkThreshold', () => {
+  it("only counts the budget owner's expenses towards the threshold", async () => {
+    const { service, spentQueryBuilder } = buildService();
+
+    await service.checkThreshold('budget-1');
+
+    expect(spentQueryBuilder.where).toHaveBeenCalledWith(
+      'e.budget_id = :budgetId',
+      { budgetId: 'budget-1' },
+    );
+    expect(spentQueryBuilder.andWhere).toHaveBeenCalledWith(
+      'e.owner_id = :ownerId',
+      { ownerId: 'user-1' },
+    );
+  });
+
   it('fires BUDGET_THRESHOLD_WARNING once spend reaches 90% of the limit', async () => {
     const { service, budgetRepository, notificationsService } = buildService({
       spentTotal: '90',
@@ -286,6 +304,37 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
       await expect(
         service.update('missing', 'user-1', { amount: 150 } as any),
       ).rejects.toThrow('Budget missing not found');
+    });
+  });
+
+  describe('spent', () => {
+    it("only sums the budget owner's expenses in the detail and list views", async () => {
+      const { service, queryBuilder } = buildManagementService({
+        ...baseBudget,
+      });
+
+      // renewExpiredBudgets reuses the same query builder: nothing expired.
+      queryBuilder.getMany = jest.fn().mockResolvedValue([]);
+
+      await service.findAllByUserAndWallet('user-1');
+      // update() reads the budget back through findOneOrFail.
+      await service.update('budget-1', 'user-1', { amount: 150 } as any);
+
+      expect(queryBuilder.addSelect).toHaveBeenCalled();
+      for (const [buildSubQuery, alias] of queryBuilder.addSelect.mock.calls) {
+        expect(alias).toBe('spent');
+        const subQuery: any = {
+          select: jest.fn().mockReturnThis(),
+          from: jest.fn().mockReturnThis(),
+          where: jest.fn().mockReturnThis(),
+          andWhere: jest.fn().mockReturnThis(),
+        };
+        buildSubQuery(subQuery);
+        expect(subQuery.where).toHaveBeenCalledWith('e.budget_id = budget.id');
+        expect(subQuery.andWhere).toHaveBeenCalledWith(
+          'e.owner_id = budget.owner_id',
+        );
+      }
     });
   });
 

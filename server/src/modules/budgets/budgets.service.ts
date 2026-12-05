@@ -6,7 +6,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import { Budget } from './entities/budget.entity';
 import { BudgetBase, CreateBudgetDto, UpdateBudgetDto } from './dto/budget.dto';
 import { toBudgetBase } from './mappers/budget.mapper';
@@ -21,6 +21,21 @@ import { Wallet } from '../wallets/entities/wallet.entity';
 import { assertOwnedWallet } from '../wallets/wallet-ownership';
 
 const BUDGET_THRESHOLD_RATIO = 0.9;
+
+// What a budget has spent: only the budget owner's own expenses count.
+// Expenses are checked against the budget's owner when they're linked to
+// it (see assertOwnedBudget), but filtering here as well keeps someone
+// else's expense, such as a row linked before that check existed, from
+// inflating the total or triggering the owner's threshold warning.
+// Correlated with the outer query's `budget` alias.
+const spentSubQuery = (
+  subQuery: SelectQueryBuilder<ObjectLiteral>,
+): SelectQueryBuilder<ObjectLiteral> =>
+  subQuery
+    .select('COALESCE(SUM(e.amount), 0)', 'spent')
+    .from('expenses', 'e')
+    .where('e.budget_id = budget.id')
+    .andWhere('e.owner_id = budget.owner_id');
 
 const computeDateRange = (
   frequency: string,
@@ -102,14 +117,7 @@ export class BudgetsService {
     const { entities, raw } = await query
       .leftJoinAndSelect('budget.category', 'category')
       .leftJoinAndSelect('budget.wallet', 'wallet')
-      .addSelect(
-        (subQuery) =>
-          subQuery
-            .select('COALESCE(SUM(e.amount), 0)', 'spent')
-            .from('expenses', 'e')
-            .where('e.budget_id = budget.id'),
-        'spent',
-      )
+      .addSelect(spentSubQuery, 'spent')
       .orderBy('budget.created_at', 'DESC')
       .getRawAndEntities<{ spent: string | null }>();
 
@@ -314,7 +322,7 @@ export class BudgetsService {
     const amount = Number(budget.amount);
     if (amount <= 0) return;
 
-    const spent = await this.getSpent(budgetId);
+    const spent = await this.getSpent(budgetId, budget.ownerId);
     if (spent / amount < BUDGET_THRESHOLD_RATIO) return;
 
     const owner = await this.usersService.findById(budget.ownerId);
@@ -334,12 +342,14 @@ export class BudgetsService {
     await this.budgetRepository.update(budgetId, { thresholdNotified: true });
   }
 
-  private async getSpent(budgetId: string): Promise<number> {
+  // Same rule as spentSubQuery: only the budget owner's expenses count.
+  private async getSpent(budgetId: string, ownerId: string): Promise<number> {
     const row = await this.budgetRepository.manager
       .createQueryBuilder()
       .select('COALESCE(SUM(e.amount), 0)', 'total')
       .from('expenses', 'e')
       .where('e.budget_id = :budgetId', { budgetId })
+      .andWhere('e.owner_id = :ownerId', { ownerId })
       .getRawOne<{ total: string | null }>();
 
     return parseFloat(row?.total ?? '0');
@@ -469,14 +479,7 @@ export class BudgetsService {
       .createQueryBuilder('budget')
       .leftJoinAndSelect('budget.category', 'category')
       .leftJoinAndSelect('budget.wallet', 'wallet')
-      .addSelect(
-        (subQuery) =>
-          subQuery
-            .select('COALESCE(SUM(e.amount), 0)', 'spent')
-            .from('expenses', 'e')
-            .where('e.budget_id = budget.id'),
-        'spent',
-      )
+      .addSelect(spentSubQuery, 'spent')
       .where('budget.id = :id', { id })
       .getRawAndEntities<{ spent: string | null }>();
 
