@@ -227,6 +227,15 @@ describe('AuthService registration', () => {
     });
   });
 
+  it('leaves the body it is given as it is', async () => {
+    const { service } = setup();
+    const given = { ...body };
+
+    await service.verifyEmailAndRegister('123456', given);
+
+    expect(given).toEqual(body);
+  });
+
   it.each([
     [undefined],
     [null],

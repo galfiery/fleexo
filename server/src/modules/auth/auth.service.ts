@@ -32,9 +32,14 @@ const googleClient = new OAuth2Client(
 
 const MAX_VERIFICATION_ATTEMPTS = 5;
 
+/** For an email from a Google/Apple token, which no request schema checks. */
 function normalizeEmail(email: unknown): string {
   return typeof email === 'string' ? email.trim().toLowerCase() : '';
 }
+
+/** "mARIO" → "Mario": how names from the registration form are stored. */
+const capitalize = (name: string): string =>
+  name.toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
 const PROVIDER_NAMES: Record<SocialIdField, string> = {
   googleId: 'Google',
@@ -277,22 +282,13 @@ export class AuthService {
     await queryRunner.startTransaction();
 
     try {
-      payload.firstName = payload.firstName
-        .trim()
-        .toLowerCase()
-        .replace(/^./, (c) => c.toUpperCase());
-      payload.lastName = payload.lastName
-        .trim()
-        .toLowerCase()
-        .replace(/^./, (c) => c.toUpperCase());
-      payload.email = payload.email.trim().toLowerCase();
-
+      // registerSchema already trimmed the names and normalized the email.
       // Social ids are only ever set from a verified Google/Apple token
       // (see googleLogin/appleLogin), never from a registration body.
       const user = await this.usersService.createUser(
         {
-          firstName: payload.firstName,
-          lastName: payload.lastName,
+          firstName: capitalize(payload.firstName),
+          lastName: capitalize(payload.lastName),
           email: payload.email,
           password: payload.password,
           googleId: null,
@@ -321,9 +317,8 @@ export class AuthService {
     }
   }
 
+  /** `payload.email` comes normalized by registerSchema. */
   async sendVerificationEmail(payload: RegisterInput): Promise<boolean> {
-    payload.email = payload.email.trim().toLowerCase();
-
     await this.emailVerificationRepo.delete({ email: payload.email });
 
     const token = randomInt(100000, 1000000).toString();
@@ -348,7 +343,9 @@ export class AuthService {
       new UnauthorizedException('Invalid or expired verification token.');
 
     // TypeORM drops undefined/null from `where`, so without these checks a
-    // missing email would match any pending verification.
+    // missing email would match any pending verification. The route's schema
+    // already rejects one; kept so the service is never one refactor away
+    // from that.
     const code = typeof token === 'string' ? token.trim() : '';
     const email =
       typeof payload?.email === 'string'
@@ -378,7 +375,8 @@ export class AuthService {
       .execute();
     if (!attempt.affected || record.token !== code) throw invalid();
 
-    const result = await this.register(payload);
+    // The account gets the email the code was checked against.
+    const result = await this.register({ ...payload, email });
 
     await this.emailVerificationRepo.delete({ email });
 
@@ -416,7 +414,9 @@ export class AuthService {
 
   async resetPassword(dto: ResetPasswordInput): Promise<boolean> {
     // TypeORM drops undefined/null from `where`, so without this check a
-    // missing token would match any unused reset token, of any user.
+    // missing token would match any unused reset token, of any user. The
+    // route's schema already rejects one; kept so the service is never one
+    // refactor away from that.
     if (typeof dto?.token !== 'string' || !dto.token.trim()) return false;
 
     const resetToken = await this.resetTokenRepo.findOne({
