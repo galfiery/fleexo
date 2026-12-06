@@ -58,11 +58,11 @@ The repository is a [pnpm](https://pnpm.io/) workspace orchestrated by [Turborep
 | --------- | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `server/` | `@fleexo/server` | REST API                                                                                                         |
 | `mobile/` | `@fleexo/mobile` | Mobile app                                                                                                       |
-| `shared/` | `@fleexo/shared` | Placeholder for code shared between app and server. It has no code yet: DTOs are currently defined on each side. |
+| `shared/` | `@fleexo/shared` | Code shared between app and server: input schemas (Zod) and constants. Compiled with `tsc` to CommonJS in `dist/`. |
 
 `links/` and `design/` are not workspace packages: they hold static files only.
 
-Root scripts (`pnpm build`, `dev`, `lint`, `test`, `typecheck`) run the task with the same name in every package through Turborepo (`turbo.json`). `build`, `lint`, `test` and `typecheck` depend on the `build` of upstream packages; `dev` is persistent and not cached.
+Root scripts (`pnpm build`, `dev`, `lint`, `test`, `typecheck`) run the task with the same name in every package through Turborepo (`turbo.json`). `build`, `lint`, `test` and `typecheck` depend on the `build` of upstream packages, so `shared` is always compiled first; `dev` is persistent and not cached.
 
 The workspace uses `nodeLinker: hoisted` (a flat `node_modules`), because React Native tooling does not work with pnpm's default symlinked layout.
 

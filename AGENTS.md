@@ -6,7 +6,7 @@ pnpm workspace + Turborepo monorepo (Node 24, see `.node-version`):
 
 - `mobile/` (`@fleexo/mobile`): Expo + React Native, Expo Router, TanStack Query, Zustand, i18next
 - `server/` (`@fleexo/server`): NestJS REST API, MySQL, TypeORM at runtime, Prisma for migrations
-- `shared/` (`@fleexo/shared`): code shared by app and server (currently empty)
+- `shared/` (`@fleexo/shared`): code shared by app and server (input schemas, constants), compiled to `dist/` before the other packages
 - `links/`: static public pages (invites, legal) deployed to GitHub Pages
 - `docs/`: architecture docs. Read the relevant one before non-trivial changes:
   - @docs/README.md (index): `overview.md`, `server.md`, `data-model.md`, `mobile.md`, `flows.md` in `docs/architecture/`
