@@ -10,6 +10,24 @@ describe('loginSchema', () => {
     });
   });
 
+  it('trims and lowercases the email, not the password', () => {
+    expect(
+      loginSchema.parse({ email: '  Mario@Example.COM ', password: ' Pw ' }),
+    ).toEqual({ email: 'mario@example.com', password: ' Pw ' });
+  });
+
+  it('does not check the email format, for accounts made under older rules', () => {
+    expect(
+      loginSchema.safeParse({ email: 'mario', password: 'x' }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a blank email', () => {
+    expect(loginSchema.safeParse({ email: '   ', password: 'x' }).success).toBe(
+      false,
+    );
+  });
+
   it('drops unknown keys', () => {
     const result = loginSchema.parse({
       email: 'a@b.c',

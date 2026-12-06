@@ -43,8 +43,14 @@ describe('auth rate limits', () => {
         .set('cf-connecting-ip', ip)
         // Must not matter: the client controls it.
         .set('x-forwarded-for', String(Math.random()))
-        // A password, so that login gets past its input validation.
-        .send({ email, password: 'x' })
+        // A body every route accepts: each one drops the keys it does not use.
+        .send({
+          email,
+          password: 'password1',
+          firstName: 'Mario',
+          lastName: 'Rossi',
+          token: '123456',
+        })
     ).status;
 
   it.each(['register/send-verification', 'forgot-password'])(

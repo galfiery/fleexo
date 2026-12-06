@@ -10,15 +10,24 @@ import {
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { LoginResponseDto } from './dto/auth.dto';
 import {
-  ChangePasswordDto,
-  ForgotPasswordDto,
-  LoginResponseDto,
-  RegisterRequestDto,
-  ResetPasswordDto,
-} from './dto/auth.dto';
-import { loginSchema } from '@fleexo/shared';
-import type { LoginInput } from '@fleexo/shared';
+  changePasswordSchema,
+  forgotPasswordSchema,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema,
+  verifyRegistrationSchema,
+} from '@fleexo/shared';
+// Types in decorated signatures must be type-only imports.
+import type {
+  ChangePasswordInput,
+  ForgotPasswordInput,
+  LoginInput,
+  RegisterInput,
+  ResetPasswordInput,
+  VerifyRegistrationInput,
+} from '@fleexo/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { User } from '../users/entities/users.entity';
 import { Throttle, hours, minutes } from '@nestjs/throttler';
@@ -42,17 +51,20 @@ export class AuthController {
     ip: { limit: 20, ttl: hours(1) },
     account: { limit: 5, ttl: hours(1), getTracker: byEmail },
   })
-  async sendVerification(@Body() payload: RegisterRequestDto) {
-    return this.authService.sendVerificationEmail(payload);
+  async sendVerification(
+    @Body(new ZodValidationPipe(registerSchema)) body: RegisterInput,
+  ) {
+    return this.authService.sendVerificationEmail(body);
   }
 
   @Post('register/verify')
   @Throttle({ ip: { limit: 30, ttl: minutes(15) } })
   async verifyAndRegister(
-    @Body('token') token: string,
-    @Body() payload: RegisterRequestDto,
+    @Body(new ZodValidationPipe(verifyRegistrationSchema))
+    body: VerifyRegistrationInput,
   ) {
-    return this.authService.verifyEmailAndRegister(token, payload);
+    const { token, ...form } = body;
+    return this.authService.verifyEmailAndRegister(token, form);
   }
 
   @Post('login')
@@ -85,13 +97,18 @@ export class AuthController {
     ip: { limit: 20, ttl: hours(1) },
     account: { limit: 5, ttl: hours(1), getTracker: byEmail },
   })
-  async forgotPassword(@Body() body: ForgotPasswordDto): Promise<boolean> {
+  async forgotPassword(
+    @Body(new ZodValidationPipe(forgotPasswordSchema))
+    body: ForgotPasswordInput,
+  ): Promise<boolean> {
     return this.authService.forgotPassword(body.email);
   }
 
   @Post('reset-password')
   @Throttle({ ip: { limit: 20, ttl: minutes(15) } })
-  async resetPassword(@Body() body: ResetPasswordDto): Promise<boolean> {
+  async resetPassword(
+    @Body(new ZodValidationPipe(resetPasswordSchema)) body: ResetPasswordInput,
+  ): Promise<boolean> {
     return this.authService.resetPassword(body);
   }
 
@@ -100,7 +117,8 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   async changePassword(
     @CurrentUser() user: User,
-    @Body() body: ChangePasswordDto,
+    @Body(new ZodValidationPipe(changePasswordSchema))
+    body: ChangePasswordInput,
   ): Promise<boolean> {
     return await this.authService.changePassword(user, body);
   }

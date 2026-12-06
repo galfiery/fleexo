@@ -1,13 +1,12 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { SocialIdField, UsersService } from '../users/users.service';
 import { JwtService } from '@nestjs/jwt';
-import {
-  ChangePasswordDto,
-  LoginResponseDto,
-  RegisterRequestDto,
-  RegisterResponseDto,
-  ResetPasswordDto,
-} from './dto/auth.dto';
+import { LoginResponseDto, RegisterResponseDto } from './dto/auth.dto';
+import type {
+  ChangePasswordInput,
+  RegisterInput,
+  ResetPasswordInput,
+} from '@fleexo/shared';
 import bcrypt from 'bcrypt';
 import { randomInt } from 'node:crypto';
 import { UserMapper } from '../users/mappers/user.mapper';
@@ -272,9 +271,7 @@ export class AuthService {
   }
 
   /** Doesn't check the email: only reachable once the code has been verified. */
-  private async register(
-    payload: RegisterRequestDto,
-  ): Promise<RegisterResponseDto> {
+  private async register(payload: RegisterInput): Promise<RegisterResponseDto> {
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
@@ -324,7 +321,7 @@ export class AuthService {
     }
   }
 
-  async sendVerificationEmail(payload: RegisterRequestDto): Promise<boolean> {
+  async sendVerificationEmail(payload: RegisterInput): Promise<boolean> {
     payload.email = payload.email.trim().toLowerCase();
 
     await this.emailVerificationRepo.delete({ email: payload.email });
@@ -345,7 +342,7 @@ export class AuthService {
 
   async verifyEmailAndRegister(
     token: string,
-    payload: RegisterRequestDto,
+    payload: RegisterInput,
   ): Promise<RegisterResponseDto> {
     const invalid = () =>
       new UnauthorizedException('Invalid or expired verification token.');
@@ -417,7 +414,7 @@ export class AuthService {
     );
   }
 
-  async resetPassword(dto: ResetPasswordDto): Promise<boolean> {
+  async resetPassword(dto: ResetPasswordInput): Promise<boolean> {
     // TypeORM drops undefined/null from `where`, so without this check a
     // missing token would match any unused reset token, of any user.
     if (typeof dto?.token !== 'string' || !dto.token.trim()) return false;
@@ -450,7 +447,7 @@ export class AuthService {
 
   async changePassword(
     user: User,
-    payload: ChangePasswordDto,
+    payload: ChangePasswordInput,
   ): Promise<boolean> {
     const userFound = await this.usersService.findById(user.id);
     if (!userFound) return false;
