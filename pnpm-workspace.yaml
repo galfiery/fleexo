@@ -3,6 +3,10 @@ packages:
   - mobile
   - shared
 
+# Versions shared by several packages: they reference them as "catalog:".
+catalog:
+  typescript: ~6.0.3
+
 # React Native tooling expects a flat node_modules.
 nodeLinker: hoisted
 
