@@ -3,6 +3,7 @@ import {
   createGroupSchema,
   updateGroupSchema,
 } from './group.schema';
+import { MAX_GROUP_MEMBERS } from '../../constants/limits';
 
 const UUID = '3f1c2b9e-8a7d-4c6e-9b5a-1d2e3f4a5b6c';
 
@@ -60,6 +61,25 @@ describe('createGroupSchema', () => {
         createGroupSchema.safeParse({ ...appCreate, usersIds: [UUID, 42] }),
       ),
     ).toEqual([['usersIds', 1]]);
+  });
+
+  it('accepts up to MAX_GROUP_MEMBERS ids in usersIds, not more', () => {
+    const ids = (count: number) =>
+      Array.from({ length: count }, (_, i) => `user-${i}`);
+    for (const schema of [createGroupSchema, updateGroupSchema]) {
+      expect(
+        schema.safeParse({ ...appCreate, usersIds: ids(MAX_GROUP_MEMBERS) })
+          .success,
+      ).toBe(true);
+      expect(
+        pathsOf(
+          schema.safeParse({
+            ...appCreate,
+            usersIds: ids(MAX_GROUP_MEMBERS + 1),
+          }),
+        ),
+      ).toEqual([['usersIds']]);
+    }
   });
 });
 

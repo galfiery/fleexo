@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_TEXT_LENGTH } from '../../constants/limits';
+import { MAX_GROUP_MEMBERS, MAX_TEXT_LENGTH } from '../../constants/limits';
 import {
   amount,
   dateOnly,
@@ -21,7 +21,7 @@ export const createGroupExpenseSchema = z.object({
   date: dateOnly,
   ownerId: optionalRowId,
   // A participant listed twice would get two shares of the split.
-  splitByUsersIds: uniqueRowIds.pipe(z.array(rowId).min(1)),
+  splitByUsersIds: uniqueRowIds(MAX_GROUP_MEMBERS).pipe(z.array(rowId).min(1)),
 });
 
 export type CreateGroupExpenseInput = z.infer<typeof createGroupExpenseSchema>;

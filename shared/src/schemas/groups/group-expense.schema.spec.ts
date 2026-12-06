@@ -2,6 +2,7 @@ import {
   createGroupExpenseSchema,
   updateGroupExpenseSchema,
 } from './group-expense.schema';
+import { MAX_GROUP_MEMBERS } from '../../constants/limits';
 
 const UUID = '3f1c2b9e-8a7d-4c6e-9b5a-1d2e3f4a5b6c';
 
@@ -73,6 +74,21 @@ describe('createGroupExpenseSchema', () => {
         splitByUsersIds: [UUID, other, UUID],
       }).splitByUsersIds,
     ).toEqual([UUID, other]);
+  });
+
+  it('bounds the participants as sent, repeated ids included', () => {
+    expect(
+      createGroupExpenseSchema.safeParse({
+        ...appExpense,
+        splitByUsersIds: Array(MAX_GROUP_MEMBERS).fill(UUID),
+      }).success,
+    ).toBe(true);
+    expect(
+      pathsOf({
+        ...appExpense,
+        splitByUsersIds: Array(MAX_GROUP_MEMBERS + 1).fill(UUID),
+      }),
+    ).toEqual([['splitByUsersIds']]);
   });
 
   it('rejects ids that are not rows inside the list', () => {

@@ -28,3 +28,10 @@ export const MAX_APP_VERSION_LENGTH = 20;
 
 /** Longest feedback message; the app's feedback form uses the same limit. */
 export const MAX_FEEDBACK_LENGTH = 2000;
+
+/**
+ * Most ids in a list of group members (a group's usersIds, the participants
+ * of a split). Not a product rule: a bound well above any real group, so an
+ * oversized body answers 400 instead of turning into thousands of rows.
+ */
+export const MAX_GROUP_MEMBERS = 100;
