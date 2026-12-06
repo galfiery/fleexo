@@ -8,6 +8,15 @@ import { MAX_AMOUNT, MAX_ID_LENGTH } from '../../constants/limits';
  */
 export const rowId = z.string().min(1).max(MAX_ID_LENGTH);
 
+/**
+ * A list of ids where each row counts once: repeated ids are dropped,
+ * keeping the first occurrence's order. For lists that become one row per
+ * id, such as the participants an expense is split among.
+ */
+export const uniqueRowIds = z
+  .array(rowId)
+  .transform((ids) => [...new Set(ids)]);
+
 /** An optional id where the app sends '' for "none": '' becomes undefined. */
 export const optionalRowId = z
   .union([z.literal('').transform(() => undefined), rowId])

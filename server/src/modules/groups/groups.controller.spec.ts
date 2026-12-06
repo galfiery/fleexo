@@ -166,6 +166,24 @@ describe('GroupsController bodies', () => {
     expect(service.createExpenseGroup).not.toHaveBeenCalled();
   });
 
+  it('POST and PATCH /groups/:id/expenses split once per participant', async () => {
+    const [first] = expense.splitByUsersIds;
+    const body = { ...expense, splitByUsersIds: [first, 'user-2', first] };
+
+    await http().post('/groups/group-1/expenses').send(body).expect(201);
+    await http()
+      .patch('/groups/group-1/expenses')
+      .send({ ...body, id: 'expense-1' })
+      .expect(200);
+
+    expect(service.createExpenseGroup.mock.calls[0][1].splitByUsersIds).toEqual(
+      [first, 'user-2'],
+    );
+    expect(service.updateExpenseGroup.mock.calls[0][1].splitByUsersIds).toEqual(
+      [first, 'user-2'],
+    );
+  });
+
   it('PATCH /groups/:id/expenses requires the expense id', async () => {
     await http().patch('/groups/group-1/expenses').send(expense).expect(400);
     await http()

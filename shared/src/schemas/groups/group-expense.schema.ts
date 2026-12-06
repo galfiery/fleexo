@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { MAX_TEXT_LENGTH } from '../../constants/limits';
-import { amount, dateOnly, optionalRowId, rowId } from '../common/fields';
+import {
+  amount,
+  dateOnly,
+  optionalRowId,
+  rowId,
+  uniqueRowIds,
+} from '../common/fields';
 
 /**
  * Body of POST /groups/:groupId/expenses. ownerId is the member who paid
@@ -14,7 +20,8 @@ export const createGroupExpenseSchema = z.object({
   description: z.string().max(MAX_TEXT_LENGTH).default(''),
   date: dateOnly,
   ownerId: optionalRowId,
-  splitByUsersIds: z.array(rowId).min(1),
+  // A participant listed twice would get two shares of the split.
+  splitByUsersIds: uniqueRowIds.pipe(z.array(rowId).min(1)),
 });
 
 export type CreateGroupExpenseInput = z.infer<typeof createGroupExpenseSchema>;

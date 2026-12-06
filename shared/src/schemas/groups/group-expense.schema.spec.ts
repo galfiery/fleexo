@@ -65,6 +65,22 @@ describe('createGroupExpenseSchema', () => {
     ]);
   });
 
+  it('counts a participant listed twice only once', () => {
+    const other = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+    expect(
+      createGroupExpenseSchema.parse({
+        ...appExpense,
+        splitByUsersIds: [UUID, other, UUID],
+      }).splitByUsersIds,
+    ).toEqual([UUID, other]);
+  });
+
+  it('rejects ids that are not rows inside the list', () => {
+    expect(pathsOf({ ...appExpense, splitByUsersIds: [UUID, ''] })).toEqual([
+      ['splitByUsersIds', 1],
+    ]);
+  });
+
   it('rejects a missing category', () => {
     expect(pathsOf({ ...appExpense, categoryId: '' })).toEqual([
       ['categoryId'],
