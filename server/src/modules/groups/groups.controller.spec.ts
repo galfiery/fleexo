@@ -1,10 +1,17 @@
-import { RequestMethod } from '@nestjs/common';
+import {
+  ExecutionContext,
+  INestApplication,
+  RequestMethod,
+} from '@nestjs/common';
 import {
   GUARDS_METADATA,
   METHOD_METADATA,
   PATH_METADATA,
 } from '@nestjs/common/constants';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
 import { GroupsController } from './groups.controller';
+import { GroupsService } from './groups.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 describe('GroupsController', () => {
@@ -60,20 +67,148 @@ describe('GroupsController', () => {
         'member-1',
       );
     });
+  });
+});
 
-    it('lets a missing body reach the service as an unknown token', async () => {
-      const groupsService: any = { acceptInvite: jest.fn() };
-      const controller = new GroupsController(groupsService);
+// Through HTTP: bodies are validated by the pipe on each route, which a
+// direct call to the method would skip.
+describe('GroupsController bodies', () => {
+  let app: INestApplication;
+  const service = {
+    createGroup: jest.fn(),
+    acceptInvite: jest.fn(),
+    createExpenseGroup: jest.fn(),
+    updateExpenseGroup: jest.fn(),
+    updateGroup: jest.fn(),
+  };
+  const UUID = '3f1c2b9e-8a7d-4c6e-9b5a-1d2e3f4a5b6c';
 
-      await controller.acceptInvite(
-        { id: 'member-1' } as any,
-        undefined as any,
-      );
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      controllers: [GroupsController],
+      providers: [{ provide: GroupsService, useValue: service }],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({
+        canActivate: (context: ExecutionContext) => {
+          context.switchToHttp().getRequest().user = { id: 'user-1' };
+          return true;
+        },
+      })
+      .compile();
+    app = module.createNestApplication({ logger: false });
+    await app.init();
+  });
 
-      expect(groupsService.acceptInvite).toHaveBeenCalledWith(
-        undefined,
-        'member-1',
-      );
-    });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(() => {
+    for (const method of Object.values(service))
+      method.mockReset().mockResolvedValue(true);
+  });
+
+  const http = () => request(app.getHttpServer());
+
+  /** A copy of the body without the key the route is expected to drop. */
+  const without = <T extends object>(body: T, key: keyof T) => {
+    const copy = { ...body };
+    delete copy[key];
+    return copy;
+  };
+
+  const group = {
+    name: 'Trip',
+    description: '',
+    icon: 'plane',
+    color: '#fff',
+    ownerId: 'attacker',
+    currencyId: 'eur-id',
+    usersIds: ['user-1'],
+  };
+
+  const expense = {
+    amount: 12.5,
+    categoryId: 'category-id',
+    description: 'Dinner',
+    date: '2026-12-06',
+    ownerId: UUID,
+    splitByUsersIds: [UUID],
+    currencyId: 'eur-id',
+  };
+
+  it('POST /groups passes the group without ownerId', async () => {
+    await http().post('/groups').send(group).expect(201);
+
+    const expected = without(group, 'ownerId');
+    expect(service.createGroup).toHaveBeenCalledWith(expected, 'user-1');
+  });
+
+  it('POST /groups rejects a group without a name', async () => {
+    await http()
+      .post('/groups')
+      .send({ ...group, name: '' })
+      .expect(400);
+    expect(service.createGroup).not.toHaveBeenCalled();
+  });
+
+  it('POST /groups/invites/accept rejects a missing token', async () => {
+    await http().post('/groups/invites/accept').send({}).expect(400);
+    expect(service.acceptInvite).not.toHaveBeenCalled();
+  });
+
+  it('POST /groups/:id/expenses passes the expense without currencyId', async () => {
+    await http().post('/groups/group-1/expenses').send(expense).expect(201);
+
+    const expected = without(expense, 'currencyId');
+    expect(service.createExpenseGroup).toHaveBeenCalledWith(
+      'group-1',
+      expected,
+      'user-1',
+    );
+  });
+
+  it.each([
+    ['an amount as text', { amount: '12.5' }],
+    ['a date with a time', { date: '2026-12-06T10:00:00Z' }],
+    ['nobody to split with', { splitByUsersIds: [] }],
+  ])('POST /groups/:id/expenses rejects %s', async (_case, patch) => {
+    await http()
+      .post('/groups/group-1/expenses')
+      .send({ ...expense, ...patch })
+      .expect(400);
+    expect(service.createExpenseGroup).not.toHaveBeenCalled();
+  });
+
+  it('PATCH /groups/:id/expenses requires the expense id', async () => {
+    await http().patch('/groups/group-1/expenses').send(expense).expect(400);
+    await http()
+      .patch('/groups/group-1/expenses')
+      .send({ ...expense, id: 'expense-1' })
+      .expect(200);
+    expect(service.updateExpenseGroup).toHaveBeenCalledTimes(1);
+  });
+
+  it('PATCH /groups/:id drops id, ownerId and createdAt', async () => {
+    await http()
+      .patch('/groups/group-1')
+      .send({ ...group, id: 'other-group', createdAt: '2000-01-01' })
+      .expect(200);
+
+    const expected = without(group, 'ownerId');
+    expect(service.updateGroup).toHaveBeenCalledWith(
+      'group-1',
+      'user-1',
+      expected,
+    );
+  });
+
+  it('PATCH /groups/:id rejects a non-string name', async () => {
+    await http()
+      .patch('/groups/group-1')
+      .send({ currencyId: 'eur-id', name: { $ne: '' } })
+      .expect(400);
+    expect(service.updateGroup).not.toHaveBeenCalled();
   });
 });

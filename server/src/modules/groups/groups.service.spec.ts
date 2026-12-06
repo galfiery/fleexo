@@ -664,27 +664,6 @@ describe('GroupsService.updateGroup fields', () => {
       currencyId: 'eur',
     });
   });
-
-  it.each([
-    ['a non-string name', { name: { $ne: '' } }],
-    ['a null icon', { icon: null }],
-    ['an array color', { color: ['#fff'] }],
-    ['a numeric description', { description: 42 }],
-    ['a missing currencyId', { currencyId: undefined }],
-    ['an object currencyId', { currencyId: { id: 'eur' } }],
-  ])('rejects %s, writing nothing', async (_label, patch) => {
-    const { service, qb, currenciesService } = setup();
-
-    await expect(
-      service.updateGroup('group-1', 'owner-1', {
-        name: 'Trip',
-        currencyId: 'eur',
-        ...patch,
-      } as any),
-    ).rejects.toThrow(BadRequestException);
-    expect(currenciesService.getById).not.toHaveBeenCalled();
-    expect(qb.execute).not.toHaveBeenCalled();
-  });
 });
 
 describe('GroupsService invites', () => {

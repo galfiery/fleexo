@@ -19,17 +19,17 @@ import { ExpensesService } from '../expenses/expenses.service';
 import { ExpenseHasUsersService } from '../expense-has-users/expense-has-users.service';
 import { LinkedIdsService } from '../linked-ids/linked-ids.service';
 
-import { CreateGroupRequestDto } from './dto/create-group.dto';
-import { UpdateGroupRequestDto } from './dto/update-group.dto';
+import type {
+  CreateGroupExpenseInput,
+  CreateGroupInput,
+  UpdateGroupExpenseInput,
+  UpdateGroupInput,
+} from '@fleexo/shared';
 import { GroupBase, GroupDetail } from './dto/group.dto';
 import { UserBase } from '../users/dto/user.dto';
 import { ExpenseGroupDetail } from '../expenses/dto/expense.dto';
 import { resolveRecurringStatus } from '../expenses/mappers/expense.mapper';
 import { UserMapper } from '../users/mappers/user.mapper';
-import {
-  CreateExpenseGroupRequestDto,
-  UpdateExpenseGroupRequestDto,
-} from '../expenses/dto/create-expense-group.dto';
 import { Expense } from '../expenses/entities/expense.entity';
 import { CurrenciesService } from '../currencies/currencies.service';
 import { GroupMember, GroupOverview } from './dto/group-overview.dto';
@@ -78,7 +78,7 @@ export class GroupsService {
   }
 
   async createGroup(
-    dto: CreateGroupRequestDto,
+    dto: CreateGroupInput,
     ownerId: string,
   ): Promise<Omit<Group, 'owner'> & { owner: UserBase }> {
     const owner = await this.usersService.findById(ownerId);
@@ -90,7 +90,8 @@ export class GroupsService {
     const group = this.groupsRepo.create({
       id: uuidv4(),
       name: dto.name,
-      description: dto.description,
+      // null and undefined both leave the column NULL.
+      description: dto.description ?? undefined,
       icon: dto.icon,
       color: dto.color,
       currencyId: dto.currencyId,
@@ -111,7 +112,7 @@ export class GroupsService {
 
   async createExpenseGroup(
     groupId: string,
-    dto: CreateExpenseGroupRequestDto,
+    dto: CreateGroupExpenseInput,
     ownerId: string,
   ): Promise<boolean> {
     const group = await this.getGroupIfUserHasAccess(groupId, ownerId);
@@ -158,7 +159,7 @@ export class GroupsService {
 
   async updateExpenseGroup(
     userId: string,
-    dto: UpdateExpenseGroupRequestDto,
+    dto: UpdateGroupExpenseInput,
   ): Promise<boolean> {
     const expense = await this.expensesService.getExpenseEntityById(dto.id);
     if (!expense?.groupId) throw new NotFoundException('Expense not found');
@@ -394,48 +395,29 @@ export class GroupsService {
 
   /**
    * The fields the owner may change in updateGroup, besides currency and
-   * members. A field left out (undefined) keeps its value; description may be
-   * cleared with null, the others are required columns.
+   * members. Their types are checked by updateGroupSchema on the route; this
+   * only leaves out the ones not sent (undefined), which keep their value.
+   * description may be cleared with null.
    */
-  private pickEditableGroupFields(
-    dto: UpdateGroupRequestDto,
-  ): EditableGroupFields {
+  private pickEditableGroupFields(dto: UpdateGroupInput): EditableGroupFields {
     const fields: EditableGroupFields = {};
-
-    for (const key of ['name', 'icon', 'color'] as const) {
-      const value: unknown = dto[key];
-      if (value === undefined) continue;
-      if (typeof value !== 'string') {
-        throw new BadRequestException('Invalid group data');
-      }
-      fields[key] = value;
+    for (const key of ['name', 'description', 'icon', 'color'] as const) {
+      if (dto[key] !== undefined) Object.assign(fields, { [key]: dto[key] });
     }
-
-    const description: unknown = dto.description;
-    if (description !== undefined) {
-      if (description !== null && typeof description !== 'string') {
-        throw new BadRequestException('Invalid group data');
-      }
-      fields.description = description;
-    }
-
     return fields;
   }
 
   async updateGroup(
     groupId: string,
     userId: string,
-    dto: UpdateGroupRequestDto,
+    dto: UpdateGroupInput,
   ): Promise<string> {
     await this.getGroupOwnedOrFail(groupId, userId);
 
-    // Only these fields are written: anything else in the body (id, ownerId,
-    // createdAt, ...) is ignored, so the owner can't rewrite them.
+    // Only these fields are written: anything else is ignored, so the owner
+    // can't rewrite id, ownerId or createdAt even if the body carries them.
     const groupData = this.pickEditableGroupFields(dto);
     const { usersIds, currencyId } = dto;
-    if (typeof currencyId !== 'string' || !currencyId) {
-      throw new BadRequestException('Invalid group data');
-    }
 
     // Can only keep or remove current members; the app may send the owner
     // too, who isn't necessarily one. Checked before anything is written.
@@ -753,7 +735,7 @@ export class GroupsService {
    */
   private async assertExpenseUsersAllowed(
     group: Group,
-    dto: CreateExpenseGroupRequestDto,
+    dto: CreateGroupExpenseInput,
     alreadyOnExpense: string[] = [],
   ): Promise<void> {
     const members = await this.groupUsersService.getUsersByGroupId(group.id);

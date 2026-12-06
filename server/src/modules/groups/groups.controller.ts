@@ -13,13 +13,22 @@ import { GroupsService } from './groups.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../users/entities/users.entity';
-import type { CreateGroupRequestDto } from './dto/create-group.dto';
-import type { UpdateGroupRequestDto } from './dto/update-group.dto';
-import type { AcceptGroupInviteRequestDto } from './dto/accept-group-invite.dto';
 import {
-  CreateExpenseGroupRequestDto,
-  UpdateExpenseGroupRequestDto,
-} from '../expenses/dto/create-expense-group.dto';
+  acceptGroupInviteSchema,
+  createGroupExpenseSchema,
+  createGroupSchema,
+  updateGroupExpenseSchema,
+  updateGroupSchema,
+} from '@fleexo/shared';
+// Types in decorated signatures must be type-only imports.
+import type {
+  AcceptGroupInviteInput,
+  CreateGroupExpenseInput,
+  CreateGroupInput,
+  UpdateGroupExpenseInput,
+  UpdateGroupInput,
+} from '@fleexo/shared';
+import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { GroupOverview } from './dto/group-overview.dto';
 
 @Controller('groups')
@@ -28,18 +37,20 @@ export class GroupsController {
   constructor(private readonly groupsService: GroupsService) {}
 
   @Post()
-  create(@CurrentUser() user: User, @Body() dto: CreateGroupRequestDto) {
+  create(
+    @CurrentUser() user: User,
+    @Body(new ZodValidationPipe(createGroupSchema)) dto: CreateGroupInput,
+  ) {
     return this.groupsService.createGroup(dto, user.id);
   }
 
   @Post('invites/accept')
   acceptInvite(
     @CurrentUser() user: User,
-    @Body() dto: AcceptGroupInviteRequestDto,
+    @Body(new ZodValidationPipe(acceptGroupInviteSchema))
+    dto: AcceptGroupInviteInput,
   ) {
-    // No global ValidationPipe: a missing or malformed token is rejected by
-    // GroupInvitesService.findUsable with the same 404 as an unknown one.
-    return this.groupsService.acceptInvite(dto?.token, user.id);
+    return this.groupsService.acceptInvite(dto.token, user.id);
   }
 
   @Get('overview')
@@ -95,7 +106,8 @@ export class GroupsController {
   createExpense(
     @CurrentUser() user: User,
     @Param('groupId') groupId: string,
-    @Body() dto: CreateExpenseGroupRequestDto,
+    @Body(new ZodValidationPipe(createGroupExpenseSchema))
+    dto: CreateGroupExpenseInput,
   ) {
     return this.groupsService.createExpenseGroup(groupId, dto, user.id);
   }
@@ -122,7 +134,8 @@ export class GroupsController {
   async updateExpense(
     @CurrentUser() user: User,
     @Param('groupId') groupId: string,
-    @Body() dto: UpdateExpenseGroupRequestDto,
+    @Body(new ZodValidationPipe(updateGroupExpenseSchema))
+    dto: UpdateGroupExpenseInput,
   ) {
     return this.groupsService.updateExpenseGroup(user.id, dto);
   }
@@ -140,7 +153,7 @@ export class GroupsController {
   update(
     @CurrentUser() user: User,
     @Param('id') id: string,
-    @Body() dto: UpdateGroupRequestDto,
+    @Body(new ZodValidationPipe(updateGroupSchema)) dto: UpdateGroupInput,
   ) {
     return this.groupsService.updateGroup(id, user.id, dto);
   }

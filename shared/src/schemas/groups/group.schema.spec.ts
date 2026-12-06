@@ -1,0 +1,113 @@
+import {
+  acceptGroupInviteSchema,
+  createGroupSchema,
+  updateGroupSchema,
+} from './group.schema';
+
+const UUID = '3f1c2b9e-8a7d-4c6e-9b5a-1d2e3f4a5b6c';
+
+/** What the app's GroupForm sends when creating a group. */
+const appCreate = {
+  name: 'Trip',
+  description: '',
+  icon: '✈️',
+  color: 'rgba(245, 158, 11, 0.5)',
+  ownerId: UUID,
+  currencyId: 'eur-id',
+  usersIds: [UUID],
+};
+
+const pathsOf = (result: { error?: { issues: { path: PropertyKey[] }[] } }) =>
+  result.error?.issues.map((issue) => issue.path);
+
+describe('createGroupSchema', () => {
+  it('accepts what the app sends, dropping ownerId', () => {
+    const expected: Partial<typeof appCreate> = { ...appCreate };
+    delete expected.ownerId;
+    expect(createGroupSchema.parse(appCreate)).toEqual(expected);
+  });
+
+  it('trims the name', () => {
+    expect(createGroupSchema.parse({ ...appCreate, name: ' Trip ' }).name).toBe(
+      'Trip',
+    );
+  });
+
+  it.each([
+    ['a blank name', { name: '  ' }, 'name'],
+    ['a missing icon', { icon: undefined }, 'icon'],
+    ['an empty color', { color: '' }, 'color'],
+    ['a color longer than its column', { color: 'x'.repeat(26) }, 'color'],
+    ['a missing currency', { currencyId: undefined }, 'currencyId'],
+    ['an object as currency', { currencyId: { id: 'eur' } }, 'currencyId'],
+    [
+      'a description longer than its column',
+      { description: 'x'.repeat(256) },
+      'description',
+    ],
+  ])('rejects %s', (_case, patch, field) => {
+    expect(
+      pathsOf(createGroupSchema.safeParse({ ...appCreate, ...patch })),
+    ).toEqual([[field]]);
+  });
+
+  it('rejects usersIds that are not a list of ids', () => {
+    expect(
+      pathsOf(createGroupSchema.safeParse({ ...appCreate, usersIds: UUID })),
+    ).toEqual([['usersIds']]);
+    expect(
+      pathsOf(
+        createGroupSchema.safeParse({ ...appCreate, usersIds: [UUID, 42] }),
+      ),
+    ).toEqual([['usersIds', 1]]);
+  });
+});
+
+describe('updateGroupSchema', () => {
+  it('drops id, ownerId and every other unknown key', () => {
+    expect(
+      updateGroupSchema.parse({
+        ...appCreate,
+        id: 'other-group',
+        createdAt: '2000-01-01',
+      }),
+    ).toEqual({
+      name: 'Trip',
+      description: '',
+      icon: '✈️',
+      color: 'rgba(245, 158, 11, 0.5)',
+      currencyId: 'eur-id',
+      usersIds: [UUID],
+    });
+  });
+
+  it('lets fields be left out and description be cleared', () => {
+    expect(
+      updateGroupSchema.parse({ currencyId: 'eur-id', description: null }),
+    ).toEqual({ currencyId: 'eur-id', description: null });
+  });
+
+  it.each([
+    ['a non-string name', { name: { $ne: '' } }, 'name'],
+    ['a null icon', { icon: null }, 'icon'],
+    ['an array color', { color: ['#fff'] }, 'color'],
+    ['a numeric description', { description: 42 }, 'description'],
+    ['a missing currencyId', { currencyId: undefined }, 'currencyId'],
+  ])('rejects %s', (_case, patch, field) => {
+    expect(
+      pathsOf(updateGroupSchema.safeParse({ currencyId: 'eur-id', ...patch })),
+    ).toEqual([[field]]);
+  });
+});
+
+describe('acceptGroupInviteSchema', () => {
+  it('accepts a token', () => {
+    expect(acceptGroupInviteSchema.parse({ token: ' abc ' })).toEqual({
+      token: 'abc',
+    });
+  });
+
+  it.each([{}, { token: '' }, { token: ['abc'] }])('rejects %p', (body) => {
+    expect(acceptGroupInviteSchema.safeParse(body).success).toBe(false);
+  });
+});

@@ -1,0 +1,55 @@
+import { z } from 'zod';
+import {
+  MAX_GROUP_COLOR_LENGTH,
+  MAX_GROUP_ICON_LENGTH,
+  MAX_TEXT_LENGTH,
+} from '../../constants/limits';
+import { rowId } from '../common/fields';
+
+const name = z.string().trim().min(1).max(MAX_TEXT_LENGTH);
+const icon = z.string().min(1).max(MAX_GROUP_ICON_LENGTH);
+const color = z.string().min(1).max(MAX_GROUP_COLOR_LENGTH);
+/** Optional: null or '' leaves the group without one. */
+const description = z.string().max(MAX_TEXT_LENGTH).nullable().optional();
+
+/**
+ * Body of POST /groups. usersIds may only hold the creator: everyone else
+ * joins through an invite (checked by the service). The app also sends
+ * ownerId, which is dropped: the owner is always the signed-in user.
+ */
+export const createGroupSchema = z.object({
+  name,
+  description,
+  icon,
+  color,
+  currencyId: rowId,
+  usersIds: z.array(rowId).optional(),
+});
+
+export type CreateGroupInput = z.infer<typeof createGroupSchema>;
+
+/**
+ * Body of PATCH /groups/:id. A field left out keeps its value; currencyId is
+ * always sent by the app. usersIds, when present, lists the members to keep.
+ * Anything else (id, ownerId, createdAt, ...) is dropped.
+ */
+export const updateGroupSchema = z.object({
+  name: name.optional(),
+  description,
+  icon: icon.optional(),
+  color: color.optional(),
+  currencyId: rowId,
+  usersIds: z.array(rowId).optional(),
+});
+
+export type UpdateGroupInput = z.infer<typeof updateGroupSchema>;
+
+/**
+ * Body of POST /groups/invites/accept. The token travels in the body, not
+ * the URL, so it doesn't end up in access or proxy logs.
+ */
+export const acceptGroupInviteSchema = z.object({
+  token: z.string().trim().min(1),
+});
+
+export type AcceptGroupInviteInput = z.infer<typeof acceptGroupInviteSchema>;
