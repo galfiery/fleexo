@@ -13,8 +13,11 @@
     "target": "ES2023",
     "sourceMap": true,
     "outDir": "./dist",
-    // The build uses the server's TypeScript 5, the editor may use 6, whose
-    // defaults differ: these options are set so both read this file alike.
+    // TypeScript 6 requires rootDir once the inputs share no common folder
+    // (ts-jest compiles one file at a time). The build narrows it to ./src.
+    "rootDir": ".",
+    // The options below are set explicitly because TypeScript 6 changed
+    // their defaults (the server and the app share TypeScript 6).
     // `src/...` imports (`baseUrl` is deprecated in TypeScript 6).
     "paths": { "src/*": ["./src/*"] },
     // TypeScript 6 no longer includes every @types package by default.

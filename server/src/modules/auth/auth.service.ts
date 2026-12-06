@@ -74,7 +74,7 @@ export class AuthService {
   async login(username: string, password: string): Promise<LoginResponseDto> {
     const user: UserDetail = await this.validateUser(username, password);
     const accessToken: string = this.generateAccessToken(user);
-    return { accessToken, user } as LoginResponseDto;
+    return { accessToken, user };
   }
 
   async appleLogin(
