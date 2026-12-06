@@ -986,4 +986,89 @@ describe('ExpensesService', () => {
       );
     });
   });
+
+  // Group expenses are edited through updateExpenseFields: it used to spread
+  // the fields into repo.update, so a blank category reached the NOT NULL
+  // category_id foreign key and surfaced as a 500.
+  describe('updateExpenseFields', () => {
+    const stored = () => ({
+      id: 'exp-1',
+      ownerId: 'user-1',
+      categoryId: 'cat-1',
+      amount: 10,
+      date: '2026-09-01',
+      description: 'dinner',
+      groupId: 'group-1',
+    });
+
+    it.each([
+      ['empty', ''],
+      ['null', null],
+    ])(
+      'keeps the current category when categoryId is %s',
+      async (_, categoryId) => {
+        const { service, expensesRepo } = buildService();
+        expensesRepo.findOne.mockResolvedValue(stored());
+
+        await service.updateExpenseFields('exp-1', {
+          categoryId: categoryId as any,
+          amount: 25,
+        });
+
+        const saved = expensesRepo.save.mock.calls[0][0];
+        expect(saved.categoryId).toBe('cat-1');
+        expect(saved.amount).toBe(25);
+      },
+    );
+
+    it('keeps the current amount, date and owner when they are blank', async () => {
+      const { service, expensesRepo } = buildService();
+      expensesRepo.findOne.mockResolvedValue(stored());
+
+      await service.updateExpenseFields('exp-1', {
+        amount: null as any,
+        date: '',
+        ownerId: '',
+        description: '',
+      });
+
+      expect(expensesRepo.save.mock.calls[0][0]).toMatchObject({
+        amount: 10,
+        date: '2026-09-01',
+        ownerId: 'user-1',
+        description: '',
+      });
+    });
+
+    it('applies the given fields and nothing else', async () => {
+      const { service, expensesRepo } = buildService();
+      expensesRepo.findOne.mockResolvedValue(stored());
+
+      await service.updateExpenseFields('exp-1', {
+        categoryId: 'cat-2',
+        date: '2026-09-02',
+        ownerId: 'user-2',
+        groupId: 'other-group',
+      } as any);
+
+      const saved = expensesRepo.save.mock.calls[0][0];
+      expect(saved).toMatchObject({
+        categoryId: 'cat-2',
+        date: '2026-09-02',
+        ownerId: 'user-2',
+        groupId: 'group-1',
+      });
+      expect(saved.updatedAt).toBeInstanceOf(Date);
+    });
+
+    it('throws NotFoundException when the expense does not exist', async () => {
+      const { service, expensesRepo } = buildService();
+      expensesRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.updateExpenseFields('missing', { amount: 1 }),
+      ).rejects.toThrow(NotFoundException);
+      expect(expensesRepo.save).not.toHaveBeenCalled();
+    });
+  });
 });

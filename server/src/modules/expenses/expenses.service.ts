@@ -273,20 +273,27 @@ export class ExpensesService {
 
   async updateExpenseFields(
     expenseId: string,
-    fields: Partial<{
-      amount: number;
-      categoryId: string;
-      description?: string;
-      date: string;
-      ownerId: string;
-    }>,
+    fields: Partial<
+      Pick<
+        Expense,
+        'amount' | 'categoryId' | 'description' | 'date' | 'ownerId'
+      >
+    >,
   ): Promise<void> {
-    await this.getExpenseOrFail(expenseId);
+    const expense = await this.getExpenseOrFail(expenseId);
 
-    await this.expensesRepo.update(expenseId, {
-      ...fields,
-      updatedAt: new Date(),
+    // A blank amount, category, date or owner keeps the current value: their
+    // columns are NOT NULL, so writing it would fail in the database.
+    applyPatch(expense, fields, {
+      amount: 'required',
+      categoryId: 'required',
+      description: 'value',
+      date: 'required',
+      ownerId: 'required',
     });
+    expense.updatedAt = new Date();
+
+    await this.expensesRepo.save(expense);
   }
 
   async deleteExpense(
