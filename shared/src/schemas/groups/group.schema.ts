@@ -10,8 +10,17 @@ import { rowId } from '../common/fields';
 const name = z.string().trim().min(1).max(MAX_TEXT_LENGTH);
 const icon = z.string().min(1).max(MAX_ICON_LENGTH);
 const color = z.string().min(1).max(MAX_COLOR_LENGTH);
-/** Optional: null or '' leaves the group without one. */
-const description = z.string().max(MAX_TEXT_LENGTH).nullable().optional();
+/**
+ * Optional: null, '' or only spaces leave the group without one, all
+ * parsed as null (stored as NULL, never as an empty string).
+ */
+const description = z
+  .string()
+  .trim()
+  .max(MAX_TEXT_LENGTH)
+  .transform((text) => text || null)
+  .nullable()
+  .optional();
 
 /**
  * Body of POST /groups. usersIds may only hold the creator: everyone else

@@ -23,7 +23,11 @@ const pathsOf = (result: { error?: { issues: { path: PropertyKey[] }[] } }) =>
 
 describe('createGroupSchema', () => {
   it('accepts what the app sends, dropping ownerId', () => {
-    const expected: Partial<typeof appCreate> = { ...appCreate };
+    // The form sends '' when the description is left empty: parsed as null.
+    const expected: Record<string, unknown> = {
+      ...appCreate,
+      description: null,
+    };
     delete expected.ownerId;
     expect(createGroupSchema.parse(appCreate)).toEqual(expected);
   });
@@ -93,7 +97,7 @@ describe('updateGroupSchema', () => {
       }),
     ).toEqual({
       name: 'Trip',
-      description: '',
+      description: null,
       icon: '✈️',
       color: 'rgba(245, 158, 11, 0.5)',
       currencyId: 'eur-id',
@@ -105,6 +109,18 @@ describe('updateGroupSchema', () => {
     expect(
       updateGroupSchema.parse({ currencyId: 'eur-id', description: null }),
     ).toEqual({ currencyId: 'eur-id', description: null });
+  });
+
+  it.each([
+    ['an empty description', '', null],
+    ['a description of only spaces', '   ', null],
+    ['a description with spaces around it', '  Summer  ', 'Summer'],
+  ])('parses %s', (_case, description, expected) => {
+    for (const schema of [createGroupSchema, updateGroupSchema]) {
+      expect(schema.parse({ ...appCreate, description }).description).toBe(
+        expected,
+      );
+    }
   });
 
   it.each([

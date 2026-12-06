@@ -105,7 +105,7 @@ describe('GroupsController bodies', () => {
 
   const group = {
     name: 'Trip',
-    description: '',
+    description: 'Summer trip',
     icon: 'plane',
     color: '#fff',
     ownerId: 'attacker',
@@ -191,6 +191,20 @@ describe('GroupsController bodies', () => {
       .send({ ...expense, id: 'expense-1' })
       .expect(200);
     expect(service.updateExpenseGroup).toHaveBeenCalledTimes(1);
+  });
+
+  it('POST and PATCH /groups pass an empty description as null', async () => {
+    await http()
+      .post('/groups')
+      .send({ ...group, description: '' })
+      .expect(201);
+    await http()
+      .patch('/groups/group-1')
+      .send({ ...group, description: '  ' })
+      .expect(200);
+
+    expect(service.createGroup.mock.calls[0][0].description).toBeNull();
+    expect(service.updateGroup.mock.calls[0][2].description).toBeNull();
   });
 
   it('PATCH /groups/:id drops id, ownerId and createdAt', async () => {
