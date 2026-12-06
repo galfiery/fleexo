@@ -103,8 +103,8 @@ flowchart LR
     master -.-> eas[EAS Build / Submit] --> stores[App Store / Google Play]
 ```
 
-- **Server**: hosted on Render. The environment is chosen with `NODE_ENV` (`local`, `development`, `production`), which selects the `.env.<NODE_ENV>` file read at startup. Variables already set in the environment take precedence.
+- **Server**: hosted on Render. The environment is chosen with `NODE_ENV` (`local`, `development`, `production`), which selects the `.env.<NODE_ENV>` file read at startup. Variables already set in the environment take precedence. The server imports `@fleexo/shared`, so the build must compile it first: `pnpm turbo run build --filter=@fleexo/server...` (set in the Render dashboard, not in the repository).
 - **Database**: MySQL. SSL is enabled with `DB_SSL=true` for hosted databases.
-- **Mobile**: built and submitted with EAS (`mobile/eas.json`, profiles `development`, `preview`, `production`).
+- **Mobile**: built and submitted with EAS (`mobile/eas.json`, profiles `development`, `preview`, `production`). The `eas-build-post-install` script in `mobile/package.json` compiles `@fleexo/shared` after EAS installs the workspace, before Metro bundles the app.
 - **Links site**: `.github/workflows/deploy-links.yml` publishes `links/public` to GitHub Pages when files under `links/` change. Its default URL is `https://galfiery.github.io/fleexo`, configurable on the server with `LINKS_BASE_URL`.
 - **CI**: `.github/workflows/ci.yml` runs `typecheck`, `lint`, `test` and `build` for every pull request and every push to `master`.

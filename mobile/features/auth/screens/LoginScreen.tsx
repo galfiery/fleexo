@@ -3,6 +3,7 @@ import { PRIVACY_POLICY_URL } from "@/constants/urls";
 import SocialButton from "@/features/auth/components/SocialButton";
 import { useTheme } from "@/features/theme/useTheme";
 import { openExternalUrl } from "@/utils/openExpernalUrl";
+import { loginSchema } from "@fleexo/shared";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -39,8 +40,15 @@ export default function LoginScreen() {
 
   const validateForm = () => {
     const newErrors: { email?: string; password?: string } = {};
-    if (!email.trim()) newErrors.email = t("pages.register.emailRequired");
-    if (!password) newErrors.password = t("pages.register.passwordRequired");
+    // Same schema as the server. The email is trimmed only here, so that
+    // blank input is caught: the request still sends it as typed.
+    const result = loginSchema.safeParse({ email: email.trim(), password });
+    for (const issue of result.error?.issues ?? []) {
+      if (issue.path[0] === "email")
+        newErrors.email = t("pages.register.emailRequired");
+      if (issue.path[0] === "password")
+        newErrors.password = t("pages.register.passwordRequired");
+    }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };

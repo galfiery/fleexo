@@ -19,6 +19,9 @@ Run from the root unless noted. Use `pnpm`, never npm or yarn.
 pnpm install
 pnpm dev                                   # all packages
 pnpm typecheck && pnpm lint && pnpm test && pnpm build   # same checks as CI
+pnpm turbo run dev --filter "@fleexo/server..."  # server + shared in watch mode
+
+pnpm --filter @fleexo/shared build         # needed before running server or mobile scripts alone
 
 pnpm --filter @fleexo/server dev           # API on :3000, NODE_ENV=local
 pnpm --filter @fleexo/server test          # Jest unit tests (*.spec.ts in src/)

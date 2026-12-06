@@ -30,6 +30,19 @@ describe('App (e2e)', () => {
       .expect(401);
   });
 
+  it('POST /auth/login rejects a malformed body', () => {
+    return request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email: { $ne: '' } })
+      .expect(400)
+      .expect((res) => {
+        expect(res.body).toMatchObject({
+          statusCode: 400,
+          message: 'Validation failed',
+        });
+      });
+  });
+
   it('DELETE /auth/delete-account requires a token', () => {
     return request(app.getHttpServer())
       .delete('/auth/delete-account')
