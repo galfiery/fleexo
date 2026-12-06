@@ -1,5 +1,4 @@
 import {
-  Body,
   Controller,
   Get,
   Param,
@@ -16,12 +15,11 @@ import {
   createExpenseCategorySchema,
   syncExpenseCategoriesSchema,
 } from '@fleexo/shared';
-// Types in decorated signatures must be type-only imports.
 import type {
   CreateExpenseCategoryInput,
   SyncExpenseCategoriesInput,
 } from '@fleexo/shared';
-import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { ZodBody } from '../../common/zod-body.decorator';
 
 @Controller('expense-categories')
 @UseGuards(JwtAuthGuard)
@@ -38,8 +36,7 @@ export class ExpenseCategoriesController {
   @Put('sync')
   async sync(
     @CurrentUser() user: User,
-    @Body(new ZodValidationPipe(syncExpenseCategoriesSchema))
-    dto: SyncExpenseCategoriesInput,
+    @ZodBody(syncExpenseCategoriesSchema) dto: SyncExpenseCategoriesInput,
   ) {
     return this.expenseCategoriesService.syncCategories(user, dto.categories);
   }
@@ -76,8 +73,7 @@ export class ExpenseCategoriesController {
   @Post()
   async create(
     @CurrentUser() user: User,
-    @Body(new ZodValidationPipe(createExpenseCategorySchema))
-    dto: CreateExpenseCategoryInput,
+    @ZodBody(createExpenseCategorySchema) dto: CreateExpenseCategoryInput,
   ) {
     return this.expenseCategoriesService.createCategory(user.id, dto);
   }

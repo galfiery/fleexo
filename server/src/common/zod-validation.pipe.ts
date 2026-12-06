@@ -10,7 +10,7 @@ export interface ValidationErrorItem {
 
 /**
  * Checks a request body against a Zod schema, per route:
- * `@Body(new ZodValidationPipe(schema)) body: SchemaInput`.
+ * `@ZodBody(schema) body: SchemaInput` (see zod-body.decorator.ts).
  *
  * Returns the parsed value, so keys the schema does not declare are dropped
  * (Zod objects strip them by default). Any other body answers

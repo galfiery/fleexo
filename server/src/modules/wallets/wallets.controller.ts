@@ -1,5 +1,4 @@
 import {
-  Body,
   Controller,
   Delete,
   Get,
@@ -14,9 +13,8 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { WalletBase } from './dto/wallet.dto';
 import { User } from '../users/entities/users.entity';
 import { walletSchema } from '@fleexo/shared';
-// Types in decorated signatures must be type-only imports.
 import type { WalletInput } from '@fleexo/shared';
-import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { ZodBody } from '../../common/zod-body.decorator';
 import { ExpenseBase } from '../expenses/dto/expense.dto';
 import { RequirePremium } from '../subscriptions/decorators/require-premium.decorator';
 
@@ -42,7 +40,7 @@ export class WalletsController {
   @Post()
   async create(
     @CurrentUser() user: User,
-    @Body(new ZodValidationPipe(walletSchema)) dto: WalletInput,
+    @ZodBody(walletSchema) dto: WalletInput,
   ): Promise<WalletBase> {
     return this.walletsService.createWallet({
       title: dto.title,
@@ -54,7 +52,7 @@ export class WalletsController {
   async update(
     @Param('id') walletId: string,
     @CurrentUser() user: User,
-    @Body(new ZodValidationPipe(walletSchema)) dto: WalletInput,
+    @ZodBody(walletSchema) dto: WalletInput,
   ): Promise<WalletBase> {
     return this.walletsService.updateWallet(user.id, walletId, dto);
   }

@@ -1,5 +1,4 @@
 import {
-  Body,
   Controller,
   Delete,
   Get,
@@ -20,12 +19,11 @@ import {
   createRecurringTransactionSchema,
   updateRecurringTransactionSchema,
 } from '@fleexo/shared';
-// Types in decorated signatures must be type-only imports.
 import type {
   CreateRecurringTransactionInput,
   UpdateRecurringTransactionInput,
 } from '@fleexo/shared';
-import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { ZodBody } from '../../common/zod-body.decorator';
 
 @Controller('recurring-transactions')
 @UseGuards(JwtAuthGuard)
@@ -56,7 +54,7 @@ export class RecurringTransactionsController {
   @UseGuards(PremiumGuard)
   create(
     @CurrentUser() user: User,
-    @Body(new ZodValidationPipe(createRecurringTransactionSchema))
+    @ZodBody(createRecurringTransactionSchema)
     dto: CreateRecurringTransactionInput,
   ) {
     return this.recurringTransactionsService.create(user.id, dto);
@@ -67,7 +65,7 @@ export class RecurringTransactionsController {
   update(
     @CurrentUser() user: User,
     @Param('id') id: string,
-    @Body(new ZodValidationPipe(updateRecurringTransactionSchema))
+    @ZodBody(updateRecurringTransactionSchema)
     dto: UpdateRecurringTransactionInput,
   ) {
     return this.recurringTransactionsService.update(id, user.id, dto);

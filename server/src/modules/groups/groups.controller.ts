@@ -1,5 +1,4 @@
 import {
-  Body,
   Controller,
   Delete,
   Get,
@@ -20,7 +19,6 @@ import {
   updateGroupExpenseSchema,
   updateGroupSchema,
 } from '@fleexo/shared';
-// Types in decorated signatures must be type-only imports.
 import type {
   AcceptGroupInviteInput,
   CreateGroupExpenseInput,
@@ -28,7 +26,7 @@ import type {
   UpdateGroupExpenseInput,
   UpdateGroupInput,
 } from '@fleexo/shared';
-import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { ZodBody } from '../../common/zod-body.decorator';
 import { GroupOverview } from './dto/group-overview.dto';
 
 @Controller('groups')
@@ -39,7 +37,7 @@ export class GroupsController {
   @Post()
   create(
     @CurrentUser() user: User,
-    @Body(new ZodValidationPipe(createGroupSchema)) dto: CreateGroupInput,
+    @ZodBody(createGroupSchema) dto: CreateGroupInput,
   ) {
     return this.groupsService.createGroup(dto, user.id);
   }
@@ -47,8 +45,7 @@ export class GroupsController {
   @Post('invites/accept')
   acceptInvite(
     @CurrentUser() user: User,
-    @Body(new ZodValidationPipe(acceptGroupInviteSchema))
-    dto: AcceptGroupInviteInput,
+    @ZodBody(acceptGroupInviteSchema) dto: AcceptGroupInviteInput,
   ) {
     return this.groupsService.acceptInvite(dto.token, user.id);
   }
@@ -106,8 +103,7 @@ export class GroupsController {
   createExpense(
     @CurrentUser() user: User,
     @Param('groupId') groupId: string,
-    @Body(new ZodValidationPipe(createGroupExpenseSchema))
-    dto: CreateGroupExpenseInput,
+    @ZodBody(createGroupExpenseSchema) dto: CreateGroupExpenseInput,
   ) {
     return this.groupsService.createExpenseGroup(groupId, dto, user.id);
   }
@@ -134,8 +130,7 @@ export class GroupsController {
   async updateExpense(
     @CurrentUser() user: User,
     @Param('groupId') groupId: string,
-    @Body(new ZodValidationPipe(updateGroupExpenseSchema))
-    dto: UpdateGroupExpenseInput,
+    @ZodBody(updateGroupExpenseSchema) dto: UpdateGroupExpenseInput,
   ) {
     return this.groupsService.updateExpenseGroup(user.id, dto);
   }
@@ -153,7 +148,7 @@ export class GroupsController {
   update(
     @CurrentUser() user: User,
     @Param('id') id: string,
-    @Body(new ZodValidationPipe(updateGroupSchema)) dto: UpdateGroupInput,
+    @ZodBody(updateGroupSchema) dto: UpdateGroupInput,
   ) {
     return this.groupsService.updateGroup(id, user.id, dto);
   }
