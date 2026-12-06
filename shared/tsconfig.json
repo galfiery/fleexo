@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    // Emits CommonJS (package.json has no "type": "module"), which both
+    // Node (server) and Metro (app) load without extra configuration.
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    // Node 24 runs it as is; Metro transpiles it again for Hermes.
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "strict": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "rootDir": "./src",
+    "outDir": "./dist",
+    // TypeScript 6 no longer includes every @types package by default.
+    "types": ["jest"]
+  },
+  "include": ["src"]
+}
