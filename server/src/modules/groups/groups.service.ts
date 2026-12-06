@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
+import { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { v4 as uuidv4 } from 'uuid';
 
 import { isDuplicateKeyError } from '../../common/database-errors';
@@ -39,6 +40,14 @@ import {
   CreatedGroupInvite,
   GroupInvitesService,
 } from '../group-invites/group-invites.service';
+
+/** The group fields updateGroup writes, besides currency and members. */
+type EditableGroupFields = {
+  name?: string;
+  description?: string | null;
+  icon?: string;
+  color?: string;
+};
 
 @Injectable()
 export class GroupsService {
@@ -383,6 +392,36 @@ export class GroupsService {
     }
   }
 
+  /**
+   * The fields the owner may change in updateGroup, besides currency and
+   * members. A field left out (undefined) keeps its value; description may be
+   * cleared with null, the others are required columns.
+   */
+  private pickEditableGroupFields(
+    dto: UpdateGroupRequestDto,
+  ): EditableGroupFields {
+    const fields: EditableGroupFields = {};
+
+    for (const key of ['name', 'icon', 'color'] as const) {
+      const value: unknown = dto[key];
+      if (value === undefined) continue;
+      if (typeof value !== 'string') {
+        throw new BadRequestException('Invalid group data');
+      }
+      fields[key] = value;
+    }
+
+    const description: unknown = dto.description;
+    if (description !== undefined) {
+      if (description !== null && typeof description !== 'string') {
+        throw new BadRequestException('Invalid group data');
+      }
+      fields.description = description;
+    }
+
+    return fields;
+  }
+
   async updateGroup(
     groupId: string,
     userId: string,
@@ -390,7 +429,13 @@ export class GroupsService {
   ): Promise<string> {
     await this.getGroupOwnedOrFail(groupId, userId);
 
-    const { usersIds, currencyId, ...groupData } = dto;
+    // Only these fields are written: anything else in the body (id, ownerId,
+    // createdAt, ...) is ignored, so the owner can't rewrite them.
+    const groupData = this.pickEditableGroupFields(dto);
+    const { usersIds, currencyId } = dto;
+    if (typeof currencyId !== 'string' || !currencyId) {
+      throw new BadRequestException('Invalid group data');
+    }
 
     // Can only keep or remove current members; the app may send the owner
     // too, who isn't necessarily one. Checked before anything is written.
@@ -410,10 +455,12 @@ export class GroupsService {
     await this.groupsRepo
       .createQueryBuilder()
       .update(Group)
+      // The entity types description as optional, but the column is nullable
+      // and null clears it: hence the cast.
       .set({
         ...groupData,
         currencyId: currencyId,
-      })
+      } as QueryDeepPartialEntity<Group>)
       .where('id = :id', { id: groupId })
       .execute();
 

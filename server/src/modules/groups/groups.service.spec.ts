@@ -618,6 +618,75 @@ describe('GroupsService members by id', () => {
   });
 });
 
+describe('GroupsService.updateGroup fields', () => {
+  function setup() {
+    const ctx = buildService();
+    const qb: any = {};
+    for (const m of ['update', 'set', 'where']) qb[m] = jest.fn(() => qb);
+    qb.execute = jest.fn();
+    ctx.groupsRepo.createQueryBuilder = jest.fn(() => qb);
+    return { ...ctx, qb };
+  }
+
+  it('writes only the editable fields, ignoring id, ownerId and the rest', async () => {
+    const { service, qb } = setup();
+
+    await service.updateGroup('group-1', 'owner-1', {
+      id: 'other-group',
+      ownerId: 'attacker',
+      createdAt: '2000-01-01',
+      name: 'Trip',
+      description: 'Summer',
+      icon: 'plane',
+      color: '#fff',
+      currencyId: 'eur',
+    } as any);
+
+    expect(qb.set).toHaveBeenCalledWith({
+      name: 'Trip',
+      description: 'Summer',
+      icon: 'plane',
+      color: '#fff',
+      currencyId: 'eur',
+    });
+  });
+
+  it('leaves out fields that are not sent and lets description be cleared', async () => {
+    const { service, qb } = setup();
+
+    await service.updateGroup('group-1', 'owner-1', {
+      description: null,
+      currencyId: 'eur',
+    } as any);
+
+    expect(qb.set).toHaveBeenCalledWith({
+      description: null,
+      currencyId: 'eur',
+    });
+  });
+
+  it.each([
+    ['a non-string name', { name: { $ne: '' } }],
+    ['a null icon', { icon: null }],
+    ['an array color', { color: ['#fff'] }],
+    ['a numeric description', { description: 42 }],
+    ['a missing currencyId', { currencyId: undefined }],
+    ['an object currencyId', { currencyId: { id: 'eur' } }],
+  ])('rejects %s, writing nothing', async (_label, patch) => {
+    const { service, qb, currenciesService } = setup();
+
+    await expect(
+      service.updateGroup('group-1', 'owner-1', {
+        name: 'Trip',
+        currencyId: 'eur',
+        ...patch,
+      } as any),
+    ).rejects.toThrow(BadRequestException);
+    expect(currenciesService.getById).not.toHaveBeenCalled();
+    expect(qb.execute).not.toHaveBeenCalled();
+  });
+});
+
 describe('GroupsService invites', () => {
   describe('createInvite', () => {
     it('lets a member create an invite', async () => {
