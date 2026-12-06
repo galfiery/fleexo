@@ -16,7 +16,10 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../users/entities/users.entity';
 import { BudgetsService } from './budgets.service';
-import { CreateBudgetDto, UpdateBudgetDto } from './dto/budget.dto';
+import { createBudgetSchema, updateBudgetSchema } from '@fleexo/shared';
+// Types in decorated signatures must be type-only imports.
+import type { CreateBudgetInput, UpdateBudgetInput } from '@fleexo/shared';
+import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 
 @Controller('budgets')
 @UseGuards(JwtAuthGuard)
@@ -29,7 +32,10 @@ export class BudgetsController {
   }
 
   @Post()
-  create(@CurrentUser() user: User, @Body() dto: CreateBudgetDto) {
+  create(
+    @CurrentUser() user: User,
+    @Body(new ZodValidationPipe(createBudgetSchema)) dto: CreateBudgetInput,
+  ) {
     return this.budgetsService.create(user.id, dto);
   }
 
@@ -37,7 +43,7 @@ export class BudgetsController {
   update(
     @Param('id') id: string,
     @CurrentUser() user: User,
-    @Body() dto: UpdateBudgetDto,
+    @Body(new ZodValidationPipe(updateBudgetSchema)) dto: UpdateBudgetInput,
   ) {
     return this.budgetsService.update(id, user.id, dto);
   }

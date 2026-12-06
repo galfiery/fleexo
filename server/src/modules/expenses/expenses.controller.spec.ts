@@ -1,7 +1,6 @@
-import { ExecutionContext, INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { createControllerApp } from '../../testing/create-controller-app';
 import { ExpensesController } from './expenses.controller';
 import { ExpensesService } from './expenses.service';
 
@@ -12,20 +11,9 @@ describe('ExpensesController bodies', () => {
   const service = { createExpense: jest.fn(), updateExpense: jest.fn() };
 
   beforeAll(async () => {
-    const module = await Test.createTestingModule({
-      controllers: [ExpensesController],
-      providers: [{ provide: ExpensesService, useValue: service }],
-    })
-      .overrideGuard(JwtAuthGuard)
-      .useValue({
-        canActivate: (context: ExecutionContext) => {
-          context.switchToHttp().getRequest().user = { id: 'user-1' };
-          return true;
-        },
-      })
-      .compile();
-    app = module.createNestApplication({ logger: false });
-    await app.init();
+    app = await createControllerApp(ExpensesController, {
+      service: { provide: ExpensesService, mock: service },
+    });
   });
 
   afterAll(async () => {

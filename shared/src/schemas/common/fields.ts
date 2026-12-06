@@ -27,3 +27,12 @@ export const amount = z.number().positive().max(MAX_AMOUNT);
 
 /** A calendar day, as the app sends it: YYYY-MM-DD. */
 export const dateOnly = z.iso.date();
+
+/**
+ * A point in time: an ISO date-time (what JSON.stringify makes of a Date,
+ * e.g. 2026-12-05T23:00:00.000Z) or a plain YYYY-MM-DD.
+ */
+export const dateTime = z.union([
+  z.iso.datetime({ offset: true }),
+  z.iso.date(),
+]);

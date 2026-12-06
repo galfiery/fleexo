@@ -8,11 +8,11 @@ import { Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 
 import { RecurringTransaction } from './entities/recurring-transaction.entity';
-import {
-  CreateRecurringTransactionRequestDto,
-  RecurringTransactionBase,
-  UpdateRecurringTransactionRequestDto,
-} from './dto/recurring-transaction.dto';
+import { RecurringTransactionBase } from './dto/recurring-transaction.dto';
+import type {
+  CreateRecurringTransactionInput,
+  UpdateRecurringTransactionInput,
+} from '@fleexo/shared';
 import { toRecurringTransactionBase } from './mappers/recurring-transaction.mapper';
 import { Expense } from '../expenses/entities/expense.entity';
 import { Group } from '../groups/entities/groups.entity';
@@ -99,7 +99,7 @@ export class RecurringTransactionsService {
 
   async create(
     ownerId: string,
-    dto: CreateRecurringTransactionRequestDto,
+    dto: CreateRecurringTransactionInput,
   ): Promise<RecurringTransactionBase> {
     // No fallback on create: a blank or unknown currency is rejected.
     const currencyId = await this.currenciesService.resolveCurrencyId(
@@ -120,9 +120,10 @@ export class RecurringTransactionsService {
       amount: dto.amount,
       isIncome: !!dto.isIncome,
       currencyId,
-      walletId: dto.walletId,
-      groupId: dto.groupId,
-      budgetId: dto.budgetId,
+      // null ('none' in the body) is stored as NULL, like undefined.
+      walletId: dto.walletId ?? undefined,
+      groupId: dto.groupId ?? undefined,
+      budgetId: dto.budgetId ?? undefined,
       frequency: dto.frequency,
       startDate: atUtcNoon(dto.date),
       nextOccurrenceDate: atUtcNoon(dto.date),
@@ -167,7 +168,7 @@ export class RecurringTransactionsService {
   async update(
     id: string,
     ownerId: string,
-    dto: UpdateRecurringTransactionRequestDto,
+    dto: UpdateRecurringTransactionInput,
   ): Promise<RecurringTransactionBase> {
     const row = await this.findOneOrFail(id, ownerId);
 

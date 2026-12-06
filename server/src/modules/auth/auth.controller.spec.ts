@@ -1,15 +1,10 @@
-import {
-  ExecutionContext,
-  GoneException,
-  INestApplication,
-} from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { GoneException, INestApplication } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
+import { createControllerApp } from '../../testing/create-controller-app';
 import { AUTH_THROTTLERS } from './auth-throttling';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
-import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
 describe('AuthController.register', () => {
   it('no longer creates accounts without a verified email', () => {
@@ -36,21 +31,11 @@ describe('auth routes with a body schema', () => {
   const signedIn = { id: 'user-1' };
 
   beforeAll(async () => {
-    const module = await Test.createTestingModule({
+    app = await createControllerApp(AuthController, {
+      service: { provide: AuthService, mock: service },
+      user: signedIn,
       imports: [ThrottlerModule.forRoot(AUTH_THROTTLERS)],
-      controllers: [AuthController],
-      providers: [{ provide: AuthService, useValue: service }],
-    })
-      .overrideGuard(JwtAuthGuard)
-      .useValue({
-        canActivate: (context: ExecutionContext) => {
-          context.switchToHttp().getRequest().user = signedIn;
-          return true;
-        },
-      })
-      .compile();
-    app = module.createNestApplication({ logger: false });
-    await app.init();
+    });
   });
 
   afterAll(async () => {

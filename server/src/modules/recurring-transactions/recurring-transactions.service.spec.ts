@@ -752,10 +752,9 @@ describe('RecurringTransactionsService', () => {
 
   // Same bug class as the ExpensesService regression covered in
   // expenses.service.spec.ts: recurring_transactions.currency_id is also a
-  // NOT NULL FK to currencies.id, and CreateRecurringTransactionRequestDto.
-  // currencyId is populated from the same frontend `user?.currency?.id ||
-  // ""` fallback as the expense forms (recurring transactions are created
-  // via ExpenseForm/IncomeForm too, when a recurrence is selected).
+  // NOT NULL FK to currencies.id. createRecurringTransactionSchema already
+  // rejects a blank currencyId on the route; the service checks it again, as
+  // it is also what refuses an unknown one.
   describe('currencyId validation', () => {
     it('rejects creating a recurring transaction with a blank currencyId', async () => {
       const { service, recurringRepo, currenciesService } = buildService();

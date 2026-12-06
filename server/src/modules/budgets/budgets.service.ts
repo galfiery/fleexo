@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   forwardRef,
   Inject,
   Injectable,
@@ -8,7 +9,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import { Budget } from './entities/budget.entity';
-import { BudgetBase, CreateBudgetDto, UpdateBudgetDto } from './dto/budget.dto';
+import { BudgetBase } from './dto/budget.dto';
+import type { CreateBudgetInput, UpdateBudgetInput } from '@fleexo/shared';
 import { toBudgetBase } from './mappers/budget.mapper';
 import { v4 as uuidv4 } from 'uuid';
 import { ExpensesService } from '../expenses/expenses.service';
@@ -84,6 +86,21 @@ const computeDateRange = (
   return { startDate, endDate };
 };
 
+/**
+ * The period a long budget was given. updateBudgetSchema and
+ * createBudgetSchema already require both dates for one; checked again so
+ * that a missing date can never become an Invalid Date in the database.
+ */
+const longBudgetPeriod = (dto: {
+  startDate?: string;
+  endDate?: string;
+}): { startDate: Date; endDate: Date } => {
+  if (!dto.startDate || !dto.endDate) {
+    throw new BadRequestException('A long budget needs startDate and endDate');
+  }
+  return { startDate: new Date(dto.startDate), endDate: new Date(dto.endDate) };
+};
+
 @Injectable()
 export class BudgetsService {
   constructor(
@@ -121,7 +138,7 @@ export class BudgetsService {
     return this.expensesService.findByBudget(budgetId, ownerId);
   }
 
-  async create(ownerId: string, dto: CreateBudgetDto): Promise<boolean> {
+  async create(ownerId: string, dto: CreateBudgetInput): Promise<boolean> {
     // A budget is never a transaction, so only ownership is checked, not
     // the Premium category lock.
     await this.linkedIdsService.assertOwned(dto, ownerId, {
@@ -130,8 +147,8 @@ export class BudgetsService {
 
     const { startDate, endDate } =
       dto.type === 'long'
-        ? { startDate: new Date(dto.startDate), endDate: new Date(dto.endDate) }
-        : computeDateRange(dto.frequency, dto.dayOfMonth);
+        ? longBudgetPeriod(dto)
+        : computeDateRange(dto.frequency, dto.dayOfMonth ?? undefined);
 
     // Explicit allowlist, never `...dto`: an `id` in the body would make
     // save() UPDATE that existing budget — anyone's — and reassign its owner.
@@ -165,7 +182,7 @@ export class BudgetsService {
   async update(
     id: string,
     ownerId: string,
-    dto: UpdateBudgetDto,
+    dto: UpdateBudgetInput,
   ): Promise<BudgetBase> {
     const { budget } = await this.findOneOrFail(id, ownerId);
 
@@ -178,8 +195,8 @@ export class BudgetsService {
     let newEndDate: Date;
 
     if (dto.type === 'long') {
-      newStartDate = new Date(dto.startDate);
-      newEndDate = new Date(dto.endDate);
+      ({ startDate: newStartDate, endDate: newEndDate } =
+        longBudgetPeriod(dto));
     } else {
       const frequencyChanged =
         dto.frequency && dto.frequency !== budget.frequency;
@@ -189,7 +206,7 @@ export class BudgetsService {
       if (frequencyChanged || dayChanged) {
         ({ startDate: newStartDate, endDate: newEndDate } = computeDateRange(
           dto.frequency ?? budget.frequency,
-          dto.dayOfMonth,
+          dto.dayOfMonth ?? undefined,
         ));
       } else {
         newStartDate = new Date(budget.startDate);

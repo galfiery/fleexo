@@ -1,15 +1,11 @@
-import {
-  ExecutionContext,
-  INestApplication,
-  RequestMethod,
-} from '@nestjs/common';
+import { INestApplication, RequestMethod } from '@nestjs/common';
 import {
   GUARDS_METADATA,
   METHOD_METADATA,
   PATH_METADATA,
 } from '@nestjs/common/constants';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import { createControllerApp } from '../../testing/create-controller-app';
 import { GroupsController } from './groups.controller';
 import { GroupsService } from './groups.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -84,20 +80,9 @@ describe('GroupsController bodies', () => {
   const UUID = '3f1c2b9e-8a7d-4c6e-9b5a-1d2e3f4a5b6c';
 
   beforeAll(async () => {
-    const module = await Test.createTestingModule({
-      controllers: [GroupsController],
-      providers: [{ provide: GroupsService, useValue: service }],
-    })
-      .overrideGuard(JwtAuthGuard)
-      .useValue({
-        canActivate: (context: ExecutionContext) => {
-          context.switchToHttp().getRequest().user = { id: 'user-1' };
-          return true;
-        },
-      })
-      .compile();
-    app = module.createNestApplication({ logger: false });
-    await app.init();
+    app = await createControllerApp(GroupsController, {
+      service: { provide: GroupsService, mock: service },
+    });
   });
 
   afterAll(async () => {
