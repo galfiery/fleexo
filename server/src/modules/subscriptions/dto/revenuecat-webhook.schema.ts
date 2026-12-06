@@ -10,7 +10,10 @@ import { z } from 'zod';
  * https://www.revenuecat.com/docs/integrations/webhooks/event-types-and-fields
  */
 const text = z.string().nullish();
-const ms = z.number().nullish();
+/** A point in time, in ms since epoch. */
+const timestampMs = z.number().nullish();
+/** A money amount, in the event's `currency`. */
+const money = z.number().nullish();
 const texts = z.array(z.string()).nullish();
 
 export const revenueCatEventSchema = z.looseObject({
@@ -33,14 +36,14 @@ export const revenueCatEventSchema = z.looseObject({
   environment: text,
   /** When RevenueCat generated this event, in ms since epoch: used to
    * ignore an event that arrives after a newer one was already applied. */
-  event_timestamp_ms: ms,
-  purchased_at_ms: ms,
-  expiration_at_ms: ms,
+  event_timestamp_ms: timestampMs,
+  purchased_at_ms: timestampMs,
+  expiration_at_ms: timestampMs,
   original_transaction_id: text,
   transferred_to: texts,
   /** Amount charged, in `currency`. Missing for some event types (e.g.
    * EXPIRATION): unknown, not zero. */
-  price: ms,
+  price: money,
   currency: text,
 });
 
