@@ -1,4 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
+import { MailService } from '../mail/mail.service';
+import { createService } from '../../testing/create-service';
 import { FeedbackService, FEEDBACK_MAX_LENGTH } from './feedback.service';
 
 describe('FeedbackService', () => {
@@ -6,7 +8,9 @@ describe('FeedbackService', () => {
     const mailService: any = {
       sendFeedbackEmail: jest.fn().mockResolvedValue(true),
     };
-    const service = new FeedbackService(mailService);
+    const service = createService(FeedbackService, [
+      [MailService, mailService],
+    ]);
     return { service, mailService };
   }
 
@@ -52,7 +56,9 @@ describe('FeedbackService', () => {
         .fn()
         .mockRejectedValue(new Error('SMTP auth failed: bad credentials')),
     };
-    const service = new FeedbackService(mailService);
+    const service = createService(FeedbackService, [
+      [MailService, mailService],
+    ]);
 
     await expect(
       service.submitFeedback('user-1', 'a@b.com', 'idea'),

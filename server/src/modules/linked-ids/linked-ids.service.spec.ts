@@ -1,4 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
+import { OwnershipService } from '../ownership/ownership.service';
+import { ExpenseCategoriesService } from '../expense-categories/expense-categories.service';
+import { createService } from '../../testing/create-service';
 import { LinkedIdsService } from './linked-ids.service';
 
 describe('LinkedIdsService', () => {
@@ -11,10 +14,10 @@ describe('LinkedIdsService', () => {
     const expenseCategoriesService = {
       assertCategoryUsable: jest.fn().mockResolvedValue(undefined),
     };
-    const service = new LinkedIdsService(
-      ownershipService as any,
-      expenseCategoriesService as any,
-    );
+    const service = createService(LinkedIdsService, [
+      [OwnershipService, ownershipService],
+      [ExpenseCategoriesService, expenseCategoriesService],
+    ]);
     return { service, ownershipService, expenseCategoriesService };
   }
 

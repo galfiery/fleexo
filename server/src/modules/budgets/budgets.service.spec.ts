@@ -3,6 +3,12 @@ import { BudgetsService } from './budgets.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
 import { LinkedIdsService } from '../linked-ids/linked-ids.service';
 import { OwnershipService } from '../ownership/ownership.service';
+import { ExpensesService } from '../expenses/expenses.service';
+import { UsersService } from '../users/users.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { Wallet } from '../wallets/entities/wallet.entity';
+import { createService } from '../../testing/create-service';
+import { Budget } from './entities/budget.entity';
 
 // Every `spent` column must come from the subquery that only sums the
 // budget owner's expenses.
@@ -64,25 +70,25 @@ function buildService(overrides: { budget?: any; spentTotal?: string } = {}) {
   // unless a test says otherwise.
   const walletsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
   // `any` so tests can reach the spied method's jest mock API.
-  const ownershipService: any = new OwnershipService(
-    walletsRepo,
-    {} as any,
-    {} as any,
-  );
+  const ownershipService: any = createService(OwnershipService, [
+    [Wallet, walletsRepo],
+  ]);
   jest
     .spyOn(ownershipService, 'assertCategoryOwned')
     .mockResolvedValue({} as any);
   // A budget's category is only checked for ownership, never through
   // ExpenseCategoriesService's Premium lock.
-  const linkedIdsService = new LinkedIdsService(ownershipService, {} as any);
+  const linkedIdsService = createService(LinkedIdsService, [
+    [OwnershipService, ownershipService],
+  ]);
 
-  const service = new BudgetsService(
-    budgetRepository,
-    expensesService,
-    usersService,
-    notificationsService,
-    linkedIdsService,
-  );
+  const service = createService(BudgetsService, [
+    [Budget, budgetRepository],
+    [ExpensesService, expensesService],
+    [UsersService, usersService],
+    [NotificationsService, notificationsService],
+    [LinkedIdsService, linkedIdsService],
+  ]);
 
   return {
     service,
@@ -227,25 +233,25 @@ function buildManagementService(budget: any) {
   // unless a test says otherwise.
   const walletsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
   // `any` so tests can reach the spied method's jest mock API.
-  const ownershipService: any = new OwnershipService(
-    walletsRepo,
-    {} as any,
-    {} as any,
-  );
+  const ownershipService: any = createService(OwnershipService, [
+    [Wallet, walletsRepo],
+  ]);
   jest
     .spyOn(ownershipService, 'assertCategoryOwned')
     .mockResolvedValue({} as any);
   // A budget's category is only checked for ownership, never through
   // ExpenseCategoriesService's Premium lock.
-  const linkedIdsService = new LinkedIdsService(ownershipService, {} as any);
+  const linkedIdsService = createService(LinkedIdsService, [
+    [OwnershipService, ownershipService],
+  ]);
 
-  const service = new BudgetsService(
-    budgetRepository,
-    expensesService,
-    usersService,
-    notificationsService,
-    linkedIdsService,
-  );
+  const service = createService(BudgetsService, [
+    [Budget, budgetRepository],
+    [ExpensesService, expensesService],
+    [UsersService, usersService],
+    [NotificationsService, notificationsService],
+    [LinkedIdsService, linkedIdsService],
+  ]);
 
   return {
     service,

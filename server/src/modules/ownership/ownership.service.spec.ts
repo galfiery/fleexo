@@ -1,5 +1,9 @@
 import { NotFoundException } from '@nestjs/common';
 import { IsNull } from 'typeorm';
+import { Wallet } from '../wallets/entities/wallet.entity';
+import { Budget } from '../budgets/entities/budget.entity';
+import { ExpenseCategory } from '../expense-categories/entities/expense-category.entity';
+import { createService } from '../../testing/create-service';
 import { OwnershipService } from './ownership.service';
 
 describe('OwnershipService', () => {
@@ -7,11 +11,11 @@ describe('OwnershipService', () => {
     const walletRepo = { exists: jest.fn().mockResolvedValue(true) };
     const budgetRepo = { exists: jest.fn().mockResolvedValue(true) };
     const categoryRepo = { findOne: jest.fn() };
-    const service = new OwnershipService(
-      walletRepo as any,
-      budgetRepo as any,
-      categoryRepo as any,
-    );
+    const service = createService(OwnershipService, [
+      [Wallet, walletRepo],
+      [Budget, budgetRepo],
+      [ExpenseCategory, categoryRepo],
+    ]);
     return { service, walletRepo, budgetRepo, categoryRepo };
   }
 

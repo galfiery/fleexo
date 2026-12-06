@@ -6,6 +6,16 @@ import {
 import { ExpensesService } from './expenses.service';
 import { LinkedIdsService } from '../linked-ids/linked-ids.service';
 import { OwnershipService } from '../ownership/ownership.service';
+import { UsersService } from '../users/users.service';
+import { RecurringTransactionsService } from '../recurring-transactions/recurring-transactions.service';
+import { ExpenseCategoriesService } from '../expense-categories/expense-categories.service';
+import { BudgetsService } from '../budgets/budgets.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { CurrenciesService } from '../currencies/currencies.service';
+import { Wallet } from '../wallets/entities/wallet.entity';
+import { Budget } from '../budgets/entities/budget.entity';
+import { createService } from '../../testing/create-service';
+import { Expense } from './entities/expense.entity';
 
 describe('ExpensesService', () => {
   function buildService() {
@@ -22,7 +32,6 @@ describe('ExpensesService', () => {
       findOne: jest.fn(),
       createQueryBuilder: jest.fn(() => monthlyTotalQueryBuilder),
     };
-    const expenseHasUsersService: any = {};
     const usersService: any = {
       findById: jest.fn().mockResolvedValue({
         id: 'user-1',
@@ -78,21 +87,26 @@ describe('ExpensesService', () => {
     const walletsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
     const budgetsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
 
-    const linkedIdsService = new LinkedIdsService(
-      new OwnershipService(walletsRepo, budgetsRepo, {} as any),
-      expenseCategoriesService,
-    );
+    const linkedIdsService = createService(LinkedIdsService, [
+      [
+        OwnershipService,
+        createService(OwnershipService, [
+          [Wallet, walletsRepo],
+          [Budget, budgetsRepo],
+        ]),
+      ],
+      [ExpenseCategoriesService, expenseCategoriesService],
+    ]);
 
-    const service = new ExpensesService(
-      expensesRepo,
-      expenseHasUsersService,
-      usersService,
-      recurringTransactionsService,
-      linkedIdsService,
-      budgetsService,
-      notificationsService,
-      currenciesService,
-    );
+    const service = createService(ExpensesService, [
+      [Expense, expensesRepo],
+      [UsersService, usersService],
+      [RecurringTransactionsService, recurringTransactionsService],
+      [LinkedIdsService, linkedIdsService],
+      [BudgetsService, budgetsService],
+      [NotificationsService, notificationsService],
+      [CurrenciesService, currenciesService],
+    ]);
 
     return {
       service,

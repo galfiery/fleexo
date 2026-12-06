@@ -35,7 +35,7 @@ export default tseslint.config(
   {
     // Tests build partial mocks and reach into private members on purpose:
     // the type-safety rules meant for production code only add noise here.
-    files: ['**/*.spec.ts', 'test/**/*.ts'],
+    files: ['**/*.spec.ts', 'src/testing/**/*.ts', 'test/**/*.ts'],
     rules: {
       '@typescript-eslint/no-unsafe-assignment': 'off',
       '@typescript-eslint/no-unsafe-member-access': 'off',

@@ -6,6 +6,17 @@ import {
 import { GroupsService } from './groups.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
 import { LinkedIdsService } from '../linked-ids/linked-ids.service';
+import { DataSource } from 'typeorm';
+import { GroupHasUsersService } from '../group-has-users/group-has-users.service';
+import { UsersService } from '../users/users.service';
+import { ExpensesService } from '../expenses/expenses.service';
+import { ExpenseHasUsersService } from '../expense-has-users/expense-has-users.service';
+import { CurrenciesService } from '../currencies/currencies.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { GroupInvitesService } from '../group-invites/group-invites.service';
+import { ExpenseCategoriesService } from '../expense-categories/expense-categories.service';
+import { createService } from '../../testing/create-service';
+import { Group } from './entities/groups.entity';
 
 function buildService(overrides: { group?: any } = {}) {
   const group = overrides.group ?? {
@@ -74,19 +85,24 @@ function buildService(overrides: { group?: any } = {}) {
     assertCategoryUsable: jest.fn().mockResolvedValue(undefined),
   };
 
-  const service = new GroupsService(
-    groupsRepo,
-    groupUsersService,
-    usersService,
-    expensesService,
-    expenseHasUsersService,
-    currenciesService,
-    notificationsService,
-    groupInvitesService,
-    dataSource,
-    // Group expenses only link a category, so OwnershipService is unused.
-    new LinkedIdsService({} as any, expenseCategoriesService),
-  );
+  const service = createService(GroupsService, [
+    [Group, groupsRepo],
+    [GroupHasUsersService, groupUsersService],
+    [UsersService, usersService],
+    [ExpensesService, expensesService],
+    [ExpenseHasUsersService, expenseHasUsersService],
+    [CurrenciesService, currenciesService],
+    [NotificationsService, notificationsService],
+    [GroupInvitesService, groupInvitesService],
+    [DataSource, dataSource],
+    [
+      LinkedIdsService,
+      // Group expenses only link a category, so OwnershipService is unused.
+      createService(LinkedIdsService, [
+        [ExpenseCategoriesService, expenseCategoriesService],
+      ]),
+    ],
+  ]);
 
   return {
     service,

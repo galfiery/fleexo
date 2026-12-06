@@ -1,6 +1,15 @@
 import { UnauthorizedException } from '@nestjs/common';
 import appleSignin from 'apple-signin-auth';
+import { JwtService } from '@nestjs/jwt';
+import { DataSource } from 'typeorm';
+import { createService } from '../../testing/create-service';
+import { UsersService } from '../users/users.service';
+import { WalletsService } from '../wallets/wallets.service';
+import { MailService } from '../mail/mail.service';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { AuthService } from './auth.service';
+import { EmailVerificationToken } from './entities/email-verification-token.entity';
+import { PasswordResetToken } from './entities/password-reset-token.entity';
 
 const mockGoogleVerify = jest.fn();
 jest.mock('google-auth-library', () => ({
@@ -36,18 +45,11 @@ function buildService() {
   const mailService: any = {
     sendPasswordChangedNotification: jest.fn().mockResolvedValue(undefined),
   };
-  const unused: any = {};
-
-  const service = new AuthService(
-    resetTokenRepo,
-    unused,
-    usersService,
-    unused,
-    unused,
-    unused,
-    mailService,
-    unused,
-  );
+  const service = createService(AuthService, [
+    [PasswordResetToken, resetTokenRepo],
+    [UsersService, usersService],
+    [MailService, mailService],
+  ]);
 
   return { service, resetTokenRepo, usersService };
 }
@@ -185,16 +187,13 @@ describe('AuthService registration', () => {
         manager,
       }),
     };
-    const service = new AuthService(
-      {} as any,
-      emailVerificationRepo,
-      usersService,
-      jwtService,
-      walletsService,
-      dataSource,
-      {} as any,
-      {} as any,
-    );
+    const service = createService(AuthService, [
+      [EmailVerificationToken, emailVerificationRepo],
+      [UsersService, usersService],
+      [JwtService, jwtService],
+      [WalletsService, walletsService],
+      [DataSource, dataSource],
+    ]);
 
     return {
       service,
@@ -355,16 +354,13 @@ describe('AuthService social login', () => {
     const subscriptionsService: any = {
       getCurrentPlan: jest.fn().mockResolvedValue('STANDARD'),
     };
-    const service = new AuthService(
-      {} as any,
-      {} as any,
-      usersService,
-      jwtService,
-      { createWallet: jest.fn() } as any,
-      dataSource,
-      {} as any,
-      subscriptionsService,
-    );
+    const service = createService(AuthService, [
+      [UsersService, usersService],
+      [JwtService, jwtService],
+      [WalletsService, { createWallet: jest.fn() }],
+      [DataSource, dataSource],
+      [SubscriptionsService, subscriptionsService],
+    ]);
 
     return { service, usersService, jwtService, queryRunner };
   }

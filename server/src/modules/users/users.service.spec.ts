@@ -1,5 +1,8 @@
 import { IsNull } from 'typeorm';
+import { CurrenciesService } from '../currencies/currencies.service';
+import { createService } from '../../testing/create-service';
 import { UsersService } from './users.service';
+import { User } from './entities/users.entity';
 
 function buildService() {
   const manager: any = {
@@ -10,7 +13,9 @@ function buildService() {
   const currenciesService: any = {
     getByCode: jest.fn().mockResolvedValue({ id: 'eur' }),
   };
-  const service = new UsersService({} as any, currenciesService);
+  const service = createService(UsersService, [
+    [CurrenciesService, currenciesService],
+  ]);
 
   return { service, manager };
 }
@@ -83,7 +88,7 @@ describe('UsersService.createUser', () => {
 describe('UsersService.findBySocialId', () => {
   function withRow(row: Record<string, unknown> | null) {
     const usersRepository: any = { findOne: jest.fn().mockResolvedValue(row) };
-    const service = new UsersService(usersRepository, {} as any);
+    const service = createService(UsersService, [[User, usersRepository]]);
     return { service, usersRepository };
   }
 
@@ -122,7 +127,7 @@ describe('UsersService.findBySocialId', () => {
 describe('UsersService.linkSocialAccount', () => {
   function withUpdate(update: jest.Mock) {
     const usersRepository: any = { update };
-    const service = new UsersService(usersRepository, {} as any);
+    const service = createService(UsersService, [[User, usersRepository]]);
     return { service, usersRepository };
   }
 
@@ -197,7 +202,7 @@ describe('UsersService.updateProfile', () => {
         getOne: jest.fn().mockResolvedValue({ id: 'u1' }),
       }),
     };
-    const service = new UsersService(usersRepository, {} as any);
+    const service = createService(UsersService, [[User, usersRepository]]);
 
     await service.updateProfile('u1', {
       firstName: 'Ada',

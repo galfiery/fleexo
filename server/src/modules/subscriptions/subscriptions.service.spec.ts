@@ -1,5 +1,11 @@
 import axios from 'axios';
+import { ConfigService } from '@nestjs/config';
+import { NotificationsService } from '../notifications/notifications.service';
+import { UsersService } from '../users/users.service';
+import { createService } from '../../testing/create-service';
 import { SubscriptionsService } from './subscriptions.service';
+import { Subscription } from './entities/subscription.entity';
+import { WebhookEvent } from './entities/webhook-event.entity';
 import {
   RevenueCatEventType,
   RevenueCatWebhookEvent,
@@ -39,13 +45,13 @@ describe('SubscriptionsService', () => {
     };
     const configService: any = { get: jest.fn().mockReturnValue(undefined) };
 
-    const service = new SubscriptionsService(
-      subscriptionsRepository,
-      webhookEventsRepository,
-      notificationsService,
-      usersService,
-      configService,
-    );
+    const service = createService(SubscriptionsService, [
+      [Subscription, subscriptionsRepository],
+      [WebhookEvent, webhookEventsRepository],
+      [NotificationsService, notificationsService],
+      [UsersService, usersService],
+      [ConfigService, configService],
+    ]);
 
     return {
       service,

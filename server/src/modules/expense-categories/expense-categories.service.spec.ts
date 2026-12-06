@@ -1,6 +1,12 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ExpenseCategoriesService } from './expense-categories.service';
 import { OwnershipService } from '../ownership/ownership.service';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
+import { Budget } from '../budgets/entities/budget.entity';
+import { Expense } from '../expenses/entities/expense.entity';
+import { Wallet } from '../wallets/entities/wallet.entity';
+import { createService } from '../../testing/create-service';
+import { ExpenseCategory } from './entities/expense-category.entity';
 
 describe('ExpenseCategoriesService', () => {
   function buildService() {
@@ -30,13 +36,19 @@ describe('ExpenseCategoriesService', () => {
       exists: jest.fn().mockResolvedValue(true),
     };
 
-    const service = new ExpenseCategoriesService(
-      categoryRepo,
-      expenseRepo,
-      budgetRepo,
-      subscriptionsService,
-      new OwnershipService(walletRepo, {} as any, categoryRepo),
-    );
+    const service = createService(ExpenseCategoriesService, [
+      [ExpenseCategory, categoryRepo],
+      [Expense, expenseRepo],
+      [Budget, budgetRepo],
+      [SubscriptionsService, subscriptionsService],
+      [
+        OwnershipService,
+        createService(OwnershipService, [
+          [Wallet, walletRepo],
+          [ExpenseCategory, categoryRepo],
+        ]),
+      ],
+    ]);
 
     return {
       service,

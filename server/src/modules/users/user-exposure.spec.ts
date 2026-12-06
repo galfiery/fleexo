@@ -2,6 +2,13 @@ import { ExpenseHasUsersService } from '../expense-has-users/expense-has-users.s
 import { ExpenseMapper } from '../expenses/mappers/expense.mapper';
 import { GroupsService } from '../groups/groups.service';
 import { WalletsService } from '../wallets/wallets.service';
+import { GroupHasUsersService } from '../group-has-users/group-has-users.service';
+import { ExpenseHasUsers } from '../expense-has-users/entities/expense-has-users.entity';
+import { Group } from '../groups/entities/groups.entity';
+import { Wallet } from '../wallets/entities/wallet.entity';
+import { DataSource } from 'typeorm';
+import { createService } from '../../testing/create-service';
+import { UsersService } from './users.service';
 
 // Every response that embeds a user must go through UserMapper: the raw User
 // entity carries the password hash.
@@ -25,9 +32,9 @@ describe('user data exposed in API responses', () => {
   };
 
   it('expense participants', async () => {
-    const service = new ExpenseHasUsersService({
-      find: async () => [{ user: rawUser }],
-    } as any);
+    const service = createService(ExpenseHasUsersService, [
+      [ExpenseHasUsers, { find: async () => [{ user: rawUser }] }],
+    ]);
 
     expectSafe(await service.getExpenseUsers('exp-1'));
   });
@@ -40,25 +47,24 @@ describe('user data exposed in API responses', () => {
 
   describe('groups', () => {
     const group = { id: 'group-1', ownerId: 'user-1', owner: rawUser };
-    const service = new GroupsService(
-      {
-        create: (x: any) => x,
-        save: async (x: any) => x,
-        findOne: async () => group,
-      } as any,
-      {
-        getUsersByGroupId: async () => [],
-        addUsersToGroup: async () => undefined,
-      } as any,
-      usersService,
-      {} as any, // expensesService
-      {} as any, // expenseHasUsersService
-      {} as any, // currenciesService
-      {} as any, // notificationsService
-      {} as any, // groupInvitesService
-      {} as any, // dataSource
-      {} as any, // linkedIdsService
-    );
+    const service = createService(GroupsService, [
+      [
+        Group,
+        {
+          create: (x: any) => x,
+          save: async (x: any) => x,
+          findOne: async () => group,
+        },
+      ],
+      [
+        GroupHasUsersService,
+        {
+          getUsersByGroupId: async () => [],
+          addUsersToGroup: async () => undefined,
+        },
+      ],
+      [UsersService, usersService],
+    ]);
 
     it('created group', async () => {
       expectSafe(
@@ -95,12 +101,11 @@ describe('user data exposed in API responses', () => {
     const dataSource: any = {
       transaction: async (cb: any) => cb({ getRepository: () => repo }),
     };
-    const service = new WalletsService(
-      repo,
-      usersService,
-      {} as any,
-      dataSource,
-    );
+    const service = createService(WalletsService, [
+      [Wallet, repo],
+      [UsersService, usersService],
+      [DataSource, dataSource],
+    ]);
 
     it('list', async () =>
       expectSafe(await service.getWalletsByOwner('user-1')));

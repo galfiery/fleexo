@@ -6,6 +6,17 @@ import {
 import { RecurringTransactionsService } from './recurring-transactions.service';
 import { LinkedIdsService } from '../linked-ids/linked-ids.service';
 import { OwnershipService } from '../ownership/ownership.service';
+import { GroupHasUsersService } from '../group-has-users/group-has-users.service';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { CurrenciesService } from '../currencies/currencies.service';
+import { ExpenseCategoriesService } from '../expense-categories/expense-categories.service';
+import { Expense } from '../expenses/entities/expense.entity';
+import { Group } from '../groups/entities/groups.entity';
+import { Wallet } from '../wallets/entities/wallet.entity';
+import { Budget } from '../budgets/entities/budget.entity';
+import { createService } from '../../testing/create-service';
+import { RecurringTransaction } from './entities/recurring-transaction.entity';
 
 describe('RecurringTransactionsService', () => {
   function buildService() {
@@ -78,19 +89,26 @@ describe('RecurringTransactionsService', () => {
     const walletsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
     const budgetsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
 
-    const service = new RecurringTransactionsService(
-      recurringRepo,
-      expensesRepo,
-      groupsRepo,
-      groupHasUsersService,
-      subscriptionsService,
-      notificationsService,
-      currenciesService,
-      new LinkedIdsService(
-        new OwnershipService(walletsRepo, budgetsRepo, {} as any),
-        expenseCategoriesService,
-      ),
-    );
+    const ownershipService = createService(OwnershipService, [
+      [Wallet, walletsRepo],
+      [Budget, budgetsRepo],
+    ]);
+    const service = createService(RecurringTransactionsService, [
+      [RecurringTransaction, recurringRepo],
+      [Expense, expensesRepo],
+      [Group, groupsRepo],
+      [GroupHasUsersService, groupHasUsersService],
+      [SubscriptionsService, subscriptionsService],
+      [NotificationsService, notificationsService],
+      [CurrenciesService, currenciesService],
+      [
+        LinkedIdsService,
+        createService(LinkedIdsService, [
+          [OwnershipService, ownershipService],
+          [ExpenseCategoriesService, expenseCategoriesService],
+        ]),
+      ],
+    ]);
 
     return {
       service,

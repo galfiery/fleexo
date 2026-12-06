@@ -2,6 +2,8 @@ import {
   GroupInvitesService,
   MAX_PENDING_INVITES_PER_CREATOR,
 } from './group-invites.service';
+import { createService } from '../../testing/create-service';
+import { GroupInvite } from './entities/group-invite.entity';
 
 function buildService() {
   const qb: any = {};
@@ -17,7 +19,8 @@ function buildService() {
     createQueryBuilder: jest.fn(() => qb),
   };
 
-  return { service: new GroupInvitesService(repo), repo, qb };
+  const service = createService(GroupInvitesService, [[GroupInvite, repo]]);
+  return { service, repo, qb };
 }
 
 describe('GroupInvitesService', () => {
