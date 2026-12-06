@@ -124,9 +124,10 @@ export class GroupsService {
         amount: dto.amount,
         date: dto.date,
         categoryId: dto.categoryId,
-        ownerId: dto.ownerId || ownerId,
       },
       ownerId,
+      // The payer becomes the expense owner (createExpense never reads it
+      // from the body).
       { groupId: group.id, payerId: dto.ownerId || ownerId },
     );
 

@@ -780,8 +780,8 @@ describe('ExpensesService', () => {
   // property present in the request body onto the loaded entity via
   // `Object.assign(expense, dto, ...)`, so a stray/incorrect `ownerId` in
   // the payload silently reassigned ownership instead of being ignored.
-  // ownerId is no longer even part of UpdateExpenseRequestDto — see that
-  // file — and updateExpense now applies each editable field individually.
+  // ownerId is no longer even part of updateExpenseSchema (@fleexo/shared),
+  // and updateExpense now applies each editable field individually.
   describe('partial update (regression: owner_id reassignment via request body)', () => {
     function mockExistingExpense(
       expensesRepo: any,
@@ -948,7 +948,7 @@ describe('ExpensesService', () => {
         recurringTransactionId: 'rt-1',
       });
 
-      // UpdateExpenseRequestDto has no isRecurrent/recurringTransactionId
+      // updateExpenseSchema has no isRecurrent/recurringTransactionId
       // field at all, but this simulates a raw/malicious body containing
       // them anyway — updateExpense's explicit whitelist has nothing that
       // reads either key, so they must pass through untouched.

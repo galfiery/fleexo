@@ -13,6 +13,15 @@ export const optionalRowId = z
   .union([z.literal('').transform(() => undefined), rowId])
   .optional();
 
+/**
+ * An optional link to another row (currency, wallet, budget). null or ''
+ * mean "none" and both become null; absent leaves the server's default.
+ */
+export const optionalRef = z
+  .union([z.literal('').transform(() => null), rowId])
+  .nullable()
+  .optional();
+
 /** A money amount: finite, above zero, within DECIMAL(10,2). */
 export const amount = z.number().positive().max(MAX_AMOUNT);
 

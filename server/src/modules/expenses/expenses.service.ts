@@ -21,9 +21,8 @@ import { UsersService } from '../users/users.service';
 import { Expense } from './entities/expense.entity';
 
 import { applyPatch } from '../../common/apply-patch';
-import { CreateExpenseRequestDto } from './dto/create-expense.dto';
+import type { CreateExpenseInput, UpdateExpenseInput } from '@fleexo/shared';
 import { ExpenseBase, ExpenseDetail } from './dto/expense.dto';
-import { UpdateExpenseRequestDto } from './dto/update-expense.dto';
 
 @Injectable()
 export class ExpensesService {
@@ -166,10 +165,11 @@ export class ExpensesService {
   /**
    * `groupContext` is only passed for group expenses: the group and the
    * member who paid, both already validated by the caller. They're never read
-   * from `dto`, which is the raw request body on POST /expenses.
+   * from `dto`, which on POST /expenses is the request body (validated by
+   * createExpenseSchema, which also drops any id or ownerId it carried).
    */
   async createExpense(
-    dto: CreateExpenseRequestDto,
+    dto: CreateExpenseInput,
     userId: string,
     groupContext?: { groupId: string; payerId: string },
   ): Promise<Expense> {
@@ -227,7 +227,7 @@ export class ExpensesService {
 
   async updateExpense(
     expenseId: string,
-    dto: UpdateExpenseRequestDto,
+    dto: UpdateExpenseInput,
     userId: string,
   ): Promise<Expense> {
     const expense = await this.getExpenseOrFail(expenseId, userId);
