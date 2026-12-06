@@ -1,9 +1,9 @@
 import { api } from "@/services/api";
-import {
-  CreateRecurringTransactionRequestDto,
-  RecurringTransactionBase,
-  UpdateRecurringTransactionRequestDto,
-} from "../dto/recurring-transaction.dto";
+import type {
+  CreateRecurringTransactionRequest,
+  UpdateRecurringTransactionRequest,
+} from "@fleexo/shared";
+import { RecurringTransactionBase } from "../dto/recurring-transaction.dto";
 
 class RecurringTransactionsService {
   async getAll(): Promise<RecurringTransactionBase[]> {
@@ -17,7 +17,7 @@ class RecurringTransactionsService {
   }
 
   async create(
-    dto: CreateRecurringTransactionRequestDto,
+    dto: CreateRecurringTransactionRequest,
   ): Promise<RecurringTransactionBase> {
     const response = await api.post("/recurring-transactions", dto);
     return response.data;
@@ -25,7 +25,7 @@ class RecurringTransactionsService {
 
   async update(
     id: string,
-    dto: UpdateRecurringTransactionRequestDto,
+    dto: UpdateRecurringTransactionRequest,
   ): Promise<RecurringTransactionBase> {
     const response = await api.patch(`/recurring-transactions/${id}`, dto);
     return response.data;

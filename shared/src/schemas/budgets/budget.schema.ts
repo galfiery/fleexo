@@ -65,6 +65,7 @@ export const createBudgetSchema = z
   .superRefine(longBudgetDates);
 
 export type CreateBudgetInput = z.infer<typeof createBudgetSchema>;
+export type CreateBudgetRequest = z.input<typeof createBudgetSchema>;
 
 /**
  * Body of PUT /budgets/:id. A field left out keeps its value; the app sends
@@ -86,3 +87,4 @@ export const updateBudgetSchema = z
   .superRefine(longBudgetDates);
 
 export type UpdateBudgetInput = z.infer<typeof updateBudgetSchema>;
+export type UpdateBudgetRequest = z.input<typeof updateBudgetSchema>;

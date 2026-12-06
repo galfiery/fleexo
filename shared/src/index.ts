@@ -1,4 +1,6 @@
 // Input schemas go in schemas/<domain>/, plain rules in constants/.
+// Each schema exports two types: XxxRequest is what a client may send
+// (z.input), XxxInput what the server gets after parsing (z.infer).
 // Public entry point: the server and the app import only from here.
 export * from './constants/auth';
 export * from './constants/limits';

@@ -26,9 +26,11 @@ import { useDeleteExpenseGroup } from "@/features/group-detail/hooks/useDeleteEx
 import { useGroups } from "@/features/groups/hooks/useGroups";
 import { useTheme } from "@/features/theme/useTheme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CreateExpenseGroupRequestDto } from "../dto/create-expense-group.dto";
+import type {
+  CreateGroupExpenseRequest,
+  UpdateGroupExpenseRequest,
+} from "@fleexo/shared";
 import { ExpenseGroupDetail } from "../dto/expenses.dto";
-import { UpdateExpenseGroupRequestDto } from "../dto/update-expense-group.dto";
 import { useExpenseCategories } from "../hooks/useExpenseCategories";
 
 interface ExpenseGroupFormProps {
@@ -109,21 +111,20 @@ export default function ExpenseGroupForm({
 
   const buildPayload = useCallback(() => {
     const numericAmount = parseDecimalAmount(amount);
-    const basePayload: CreateExpenseGroupRequestDto = {
+    const basePayload: CreateGroupExpenseRequest = {
       amount: numericAmount,
       categoryId,
       description: description || "",
       date: toDateOnly(date),
       ownerId: paidBy,
       splitByUsersIds: selectedMembers,
-      currencyId: selectedGroup?.currency?.id || loggedUser?.currency?.id || "",
     };
 
     if (mode === "edit" && initialData) {
       return {
         ...basePayload,
         id: initialData.id,
-      } as UpdateExpenseGroupRequestDto;
+      } as UpdateGroupExpenseRequest;
     }
 
     return basePayload;
@@ -136,8 +137,6 @@ export default function ExpenseGroupForm({
     selectedMembers,
     mode,
     initialData,
-    selectedGroup?.currency?.id,
-    loggedUser?.currency?.id,
   ]);
 
   const handleSave = useCallback(async () => {
@@ -147,12 +146,12 @@ export default function ExpenseGroupForm({
       if (mode === "edit" && initialData) {
         await updateExpenseGroup(
           initialData.id,
-          payload as UpdateExpenseGroupRequestDto,
+          payload as UpdateGroupExpenseRequest,
         );
       } else {
         await createExpenseGroup(
           selectedGroup.id,
-          payload as CreateExpenseGroupRequestDto,
+          payload as CreateGroupExpenseRequest,
         );
       }
       onSave();

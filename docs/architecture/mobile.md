@@ -22,14 +22,14 @@ mobile/
 
 Each folder in `features/` groups everything a feature needs, and contains only the subfolders it uses:
 
-| Subfolder                         | Content                                                            |
-| --------------------------------- | ------------------------------------------------------------------ |
-| `screens/`                        | Full screens, rendered by a route in `app/`                        |
-| `views/`, `components/`, `forms/` | UI pieces of the feature                                           |
-| `hooks/`                          | TanStack Query hooks (`useXxx`) and Zustand stores (`useXxxStore`) |
-| `services/`                       | API calls through the shared Axios client                          |
-| `dto/`, `types/`                  | Data shapes exchanged with the server                              |
-| `utils/`, `constants/`            | Feature-specific helpers                                           |
+| Subfolder                         | Content                                                                                     |
+| --------------------------------- | ------------------------------------------------------------------------------------------- |
+| `screens/`                        | Full screens, rendered by a route in `app/`                                                 |
+| `views/`, `components/`, `forms/` | UI pieces of the feature                                                                    |
+| `hooks/`                          | TanStack Query hooks (`useXxx`) and Zustand stores (`useXxxStore`)                          |
+| `services/`                       | API calls through the shared Axios client                                                   |
+| `dto/`, `types/`                  | Data shapes the server returns; request bodies use `XxxRequest` types from `@fleexo/shared` |
+| `utils/`, `constants/`            | Feature-specific helpers                                                                    |
 
 Features: `auth`, `overview`, `expenses`, `expenses-overview`, `budgets`, `budgets-detail`, `wallets`, `groups`, `group-detail`, `expense-group`, `notifications`, `subscription`, `profile`, `settings`, `currencies`, `languages`, `theme`, `feedback`, `rating`, `app-update`, `home`, `layout`.
 

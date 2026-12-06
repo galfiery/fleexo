@@ -23,6 +23,7 @@ export const createExpenseSchema = z.object({
 });
 
 export type CreateExpenseInput = z.infer<typeof createExpenseSchema>;
+export type CreateExpenseRequest = z.input<typeof createExpenseSchema>;
 
 /**
  * Body of PATCH /expenses/:id. A field left out keeps its value.
@@ -42,3 +43,4 @@ export const updateExpenseSchema = z.object({
 });
 
 export type UpdateExpenseInput = z.infer<typeof updateExpenseSchema>;
+export type UpdateExpenseRequest = z.input<typeof updateExpenseSchema>;

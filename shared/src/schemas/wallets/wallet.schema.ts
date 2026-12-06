@@ -7,3 +7,4 @@ export const walletSchema = z.object({
 });
 
 export type WalletInput = z.infer<typeof walletSchema>;
+export type WalletRequest = z.input<typeof walletSchema>;

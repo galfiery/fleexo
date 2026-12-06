@@ -23,6 +23,9 @@ export const createExpenseCategorySchema = z.object({
 export type CreateExpenseCategoryInput = z.infer<
   typeof createExpenseCategorySchema
 >;
+export type CreateExpenseCategoryRequest = z.input<
+  typeof createExpenseCategorySchema
+>;
 
 /**
  * One row of the app's category settings screen. A row the user added and
@@ -62,5 +65,8 @@ export const syncExpenseCategoriesSchema = z.object({
 
 export type SyncExpenseCategoryItem = z.infer<typeof syncItem>;
 export type SyncExpenseCategoriesInput = z.infer<
+  typeof syncExpenseCategoriesSchema
+>;
+export type SyncExpenseCategoriesRequest = z.input<
   typeof syncExpenseCategoriesSchema
 >;

@@ -15,6 +15,7 @@ export const registerSchema = z.object({
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
+export type RegisterRequest = z.input<typeof registerSchema>;
 
 /** Body of POST /auth/register/verify: the same form plus the emailed code. */
 export const verifyRegistrationSchema = registerSchema.extend({
@@ -22,3 +23,6 @@ export const verifyRegistrationSchema = registerSchema.extend({
 });
 
 export type VerifyRegistrationInput = z.infer<typeof verifyRegistrationSchema>;
+export type VerifyRegistrationRequest = z.input<
+  typeof verifyRegistrationSchema
+>;

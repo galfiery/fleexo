@@ -1,7 +1,7 @@
 import { handleAppError } from "@/errors/hooks/useAppError";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { RegisterRequestDto } from "../dto/auth.dto";
+import type { RegisterRequest } from "@fleexo/shared";
 import AuthService from "../services/auth.service";
 import { useAuthStore } from "./useAuthStore";
 import { useRegisterStore } from "./useRegisterStore";
@@ -11,7 +11,7 @@ export function useSendVerificationEmail() {
   const { setFormData } = useRegisterStore();
 
   const mutation = useMutation({
-    mutationFn: (data: RegisterRequestDto) => {
+    mutationFn: (data: RegisterRequest) => {
       return AuthService.sendVerificationEmail(data);
     },
 

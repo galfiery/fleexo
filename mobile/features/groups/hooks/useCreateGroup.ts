@@ -1,11 +1,11 @@
 import { useInvalidatingMutation } from "@/hooks/useInvalidatingMutation";
 import { queryKeys } from "@/services/queryKeys";
-import { CreateGroupRequestDto } from "../dto/create-group.dto";
+import type { CreateGroupRequest } from "@fleexo/shared";
 import GroupsService from "../services/groups.service";
 
 export function useCreateGroup() {
   const { mutateAsync, loading } = useInvalidatingMutation({
-    mutationFn: (dto: CreateGroupRequestDto) => GroupsService.createGroup(dto),
+    mutationFn: (dto: CreateGroupRequest) => GroupsService.createGroup(dto),
     trigger: "onSettled",
     invalidateKeys: [queryKeys.groups],
   });

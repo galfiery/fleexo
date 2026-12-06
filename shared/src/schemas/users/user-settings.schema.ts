@@ -20,6 +20,9 @@ export const updateUserSettingsSchema = z.object({
 });
 
 export type UpdateUserSettingsInput = z.infer<typeof updateUserSettingsSchema>;
+export type UpdateUserSettingsRequest = z.input<
+  typeof updateUserSettingsSchema
+>;
 
 /** PATCH /users/app-version, sent once per app open. */
 export const appVersionSchema = z.object({
@@ -27,3 +30,4 @@ export const appVersionSchema = z.object({
 });
 
 export type AppVersionInput = z.infer<typeof appVersionSchema>;
+export type AppVersionRequest = z.input<typeof appVersionSchema>;

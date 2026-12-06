@@ -54,7 +54,7 @@ Prefer running a single test file (`pnpm --filter @fleexo/server test -- <path>`
 ## Mobile conventions
 
 - Route files in `mobile/app/` stay thin: import and render a screen from `features/<feature>/screens/`.
-- Feature folders hold `screens/`, `components/`, `hooks/` (query hooks `useXxx`, stores `useXxxStore`), `services/` (API calls), `dto/`.
+- Feature folders hold `screens/`, `components/`, `hooks/` (query hooks `useXxx`, stores `useXxxStore`), `services/` (API calls), `dto/` (response shapes). Type request bodies with the `XxxRequest` types from `@fleexo/shared`, not local DTOs.
 - All HTTP goes through the shared Axios client in `services/api.ts`; errors become `AppError` (`errors/`).
 - Query keys live only in `services/queryKeys.ts` (hierarchical). Use `hooks/useInvalidatingMutation.ts` for mutations.
 - Every user-facing string goes through i18next; update all locales in `features/languages/locales/` (`en`, `it`, `es`, `fr`, `de`).

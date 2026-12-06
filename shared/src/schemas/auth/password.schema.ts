@@ -7,6 +7,7 @@ export const forgotPasswordSchema = z.object({
 });
 
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ForgotPasswordRequest = z.input<typeof forgotPasswordSchema>;
 
 /** Body of POST /auth/reset-password: the token comes from the emailed link. */
 export const resetPasswordSchema = z.object({
@@ -15,6 +16,7 @@ export const resetPasswordSchema = z.object({
 });
 
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type ResetPasswordRequest = z.input<typeof resetPasswordSchema>;
 
 /** Body of PUT /auth/change-password, for a signed-in user. */
 export const changePasswordSchema = z.object({
@@ -23,3 +25,4 @@ export const changePasswordSchema = z.object({
 });
 
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+export type ChangePasswordRequest = z.input<typeof changePasswordSchema>;

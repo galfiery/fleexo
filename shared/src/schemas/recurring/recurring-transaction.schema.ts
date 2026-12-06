@@ -27,6 +27,9 @@ export const createRecurringTransactionSchema = z.object({
 export type CreateRecurringTransactionInput = z.infer<
   typeof createRecurringTransactionSchema
 >;
+export type CreateRecurringTransactionRequest = z.input<
+  typeof createRecurringTransactionSchema
+>;
 
 /**
  * Body of PATCH /recurring-transactions/:id. A field left out keeps its
@@ -46,5 +49,8 @@ export const updateRecurringTransactionSchema = z.object({
 });
 
 export type UpdateRecurringTransactionInput = z.infer<
+  typeof updateRecurringTransactionSchema
+>;
+export type UpdateRecurringTransactionRequest = z.input<
   typeof updateRecurringTransactionSchema
 >;

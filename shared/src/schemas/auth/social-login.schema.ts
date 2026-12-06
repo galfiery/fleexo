@@ -26,4 +26,6 @@ export const appleLoginSchema = z.object({
 });
 
 export type GoogleLoginInput = z.infer<typeof googleLoginSchema>;
+export type GoogleLoginRequest = z.input<typeof googleLoginSchema>;
 export type AppleLoginInput = z.infer<typeof appleLoginSchema>;
+export type AppleLoginRequest = z.input<typeof appleLoginSchema>;

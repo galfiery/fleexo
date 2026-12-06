@@ -7,3 +7,4 @@ export const feedbackSchema = z.object({
 });
 
 export type FeedbackInput = z.infer<typeof feedbackSchema>;
+export type FeedbackRequest = z.input<typeof feedbackSchema>;

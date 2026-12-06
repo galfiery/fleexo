@@ -27,6 +27,7 @@ export const createGroupSchema = z.object({
 });
 
 export type CreateGroupInput = z.infer<typeof createGroupSchema>;
+export type CreateGroupRequest = z.input<typeof createGroupSchema>;
 
 /**
  * Body of PATCH /groups/:id. A field left out keeps its value; currencyId is
@@ -43,6 +44,7 @@ export const updateGroupSchema = z.object({
 });
 
 export type UpdateGroupInput = z.infer<typeof updateGroupSchema>;
+export type UpdateGroupRequest = z.input<typeof updateGroupSchema>;
 
 /**
  * Body of POST /groups/invites/accept. The token travels in the body, not
@@ -53,3 +55,4 @@ export const acceptGroupInviteSchema = z.object({
 });
 
 export type AcceptGroupInviteInput = z.infer<typeof acceptGroupInviteSchema>;
+export type AcceptGroupInviteRequest = z.input<typeof acceptGroupInviteSchema>;

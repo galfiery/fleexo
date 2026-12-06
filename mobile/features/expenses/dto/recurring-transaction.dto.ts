@@ -19,30 +19,3 @@ export interface RecurringTransactionBase {
   isActive: boolean;
   createdAt: string;
 }
-
-export interface CreateRecurringTransactionRequestDto {
-  description?: string;
-  categoryId: string;
-  amount: number;
-  isIncome?: boolean;
-  // Optional on the wire so an unloaded user.currency can't produce a
-  // literal "" — but genuinely required by the backend, which rejects a
-  // missing/invalid value outright (no owner-currency fallback exists for
-  // recurring transactions). See TransactionForm's buildDto.
-  currencyId?: string;
-  walletId?: string | null;
-  budgetId?: string | null;
-  date: string;
-  frequency: RecurrenceFrequency;
-}
-
-export interface UpdateRecurringTransactionRequestDto {
-  description?: string;
-  categoryId?: string;
-  amount?: number;
-  currencyId?: string;
-  walletId?: string | null;
-  budgetId?: string | null;
-  frequency?: RecurrenceFrequency;
-  date?: string;
-}

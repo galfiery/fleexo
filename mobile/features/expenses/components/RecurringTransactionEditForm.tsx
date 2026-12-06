@@ -26,7 +26,7 @@ interface RecurringTransactionEditFormProps {
 /**
  * The edit half of ManageRecurringModal — only fields legitimately safe to
  * change on an *existing* series (description, amount, category, next
- * occurrence date; see UpdateRecurringTransactionRequestDto for the exact
+ * occurrence date; see UpdateRecurringTransactionRequest (@fleexo/shared) for the exact
  * whitelist the backend accepts). Saving here only ever affects
  * occurrences generated from now on — every expense/income this series
  * already produced is a separate row and is never touched by this update

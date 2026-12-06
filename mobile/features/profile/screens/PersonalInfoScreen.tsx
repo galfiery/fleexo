@@ -5,7 +5,7 @@ import InputField from "@/components/ui/InputField";
 import GlassCard from "@/components/ui/GlassCard";
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
 import { getInitials } from "@/features/auth/utils/user-display";
-import { UpdateUserSettingsDto } from "@/features/settings/dto/user-settings.dto";
+import type { UpdateUserSettingsRequest } from "@fleexo/shared";
 import { useUpdateUserSettings } from "@/features/settings/hooks/useUpdateUserSettings";
 import { useUserSettings } from "@/features/settings/hooks/useUserSettings";
 import { useTheme } from "@/features/theme/useTheme";
@@ -29,7 +29,7 @@ export default function PersonalInfoScreen() {
   const { open } = useAppModal();
 
   const [formData, setFormData] = useState<
-    Pick<UpdateUserSettingsDto, "firstName" | "lastName" | "alias">
+    Pick<UpdateUserSettingsRequest, "firstName" | "lastName" | "alias">
   >({
     firstName: loggedUser?.firstName || "",
     lastName: loggedUser?.lastName || "",

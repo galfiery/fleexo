@@ -17,29 +17,3 @@ export interface BudgetBase {
   createdAt: Date;
   updatedAt: Date;
 }
-
-export interface CreateBudgetDto {
-  title: string;
-  amount: number;
-  frequency: "weekly" | "monthly";
-  startDate: Date;
-  endDate: Date;
-  type: "standard" | "long";
-  walletId: string;
-  categoryId: string;
-  dayOfWeek?: number;
-  dayOfMonth?: number;
-}
-
-export interface UpdateBudgetDto {
-  title?: string;
-  amount?: number;
-  frequency?: "weekly" | "monthly";
-  startDate?: Date;
-  endDate?: Date;
-  type?: "standard" | "long";
-  walletId?: string;
-  categoryId?: string;
-  dayOfWeek?: number;
-  dayOfMonth?: number;
-}

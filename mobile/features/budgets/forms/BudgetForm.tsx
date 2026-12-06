@@ -189,8 +189,8 @@ export default function BudgetForm({
           walletId,
           type: "long" as BudgetType,
           frequency: "monthly" as BudgetFrequency,
-          startDate,
-          endDate,
+          startDate: startDate.toISOString(),
+          endDate: endDate.toISOString(),
         };
 
         if (mode === "edit" && initialData) {
@@ -206,8 +206,8 @@ export default function BudgetForm({
           walletId,
           type: "standard" as BudgetType,
           frequency,
-          startDate,
-          endDate: new Date(),
+          startDate: startDate.toISOString(),
+          endDate: new Date().toISOString(),
           dayOfWeek: undefined,
           dayOfMonth: frequency === "monthly" ? parsedDayOfMonth : undefined,
         };

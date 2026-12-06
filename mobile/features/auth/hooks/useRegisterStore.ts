@@ -1,9 +1,9 @@
 import { create } from "zustand";
-import { RegisterRequestDto } from "../dto/auth.dto";
+import type { RegisterRequest } from "@fleexo/shared";
 
 interface RegisterStore {
-  formData: RegisterRequestDto | null;
-  setFormData: (data: RegisterRequestDto) => void;
+  formData: RegisterRequest | null;
+  setFormData: (data: RegisterRequest) => void;
   clear: () => void;
 }
 

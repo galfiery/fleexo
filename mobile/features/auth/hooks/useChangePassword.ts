@@ -1,11 +1,11 @@
 import { handleAppError } from "@/errors/hooks/useAppError";
 import { useMutation } from "@tanstack/react-query";
-import { ChangePasswordDto } from "../dto/auth.dto";
+import type { ChangePasswordRequest } from "@fleexo/shared";
 import AuthService from "../services/auth.service";
 
 export function useChangePassword() {
   const mutation = useMutation({
-    mutationFn: async (data: ChangePasswordDto) => {
+    mutationFn: async (data: ChangePasswordRequest) => {
       const success = await AuthService.changePassword({
         currentPassword: data.currentPassword,
         newPassword: data.newPassword,

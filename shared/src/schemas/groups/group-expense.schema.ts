@@ -18,6 +18,9 @@ export const createGroupExpenseSchema = z.object({
 });
 
 export type CreateGroupExpenseInput = z.infer<typeof createGroupExpenseSchema>;
+export type CreateGroupExpenseRequest = z.input<
+  typeof createGroupExpenseSchema
+>;
 
 /** Body of PATCH /groups/:groupId/expenses: the same fields plus the expense id. */
 export const updateGroupExpenseSchema = createGroupExpenseSchema.extend({
@@ -25,3 +28,6 @@ export const updateGroupExpenseSchema = createGroupExpenseSchema.extend({
 });
 
 export type UpdateGroupExpenseInput = z.infer<typeof updateGroupExpenseSchema>;
+export type UpdateGroupExpenseRequest = z.input<
+  typeof updateGroupExpenseSchema
+>;

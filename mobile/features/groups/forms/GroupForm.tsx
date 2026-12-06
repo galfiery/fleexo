@@ -18,7 +18,7 @@ import { EXPENSE_AND_GROUP_COLORS } from "@/features/expense-group/constants/exp
 import { useDeleteGroup } from "@/features/group-detail/hooks/useDeleteGroup";
 import { useGroupUsers } from "@/features/group-detail/hooks/useGroupUsers";
 import { useUpdateGroup } from "@/features/group-detail/hooks/useUpdateGroup";
-import { CreateGroupRequestDto } from "@/features/groups/dto/create-group.dto";
+import type { CreateGroupRequest } from "@fleexo/shared";
 import { GroupBase } from "@/features/groups/dto/group.dto";
 import { useCreateGroup } from "@/features/groups/hooks/useCreateGroup";
 import { useGroups } from "../hooks/useGroups";
@@ -89,12 +89,11 @@ export default function GroupForm({
   }, [mode, sourceGroup, groupUsers, user?.currency?.id]);
 
   const buildDto = useCallback(
-    (): CreateGroupRequestDto => ({
+    (): CreateGroupRequest => ({
       name,
       description,
       icon,
       color,
-      ownerId: user?.id ?? "",
       currencyId: currency || user?.currency?.id || "",
       usersIds:
         mode === "create"

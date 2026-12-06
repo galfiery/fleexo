@@ -21,10 +21,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import RecurrenceSelector, {
   RecurrenceValue,
 } from "@/features/expenses/components/RecurrenceSelector";
-import { CreateExpenseRequestDto } from "../dto/create-expense.dto";
+import type {
+  CreateExpenseRequest,
+  CreateRecurringTransactionRequest,
+  UpdateExpenseRequest,
+} from "@fleexo/shared";
 import { ExpenseBase } from "../dto/expenses.dto";
-import { CreateRecurringTransactionRequestDto } from "../dto/recurring-transaction.dto";
-import { UpdateExpenseRequestDto } from "../dto/update-expense.dto";
 import { useCreateExpense } from "../hooks/useCreateExpense";
 import { useCreateRecurringTransaction } from "../hooks/useCreateRecurringTransaction";
 import { useDeleteExpense } from "../hooks/useDeleteExpense";
@@ -168,7 +170,6 @@ export default function TransactionForm({
       // currencies.id). JSON.stringify drops `undefined` keys entirely, so
       // this line simply leaves currencyId out of the request body.
       currencyId: user?.currency?.id || undefined,
-      ownerId: user?.id || "",
       walletId: selectedWallet?.id,
       date: toDateOnly(date),
       ...(isIncome
@@ -182,7 +183,6 @@ export default function TransactionForm({
     date,
     selectedWallet?.id,
     user?.currency?.id,
-    user?.id,
     addToBudget,
     relatedBudget,
     isIncome,
@@ -193,21 +193,23 @@ export default function TransactionForm({
       if (mode === "edit" && initialData) {
         // Never touches recurring configuration — an existing recurrence
         // can only be edited/paused/resumed/deleted from Expenses ->
-        // Manage recurring. ownerId is part of buildDto() only because
-        // create/recurring-create need it; an update must never send it
-        // (ownership is derived server-side from the authenticated user —
-        // see ExpensesService.updateExpense).
-        const { ownerId: _ownerId, ...updateFields } = buildDto();
-        const dto: UpdateExpenseRequestDto = updateFields;
+        // Manage recurring. The owner is always the signed-in user, so no
+        // request sends it.
+        const dto: UpdateExpenseRequest = buildDto();
         await updateExpense({ id: initialData.id, dto });
       } else if (recurrence !== "none") {
-        const recurringDto: CreateRecurringTransactionRequestDto = {
-          ...buildDto(),
+        const fields = buildDto();
+        const recurringDto: CreateRecurringTransactionRequest = {
+          ...fields,
+          // Recurring series have no fallback to the owner's currency:
+          // without one loaded the server answers 400, as it did when the
+          // field was left out.
+          currencyId: fields.currencyId ?? "",
           frequency: recurrence,
         };
         await createRecurringTransaction(recurringDto);
       } else {
-        const dto: CreateExpenseRequestDto = buildDto();
+        const dto: CreateExpenseRequest = buildDto();
         await createExpense(dto);
       }
       onSave();
