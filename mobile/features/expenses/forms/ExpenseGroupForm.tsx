@@ -26,6 +26,11 @@ import { useDeleteExpenseGroup } from "@/features/group-detail/hooks/useDeleteEx
 import { useGroups } from "@/features/groups/hooks/useGroups";
 import { useTheme } from "@/features/theme/useTheme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  createGroupExpenseSchema,
+  MAX_TEXT_LENGTH,
+  updateGroupExpenseSchema,
+} from "@fleexo/shared";
 import type {
   CreateGroupExpenseRequest,
   UpdateGroupExpenseRequest,
@@ -81,17 +86,6 @@ export default function ExpenseGroupForm({
     initialData?.owner?.id ?? loggedUser?.id ?? "",
   );
 
-  const isFormValid = useMemo(() => {
-    const numericAmount = parseDecimalAmount(amount);
-    return (
-      numericAmount > 0 &&
-      Boolean(categoryId) &&
-      Boolean(date) &&
-      Boolean(paidBy) &&
-      selectedMembers.length > 0
-    );
-  }, [amount, categoryId, date, paidBy, selectedMembers.length]);
-
   useEffect(() => {
     reloadExpenseCategories({
       walletId: undefined,
@@ -138,6 +132,17 @@ export default function ExpenseGroupForm({
     mode,
     initialData,
   ]);
+
+  // Same rules as the server: amount, category, payer and at least one
+  // member to split with.
+  const isFormValid = useMemo(
+    () =>
+      (mode === "edit" && initialData
+        ? updateGroupExpenseSchema
+        : createGroupExpenseSchema
+      ).safeParse(buildPayload()).success,
+    [buildPayload, mode, initialData],
+  );
 
   const handleSave = useCallback(async () => {
     if (!selectedGroup || !isFormValid) return;
@@ -240,6 +245,7 @@ export default function ExpenseGroupForm({
           icon={<FileText size={20} color={colors.primaryMuted} />}
           placeholder={t("forms.expense.description")}
           value={description}
+          maxLength={MAX_TEXT_LENGTH}
           onChangeText={setDescription}
         />
       </View>

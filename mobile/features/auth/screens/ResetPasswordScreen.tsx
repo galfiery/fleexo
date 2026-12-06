@@ -11,12 +11,16 @@ import AuthInput from "../components/AuthInput";
 import AuthLinkRow from "../components/AuthLinkRow";
 import AuthScreenShell from "../components/AuthScreenShell";
 import { useResetPassword } from "../hooks/useResetPassword";
-import { validatePasswordPair } from "../utils/authValidation";
+import { checkForm, resetPasswordSchema } from "@fleexo/shared";
+import { formErrors } from "@/utils/formErrors";
+import { confirmPasswordError } from "../utils/authValidation";
 
 const PASSWORD_MESSAGES = {
-  required: "forms.password.validation.newRequired",
-  tooShort: "forms.password.validation.minLength",
-} as const;
+  newPassword: {
+    required: "forms.password.validation.newRequired",
+    tooShort: "forms.password.validation.minLength",
+  },
+};
 
 const CONFIRM_MESSAGES = {
   required: "forms.password.validation.confirmRequired",
@@ -44,13 +48,15 @@ export default function ResetPasswordScreen({
   }>({});
 
   const validateForm = () => {
-    const pw = validatePasswordPair(newPassword, confirmPassword);
-    const newErrors = {
-      newPassword: pw.password && t(PASSWORD_MESSAGES[pw.password]),
-      confirmPassword: pw.confirm && t(CONFIRM_MESSAGES[pw.confirm]),
-    };
-    setErrors(newErrors);
-    return !pw.password && !pw.confirm;
+    // Only the password is the user's to fix: a bad token is answered by the
+    // server with the "link expired" message.
+    const { issues } = checkForm(resetPasswordSchema, { token, newPassword });
+    const confirm = confirmPasswordError(newPassword, confirmPassword);
+    setErrors({
+      newPassword: formErrors(issues, t, PASSWORD_MESSAGES).newPassword,
+      confirmPassword: confirm && t(CONFIRM_MESSAGES[confirm]),
+    });
+    return !issues.newPassword && !confirm;
   };
 
   const handleSubmit = () => {

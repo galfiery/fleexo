@@ -7,6 +7,7 @@ import { EXPENSE_AND_GROUP_COLORS } from "@/features/expense-group/constants/exp
 import { useTheme } from "@/features/theme/useTheme";
 import { Check, ChevronDown, Plus, Trash2 } from "lucide-react-native";
 import React, { useState } from "react";
+import { MAX_CATEGORY_TEXT_LENGTH } from "@fleexo/shared";
 import { useTranslation } from "react-i18next";
 import {
   KeyboardAvoidingView,
@@ -121,6 +122,7 @@ export default function ExpenseCategorySettings({
                   <InputField
                     placeholder={t("forms.expenseCategory.name")}
                     value={row.description}
+                    maxLength={MAX_CATEGORY_TEXT_LENGTH}
                     onChangeText={(val) =>
                       updateRow(row.id, { description: val })
                     }

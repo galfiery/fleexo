@@ -21,6 +21,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import RecurrenceSelector, {
   RecurrenceValue,
 } from "@/features/expenses/components/RecurrenceSelector";
+import type { RecurrenceFrequency } from "@/features/expenses/dto/recurring-transaction.dto";
+import {
+  createExpenseSchema,
+  createRecurringTransactionSchema,
+  MAX_TEXT_LENGTH,
+  updateExpenseSchema,
+} from "@fleexo/shared";
 import type {
   CreateExpenseRequest,
   CreateRecurringTransactionRequest,
@@ -147,13 +154,6 @@ export default function TransactionForm({
     }
   }, [initialData, mode]);
 
-  const isFormValid = () => {
-    const normalizedAmount = parseDecimalAmount(amount);
-    return (
-      normalizedAmount > 0 && selectedCategory.trim() !== "" && date !== null
-    );
-  };
-
   const handleRecurrenceChange = (value: RecurrenceValue) =>
     handleRecurrenceChangeGuarded(value, setRecurrence);
 
@@ -188,9 +188,34 @@ export default function TransactionForm({
     isIncome,
   ]);
 
+  const isEdit = mode === "edit" && !!initialData;
+
+  const buildRecurringDto = (
+    frequency: RecurrenceFrequency,
+  ): CreateRecurringTransactionRequest => {
+    const fields = buildDto();
+    return {
+      ...fields,
+      // Recurring series have no fallback to the owner's currency, so Save
+      // stays disabled until it has loaded.
+      currencyId: fields.currencyId ?? "",
+      frequency,
+    };
+  };
+
+  // Same rules as the server for the request Save will send.
+  const isFormValid = () => {
+    if (isEdit) return updateExpenseSchema.safeParse(buildDto()).success;
+    if (recurrence !== "none")
+      return createRecurringTransactionSchema.safeParse(
+        buildRecurringDto(recurrence),
+      ).success;
+    return createExpenseSchema.safeParse(buildDto()).success;
+  };
+
   const handleSave = async () => {
     try {
-      if (mode === "edit" && initialData) {
+      if (isEdit) {
         // Never touches recurring configuration — an existing recurrence
         // can only be edited/paused/resumed/deleted from Expenses ->
         // Manage recurring. The owner is always the signed-in user, so no
@@ -198,16 +223,7 @@ export default function TransactionForm({
         const dto: UpdateExpenseRequest = buildDto();
         await updateExpense({ id: initialData.id, dto });
       } else if (recurrence !== "none") {
-        const fields = buildDto();
-        const recurringDto: CreateRecurringTransactionRequest = {
-          ...fields,
-          // Recurring series have no fallback to the owner's currency:
-          // without one loaded the server answers 400, as it did when the
-          // field was left out.
-          currencyId: fields.currencyId ?? "",
-          frequency: recurrence,
-        };
-        await createRecurringTransaction(recurringDto);
+        await createRecurringTransaction(buildRecurringDto(recurrence));
       } else {
         const dto: CreateExpenseRequest = buildDto();
         await createExpense(dto);
@@ -372,6 +388,7 @@ export default function TransactionForm({
           }
           placeholder={t("forms.expense.description")}
           value={description}
+          maxLength={MAX_TEXT_LENGTH}
           onChangeText={setDescription}
           editable={!disabled}
         />

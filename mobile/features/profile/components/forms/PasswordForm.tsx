@@ -7,6 +7,9 @@ import Button from "@/components/ui/Button";
 import FormKeyboardScreen from "@/components/ui/FormKeyboardScreen";
 import InputField from "@/components/ui/InputField";
 import { useChangePassword } from "@/features/auth/hooks/useChangePassword";
+import { confirmPasswordError } from "@/features/auth/utils/authValidation";
+import { formErrors } from "@/utils/formErrors";
+import { changePasswordSchema, checkForm } from "@fleexo/shared";
 import { spacing } from "@/features/theme/spacing";
 import { fontSize } from "@/features/theme/typography";
 import { useTheme } from "@/features/theme/useTheme";
@@ -27,27 +30,29 @@ export default function PasswordForm({ onSave, onCancel }: PasswordFormProps) {
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const validateForm = useCallback(() => {
-    const newErrors: Record<string, string> = {};
-
-    if (!currentPassword.trim())
-      newErrors.currentPassword = t(
-        "forms.password.validation.currentRequired",
-      );
-
-    if (!newPassword.trim())
-      newErrors.newPassword = t("forms.password.validation.newRequired");
-    else if (newPassword.length < 8)
-      newErrors.newPassword = t("forms.password.validation.minLength");
-
-    if (!confirmPassword.trim())
+    const { data, issues } = checkForm(changePasswordSchema, {
+      currentPassword,
+      newPassword,
+    });
+    const newErrors: Record<string, string> = formErrors(issues, t, {
+      currentPassword: {
+        required: "forms.password.validation.currentRequired",
+      },
+      newPassword: {
+        required: "forms.password.validation.newRequired",
+        tooShort: "forms.password.validation.minLength",
+      },
+    });
+    const confirm = confirmPasswordError(newPassword, confirmPassword);
+    if (confirm)
       newErrors.confirmPassword = t(
-        "forms.password.validation.confirmRequired",
+        confirm === "required"
+          ? "forms.password.validation.confirmRequired"
+          : "forms.password.validation.mismatch",
       );
-    else if (newPassword !== confirmPassword)
-      newErrors.confirmPassword = t("forms.password.validation.mismatch");
 
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    return data !== undefined && !confirm;
   }, [currentPassword, newPassword, confirmPassword, t]);
 
   const isFormValid = useMemo(() => {

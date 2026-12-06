@@ -11,7 +11,7 @@ import AuthScreenShell from "../components/AuthScreenShell";
 import ForgotPasswordSuccess from "../components/ForgotPasswordSuccess";
 import GLOW_BLOBS from "../constants/glowBlobs";
 import { useForgotPassword } from "../hooks/useForgotPassword";
-import { isValidEmail } from "../utils/authValidation";
+import { checkForm, EMAIL_PATTERN, forgotPasswordSchema } from "@fleexo/shared";
 
 export default function ForgotPasswordScreen() {
   const { t } = useTranslation();
@@ -23,11 +23,15 @@ export default function ForgotPasswordScreen() {
   const [error, setError] = useState("");
 
   const validateEmail = () => {
-    if (!email.trim()) {
+    const { data } = checkForm(forgotPasswordSchema, { email });
+    if (!data) {
       setError(t("pages.register.emailRequired"));
       return false;
     }
-    if (!isValidEmail(email)) {
+    // The server takes any address here, so that it never says which ones
+    // have an account; checking the format saves waiting for a mail that
+    // can't arrive.
+    if (!EMAIL_PATTERN.test(data.email)) {
       setError(t("pages.register.emailInvalid"));
       return false;
     }

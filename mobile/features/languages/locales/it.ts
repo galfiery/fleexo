@@ -724,6 +724,15 @@ export default {
       error: "Qualcosa è andato storto. Riprova.",
     },
   },
+  // Generic field messages for forms checked with a shared schema (see
+  // utils/formErrors.ts); a form can override them per field.
+  validation: {
+    required: "Campo obbligatorio",
+    tooShort: "Deve contenere almeno {{min}} caratteri",
+    tooLong: "Può contenere al massimo {{max}} caratteri",
+    outOfRange: "Valore fuori dall'intervallo consentito",
+    invalid: "Valore non valido",
+  },
   notifications: {
     title: "Notifiche",
     markAllRead: "Segna tutte come lette",

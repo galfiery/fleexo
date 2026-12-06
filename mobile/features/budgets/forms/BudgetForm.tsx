@@ -17,6 +17,11 @@ import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BudgetBase } from "@/features/budgets/dto/budget.dto";
+import {
+  createBudgetSchema,
+  updateBudgetSchema,
+  type CreateBudgetRequest,
+} from "@fleexo/shared";
 import { useExpenseCategories } from "@/features/expenses/hooks/useExpenseCategories";
 import { useCreateBudget } from "@/features/budgets/hooks/useCreateBudget";
 import { useDeleteBudget } from "@/features/budgets/hooks/useDeleteBudget";
@@ -154,71 +159,56 @@ export default function BudgetForm({
     }
   };
 
-  const parsedDayOfMonth = parseInt(dayOfMonth, 10);
-  const dayOfMonthValid =
-    !isNaN(parsedDayOfMonth) && parsedDayOfMonth >= 1 && parsedDayOfMonth <= 28;
-
-  const isFormValid = () => {
-    const normalizedAmount = parseDecimalAmount(amount);
-    const baseValid = selectedCategory !== "" && normalizedAmount > 0;
-
-    if (activeTab === "long") return baseValid && startDate < endDate;
-    if (frequency === "monthly") return baseValid && dayOfMonthValid;
-
-    return baseValid;
-  };
-
   const buildCategoryLabel = (): string => {
     const selectedCat = budgetCategories.find((c) => c.id === selectedCategory);
     return getCategoryLabel(selectedCat, t);
   };
 
+  /** The body sent on save; also what decides whether Save is enabled. */
+  const buildPayload = (): CreateBudgetRequest => {
+    const common = {
+      title: buildCategoryLabel() || initialData?.title || "",
+      amount: parseDecimalAmount(amount),
+      categoryId: selectedCategory,
+      walletId: selectedWallet?.id ?? initialData?.walletId ?? "",
+      startDate: startDate.toISOString(),
+    };
+    if (activeTab === "long") {
+      return {
+        ...common,
+        type: "long",
+        frequency: "monthly",
+        endDate: endDate.toISOString(),
+      };
+    }
+    return {
+      ...common,
+      type: "standard",
+      frequency,
+      endDate: new Date().toISOString(),
+      dayOfWeek: undefined,
+      // NaN while the field is empty, which the schema rejects.
+      dayOfMonth:
+        frequency === "monthly" ? parseInt(dayOfMonth, 10) : undefined,
+    };
+  };
+
+  const isEdit = mode === "edit" && !!initialData;
+
+  // Same rules as the server: amount, category, wallet, the day a monthly
+  // budget renews on and the order of a long budget's dates.
+  const isFormValid = () =>
+    (isEdit ? updateBudgetSchema : createBudgetSchema).safeParse(buildPayload())
+      .success;
+
   const handleSave = async () => {
     try {
-      const normalizedAmount = parseDecimalAmount(amount);
-      const walletId = selectedWallet?.id ?? initialData?.walletId ?? "";
-
-      const categoryLabel = buildCategoryLabel();
-      const title = categoryLabel || initialData?.title || "";
-
-      if (activeTab === "long") {
-        const data = {
-          title,
-          amount: normalizedAmount,
-          categoryId: selectedCategory,
-          walletId,
-          type: "long" as BudgetType,
-          frequency: "monthly" as BudgetFrequency,
-          startDate: startDate.toISOString(),
-          endDate: endDate.toISOString(),
-        };
-
-        if (mode === "edit" && initialData) {
-          await updateBudget({ id: initialData.id, dto: data });
-        } else {
-          await createBudget(data);
-        }
+      const data = buildPayload();
+      if (isEdit) {
+        await updateBudget({ id: initialData.id, dto: data });
       } else {
-        const data = {
-          title,
-          amount: normalizedAmount,
-          categoryId: selectedCategory,
-          walletId,
-          type: "standard" as BudgetType,
-          frequency,
-          startDate: startDate.toISOString(),
-          endDate: new Date().toISOString(),
-          dayOfWeek: undefined,
-          dayOfMonth: frequency === "monthly" ? parsedDayOfMonth : undefined,
-        };
-
-        if (mode === "edit" && initialData) {
-          await updateBudget({ id: initialData.id, dto: data });
-        } else {
-          await createBudget(data);
-        }
+        await createBudget(data);
       }
-
       onSave();
     } catch (err) {
       console.error(err);

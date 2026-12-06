@@ -17,6 +17,11 @@ import CategorySelector from "./CategorySelector";
 import { useExpenseCategories } from "../hooks/useExpenseCategories";
 import { useUpdateRecurringTransaction } from "../hooks/useUpdateRecurringTransaction";
 import { RecurringTransactionBase } from "../dto/recurring-transaction.dto";
+import {
+  MAX_TEXT_LENGTH,
+  updateRecurringTransactionSchema,
+  type UpdateRecurringTransactionRequest,
+} from "@fleexo/shared";
 
 interface RecurringTransactionEditFormProps {
   item: RecurringTransactionBase;
@@ -54,19 +59,17 @@ export function RecurringTransactionEditForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const isValid = parseDecimalAmount(amount) > 0 && categoryId.trim() !== "";
+  const dto: UpdateRecurringTransactionRequest = {
+    description,
+    amount: parseDecimalAmount(amount),
+    categoryId,
+    date: toDateOnly(date),
+  };
+  const isValid = updateRecurringTransactionSchema.safeParse(dto).success;
 
   const handleSave = async () => {
     try {
-      await updateRecurringTransaction({
-        id: item.id,
-        dto: {
-          description,
-          amount: parseDecimalAmount(amount),
-          categoryId,
-          date: toDateOnly(date),
-        },
-      });
+      await updateRecurringTransaction({ id: item.id, dto });
       onDone();
     } catch (err) {
       console.error(err);
@@ -112,6 +115,7 @@ export function RecurringTransactionEditForm({
           icon={<FileText size={20} color={colors.primaryMuted} />}
           placeholder={t("forms.expense.description")}
           value={description}
+          maxLength={MAX_TEXT_LENGTH}
           onChangeText={setDescription}
         />
       </View>

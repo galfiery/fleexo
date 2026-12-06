@@ -136,6 +136,15 @@ The auth store registers its handlers with `configureApiAuth()` so that `api.ts`
 | `useExpensesOverviewStore`                | Statistics filters                                                  | No                               |
 | `useTheme`                                | Light or dark theme                                                 | `AsyncStorage`                   |
 
+### Form validation
+
+Forms check their values with the same Zod schemas the server uses, from `@fleexo/shared`, so a request the server would refuse is caught before it is sent.
+
+- Forms that show a message under each field call `checkForm(schema, values)` (from `@fleexo/shared`), which gives the parsed body when the values are valid and otherwise one issue per field: `required`, `tooShort`, `tooLong`, `outOfRange` or `invalid`, with its `min`/`max`. `utils/formErrors.ts` translates those issues: a form can give its own i18n key per field and kind, otherwise the generic `validation.*` keys are used.
+- Forms that only enable or disable Save build the request body and test it with `schema.safeParse(body).success`.
+- Text inputs use the shared length limits (`MAX_TEXT_LENGTH`, `MAX_NAME_LENGTH`, ...) as `maxLength`, so a disabled Save is never caused by text the user can't see is too long.
+- Rules that exist only in the app, like the "repeat password" field, stay in the feature (`auth/utils/authValidation.ts`).
+
 ## Internationalization
 
 - `i18next` and `react-i18next`, with translations in `features/languages/locales/` (`en`, `it`, `es`, `fr`, `de`).
