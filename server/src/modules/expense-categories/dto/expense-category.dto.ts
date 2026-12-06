@@ -18,20 +18,3 @@ export class ExpenseCategoryBase {
   // own categories.
   locked?: boolean;
 }
-
-import { Type } from 'class-transformer';
-import { IsArray, ValidateNested } from 'class-validator';
-import { CreateExpenseCategoryRequestDto } from './create-expense-category.dto';
-
-export class SyncExpenseCategoryItemDto extends CreateExpenseCategoryRequestDto {
-  id: string;
-  deleted?: boolean;
-  __isNew?: boolean;
-}
-
-export class SyncExpenseCategoriesDto {
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => SyncExpenseCategoryItemDto)
-  categories: SyncExpenseCategoryItemDto[];
-}

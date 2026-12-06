@@ -1,14 +1,14 @@
 import { z } from 'zod';
 import {
-  MAX_GROUP_COLOR_LENGTH,
-  MAX_GROUP_ICON_LENGTH,
+  MAX_COLOR_LENGTH,
+  MAX_ICON_LENGTH,
   MAX_TEXT_LENGTH,
 } from '../../constants/limits';
 import { rowId } from '../common/fields';
 
 const name = z.string().trim().min(1).max(MAX_TEXT_LENGTH);
-const icon = z.string().min(1).max(MAX_GROUP_ICON_LENGTH);
-const color = z.string().min(1).max(MAX_GROUP_COLOR_LENGTH);
+const icon = z.string().min(1).max(MAX_ICON_LENGTH);
+const color = z.string().min(1).max(MAX_COLOR_LENGTH);
 /** Optional: null or '' leaves the group without one. */
 const description = z.string().max(MAX_TEXT_LENGTH).nullable().optional();
 

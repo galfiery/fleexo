@@ -24,7 +24,3 @@ export interface UserDetail {
   createdAt: Date;
   updatedAt: Date;
 }
-
-export class UpdateAppVersionDto {
-  appVersion: string;
-}

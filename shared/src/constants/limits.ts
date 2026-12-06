@@ -13,5 +13,18 @@ export const MAX_TEXT_LENGTH = 255;
 /** Last day a monthly budget may renew on: every month has it. */
 export const MAX_BUDGET_DAY_OF_MONTH = 28;
 
-export const MAX_GROUP_ICON_LENGTH = 191;
-export const MAX_GROUP_COLOR_LENGTH = 25;
+/** Icon and color columns of groups and categories. */
+export const MAX_ICON_LENGTH = 191;
+export const MAX_COLOR_LENGTH = 25;
+
+/** Category code and description are VARCHAR(45). */
+export const MAX_CATEGORY_TEXT_LENGTH = 45;
+
+/** users.alias is VARCHAR(200). */
+export const MAX_ALIAS_LENGTH = 200;
+
+/** users.app_version is VARCHAR(20). */
+export const MAX_APP_VERSION_LENGTH = 20;
+
+/** Longest feedback message; the app's feedback form uses the same limit. */
+export const MAX_FEEDBACK_LENGTH = 2000;

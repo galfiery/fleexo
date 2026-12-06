@@ -3,7 +3,10 @@ import { UsersService } from './users.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { User } from './entities/users.entity';
-import { UpdateAppVersionDto } from './dto/user.dto';
+import { appVersionSchema } from '@fleexo/shared';
+// Types in decorated signatures must be type-only imports.
+import type { AppVersionInput } from '@fleexo/shared';
+import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard)
@@ -16,7 +19,7 @@ export class UsersController {
   @Patch('app-version')
   async updateAppVersion(
     @CurrentUser() user: User,
-    @Body() body: UpdateAppVersionDto,
+    @Body(new ZodValidationPipe(appVersionSchema)) body: AppVersionInput,
   ): Promise<boolean> {
     return this.usersService.updateAppVersion(user.id, body.appVersion);
   }

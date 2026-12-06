@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { UpdateUserSettingsDto } from './dto/user-settings.dto';
+import type { UpdateUserSettingsInput } from '@fleexo/shared';
 import { UsersService } from '../users/users.service';
 import { DataSource, EntityManager } from 'typeorm';
 import { UserSettings as UserSettingsDto } from './dto/user-settings.dto';
@@ -34,7 +34,7 @@ export class UserSettingsService {
 
   async updateUserSettingsByUserId(
     userId: string,
-    payload: UpdateUserSettingsDto,
+    payload: UpdateUserSettingsInput,
   ): Promise<UserDetail> {
     return this.dataSource.transaction(async (manager) => {
       const { firstName, lastName, alias, currencyId } = payload;

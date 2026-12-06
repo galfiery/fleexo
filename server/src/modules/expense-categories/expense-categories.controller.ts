@@ -12,8 +12,16 @@ import { ExpenseCategoriesService } from './expense-categories.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../users/entities/users.entity';
-import { CreateExpenseCategoryRequestDto } from './dto/create-expense-category.dto';
-import { SyncExpenseCategoriesDto } from './dto/expense-category.dto';
+import {
+  createExpenseCategorySchema,
+  syncExpenseCategoriesSchema,
+} from '@fleexo/shared';
+// Types in decorated signatures must be type-only imports.
+import type {
+  CreateExpenseCategoryInput,
+  SyncExpenseCategoriesInput,
+} from '@fleexo/shared';
+import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 
 @Controller('expense-categories')
 @UseGuards(JwtAuthGuard)
@@ -28,7 +36,11 @@ export class ExpenseCategoriesController {
   }
 
   @Put('sync')
-  async sync(@CurrentUser() user: User, @Body() dto: SyncExpenseCategoriesDto) {
+  async sync(
+    @CurrentUser() user: User,
+    @Body(new ZodValidationPipe(syncExpenseCategoriesSchema))
+    dto: SyncExpenseCategoriesInput,
+  ) {
     return this.expenseCategoriesService.syncCategories(user, dto.categories);
   }
 
@@ -64,7 +76,8 @@ export class ExpenseCategoriesController {
   @Post()
   async create(
     @CurrentUser() user: User,
-    @Body() dto: CreateExpenseCategoryRequestDto,
+    @Body(new ZodValidationPipe(createExpenseCategorySchema))
+    dto: CreateExpenseCategoryInput,
   ) {
     return this.expenseCategoriesService.createCategory(user.id, dto);
   }

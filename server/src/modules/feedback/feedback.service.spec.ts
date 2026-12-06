@@ -1,7 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { MailService } from '../mail/mail.service';
 import { createService } from '../../testing/create-service';
-import { FeedbackService, FEEDBACK_MAX_LENGTH } from './feedback.service';
+import { MAX_FEEDBACK_LENGTH } from '@fleexo/shared';
+import { FeedbackService } from './feedback.service';
 
 describe('FeedbackService', () => {
   function buildService() {
@@ -23,7 +24,7 @@ describe('FeedbackService', () => {
 
   it('rejects a submission longer than the max length', async () => {
     const { service } = buildService();
-    const tooLong = 'x'.repeat(FEEDBACK_MAX_LENGTH + 1);
+    const tooLong = 'x'.repeat(MAX_FEEDBACK_LENGTH + 1);
     await expect(
       service.submitFeedback('user-1', 'a@b.com', tooLong),
     ).rejects.toThrow(BadRequestException);
