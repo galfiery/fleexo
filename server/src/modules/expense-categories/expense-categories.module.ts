@@ -6,11 +6,13 @@ import { ExpenseCategoriesService } from './expense-categories.service';
 import { Expense } from '../expenses/entities/expense.entity';
 import { Budget } from '../budgets/entities/budget.entity';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
+import { OwnershipModule } from '../ownership/ownership.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([ExpenseCategory, Expense, Budget]),
     SubscriptionsModule,
+    OwnershipModule,
   ],
   controllers: [ExpenseCategoriesController],
   providers: [ExpenseCategoriesService],

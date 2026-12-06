@@ -10,6 +10,7 @@ import { GroupHasUsersModule } from '../group-has-users/group-has-users.module';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { CurrenciesModule } from '../currencies/currencies.module';
+import { LinkedIdsModule } from '../linked-ids/linked-ids.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { CurrenciesModule } from '../currencies/currencies.module';
     SubscriptionsModule,
     NotificationsModule,
     CurrenciesModule,
+    LinkedIdsModule,
   ],
   controllers: [RecurringTransactionsController],
   providers: [RecurringTransactionsService],

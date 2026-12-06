@@ -4,6 +4,19 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { RecurringTransactionsService } from './recurring-transactions.service';
+import { LinkedIdsService } from '../linked-ids/linked-ids.service';
+import { OwnershipService } from '../ownership/ownership.service';
+import { GroupHasUsersService } from '../group-has-users/group-has-users.service';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { CurrenciesService } from '../currencies/currencies.service';
+import { ExpenseCategoriesService } from '../expense-categories/expense-categories.service';
+import { Expense } from '../expenses/entities/expense.entity';
+import { Group } from '../groups/entities/groups.entity';
+import { Wallet } from '../wallets/entities/wallet.entity';
+import { Budget } from '../budgets/entities/budget.entity';
+import { createService } from '../../testing/create-service';
+import { RecurringTransaction } from './entities/recurring-transaction.entity';
 
 describe('RecurringTransactionsService', () => {
   function buildService() {
@@ -68,18 +81,40 @@ describe('RecurringTransactionsService', () => {
       ),
     };
 
-    const service = new RecurringTransactionsService(
-      recurringRepo,
-      expensesRepo,
-      groupsRepo,
-      groupHasUsersService,
-      subscriptionsService,
-      notificationsService,
-      currenciesService,
-    );
+    const expenseCategoriesService: any = {
+      assertCategoryUsable: jest.fn().mockResolvedValue(undefined),
+    };
+    // Ownership lookups: every wallet/budget id belongs to the caller unless
+    // a test says otherwise.
+    const walletsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
+    const budgetsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
+
+    const ownershipService = createService(OwnershipService, [
+      [Wallet, walletsRepo],
+      [Budget, budgetsRepo],
+    ]);
+    const service = createService(RecurringTransactionsService, [
+      [RecurringTransaction, recurringRepo],
+      [Expense, expensesRepo],
+      [Group, groupsRepo],
+      [GroupHasUsersService, groupHasUsersService],
+      [SubscriptionsService, subscriptionsService],
+      [NotificationsService, notificationsService],
+      [CurrenciesService, currenciesService],
+      [
+        LinkedIdsService,
+        createService(LinkedIdsService, [
+          [OwnershipService, ownershipService],
+          [ExpenseCategoriesService, expenseCategoriesService],
+        ]),
+      ],
+    ]);
 
     return {
       service,
+      expenseCategoriesService,
+      walletsRepo,
+      budgetsRepo,
       recurringRepo,
       expensesRepo,
       groupsRepo,
@@ -545,6 +580,173 @@ describe('RecurringTransactionsService', () => {
         expect.objectContaining({ frequency: 'weekly', amount: 20 }),
       );
       expect(result.nextOccurrenceDate).toBe('2026-09-05');
+    });
+
+    it('keeps NOT NULL fields on a blank value and detaches a blank wallet', async () => {
+      const { service, recurringRepo } = buildService();
+      recurringRepo.findOne.mockResolvedValue({
+        id: 'rt-12',
+        ownerId: 'user-1',
+        frequency: 'daily',
+        nextOccurrenceDate: new Date('2026-09-05T12:00:00.000Z'),
+        startDate: new Date('2026-09-01T12:00:00.000Z'),
+        isActive: true,
+        amount: 14,
+        currencyId: 'eur',
+        categoryId: 'cat-food',
+        walletId: 'wallet-1',
+        createdAt: new Date(),
+      });
+
+      await service.update('rt-12', 'user-1', {
+        categoryId: '',
+        frequency: '' as any,
+        walletId: '',
+      });
+
+      expect(recurringRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          categoryId: 'cat-food',
+          frequency: 'daily',
+          walletId: null,
+        }),
+      );
+    });
+  });
+
+  describe('category, wallet and budget ownership', () => {
+    const baseDto: any = {
+      categoryId: 'cat-food',
+      amount: 14,
+      currencyId: 'eur',
+      date: '2099-01-01',
+      frequency: 'monthly',
+    };
+    const existingRow = {
+      id: 'rt-1',
+      ownerId: 'user-1',
+      frequency: 'monthly',
+      nextOccurrenceDate: new Date('2099-01-01T12:00:00.000Z'),
+      startDate: new Date('2099-01-01T12:00:00.000Z'),
+      isActive: true,
+      amount: 14,
+      currencyId: 'eur',
+      categoryId: 'cat-food',
+      walletId: 'wallet-1',
+      budgetId: 'budget-1',
+      createdAt: new Date(),
+    };
+
+    it('checks category, wallet and budget against the owner on create', async () => {
+      const {
+        service,
+        recurringRepo,
+        expenseCategoriesService,
+        walletsRepo,
+        budgetsRepo,
+      } = buildService();
+      recurringRepo.findOne.mockImplementation(async () => ({
+        ...existingRow,
+        ...recurringRepo.save.mock.calls[0]?.[0],
+      }));
+
+      await service.create('user-1', {
+        ...baseDto,
+        walletId: 'wallet-1',
+        budgetId: 'budget-1',
+      });
+
+      expect(
+        expenseCategoriesService.assertCategoryUsable,
+      ).toHaveBeenCalledWith('cat-food', 'user-1');
+      expect(walletsRepo.exists).toHaveBeenCalledWith({
+        where: { id: 'wallet-1', ownerId: 'user-1' },
+      });
+      expect(budgetsRepo.exists).toHaveBeenCalledWith({
+        where: { id: 'budget-1', ownerId: 'user-1' },
+      });
+    });
+
+    it.each([
+      ['category', { categoryId: 'victim-cat' }],
+      ['wallet', { walletId: 'victim-wallet' }],
+      ['budget', { budgetId: 'victim-budget' }],
+    ])(
+      "rejects someone else's %s on create without saving",
+      async (_kind, ids) => {
+        const {
+          service,
+          recurringRepo,
+          expenseCategoriesService,
+          walletsRepo,
+          budgetsRepo,
+        } = buildService();
+        expenseCategoriesService.assertCategoryUsable.mockImplementation(
+          async (id: string) => {
+            if (id === 'victim-cat') throw new NotFoundException();
+          },
+        );
+        walletsRepo.exists.mockResolvedValue(false);
+        budgetsRepo.exists.mockResolvedValue(false);
+
+        await expect(
+          service.create('user-1', { ...baseDto, ...ids }),
+        ).rejects.toThrow(NotFoundException);
+        expect(recurringRepo.save).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['category', { categoryId: 'victim-cat' }],
+      ['wallet', { walletId: 'victim-wallet' }],
+      ['budget', { budgetId: 'victim-budget' }],
+    ])(
+      "rejects re-pointing a template at someone else's %s",
+      async (_kind, ids) => {
+        const {
+          service,
+          recurringRepo,
+          expenseCategoriesService,
+          walletsRepo,
+          budgetsRepo,
+        } = buildService();
+        recurringRepo.findOne.mockResolvedValue({ ...existingRow });
+        expenseCategoriesService.assertCategoryUsable.mockRejectedValue(
+          new NotFoundException(),
+        );
+        walletsRepo.exists.mockResolvedValue(false);
+        budgetsRepo.exists.mockResolvedValue(false);
+
+        await expect(service.update('rt-1', 'user-1', ids)).rejects.toThrow(
+          NotFoundException,
+        );
+        expect(recurringRepo.save).not.toHaveBeenCalled();
+      },
+    );
+
+    it('does not re-check ids that are not changing', async () => {
+      const {
+        service,
+        recurringRepo,
+        expenseCategoriesService,
+        walletsRepo,
+        budgetsRepo,
+      } = buildService();
+      recurringRepo.findOne.mockResolvedValue({ ...existingRow });
+
+      await service.update('rt-1', 'user-1', {
+        categoryId: 'cat-food',
+        walletId: 'wallet-1',
+        budgetId: 'budget-1',
+        amount: 20,
+      });
+
+      expect(
+        expenseCategoriesService.assertCategoryUsable,
+      ).not.toHaveBeenCalled();
+      expect(walletsRepo.exists).not.toHaveBeenCalled();
+      expect(budgetsRepo.exists).not.toHaveBeenCalled();
+      expect(recurringRepo.save).toHaveBeenCalled();
     });
   });
 

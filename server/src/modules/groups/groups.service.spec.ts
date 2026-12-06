@@ -5,6 +5,18 @@ import {
 } from '@nestjs/common';
 import { GroupsService } from './groups.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
+import { LinkedIdsService } from '../linked-ids/linked-ids.service';
+import { DataSource } from 'typeorm';
+import { GroupHasUsersService } from '../group-has-users/group-has-users.service';
+import { UsersService } from '../users/users.service';
+import { ExpensesService } from '../expenses/expenses.service';
+import { ExpenseHasUsersService } from '../expense-has-users/expense-has-users.service';
+import { CurrenciesService } from '../currencies/currencies.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { GroupInvitesService } from '../group-invites/group-invites.service';
+import { ExpenseCategoriesService } from '../expense-categories/expense-categories.service';
+import { createService } from '../../testing/create-service';
+import { Group } from './entities/groups.entity';
 
 function buildService(overrides: { group?: any } = {}) {
   const group = overrides.group ?? {
@@ -69,20 +81,32 @@ function buildService(overrides: { group?: any } = {}) {
     transaction: jest.fn((work: (m: any) => Promise<unknown>) => work(manager)),
   };
 
-  const service = new GroupsService(
-    groupsRepo,
-    groupUsersService,
-    usersService,
-    expensesService,
-    expenseHasUsersService,
-    currenciesService,
-    notificationsService,
-    groupInvitesService,
-    dataSource,
-  );
+  const expenseCategoriesService: any = {
+    assertCategoryUsable: jest.fn().mockResolvedValue(undefined),
+  };
+
+  const service = createService(GroupsService, [
+    [Group, groupsRepo],
+    [GroupHasUsersService, groupUsersService],
+    [UsersService, usersService],
+    [ExpensesService, expensesService],
+    [ExpenseHasUsersService, expenseHasUsersService],
+    [CurrenciesService, currenciesService],
+    [NotificationsService, notificationsService],
+    [GroupInvitesService, groupInvitesService],
+    [DataSource, dataSource],
+    [
+      LinkedIdsService,
+      // Group expenses only link a category, so OwnershipService is unused.
+      createService(LinkedIdsService, [
+        [ExpenseCategoriesService, expenseCategoriesService],
+      ]),
+    ],
+  ]);
 
   return {
     service,
+    expenseCategoriesService,
     groupsRepo,
     groupUsersService,
     expensesService,
@@ -332,6 +356,78 @@ describe('GroupsService group expense writes', () => {
     await expect(service.updateExpenseGroup('member-1', dto)).rejects.toThrow(
       NotFoundException,
     );
+    expect(expensesService.updateExpenseFields).not.toHaveBeenCalled();
+  });
+});
+
+describe('GroupsService group expense category', () => {
+  const dto: any = {
+    id: 'exp-1',
+    amount: 10,
+    categoryId: 'cat-creator',
+    date: '2026-01-01',
+    splitByUsersIds: ['member-1'],
+  };
+
+  function setup() {
+    const mocks = buildService();
+    mocks.groupUsersService.getUsersByGroupId.mockResolvedValue([
+      { id: 'member-1' },
+    ]);
+    // Created by another member, with that member's own category.
+    mocks.expensesService.getExpenseEntityById.mockResolvedValue({
+      id: 'exp-1',
+      groupId: 'group-1',
+      ownerId: 'owner-1',
+      categoryId: 'cat-creator',
+    });
+    return mocks;
+  }
+
+  it("keeps the creator's category when the editing member does not change it", async () => {
+    const { service, expenseCategoriesService, expensesService } = setup();
+
+    await expect(service.updateExpenseGroup('member-1', dto)).resolves.toBe(
+      true,
+    );
+    expect(
+      expenseCategoriesService.assertCategoryUsable,
+    ).not.toHaveBeenCalled();
+    expect(expensesService.updateExpenseFields).toHaveBeenCalled();
+  });
+
+  it('checks a new category against the editing member', async () => {
+    const { service, expenseCategoriesService } = setup();
+
+    await service.updateExpenseGroup('member-1', {
+      ...dto,
+      categoryId: 'cat-member',
+    });
+
+    expect(expenseCategoriesService.assertCategoryUsable).toHaveBeenCalledWith(
+      'cat-member',
+      'member-1',
+    );
+  });
+
+  it("rejects someone else's category before writing anything", async () => {
+    const {
+      service,
+      expenseCategoriesService,
+      expensesService,
+      expenseHasUsersService,
+    } = setup();
+    expenseCategoriesService.assertCategoryUsable.mockRejectedValue(
+      new NotFoundException('Category not found'),
+    );
+
+    await expect(
+      service.updateExpenseGroup('member-1', {
+        ...dto,
+        categoryId: 'victim-cat',
+      }),
+    ).rejects.toThrow(NotFoundException);
+    expect(expenseHasUsersService.updateUsersForExpense).not.toHaveBeenCalled();
     expect(expensesService.updateExpenseFields).not.toHaveBeenCalled();
   });
 });

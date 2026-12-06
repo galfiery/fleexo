@@ -1,5 +1,34 @@
+import { NotFoundException } from '@nestjs/common';
 import { BudgetsService } from './budgets.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
+import { LinkedIdsService } from '../linked-ids/linked-ids.service';
+import { OwnershipService } from '../ownership/ownership.service';
+import { ExpensesService } from '../expenses/expenses.service';
+import { UsersService } from '../users/users.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { Wallet } from '../wallets/entities/wallet.entity';
+import { createService } from '../../testing/create-service';
+import { Budget } from './entities/budget.entity';
+
+// Every `spent` column must come from the subquery that only sums the
+// budget owner's expenses.
+function expectOwnerOnlySpent(queryBuilder: any) {
+  expect(queryBuilder.addSelect).toHaveBeenCalled();
+  for (const [buildSubQuery, alias] of queryBuilder.addSelect.mock.calls) {
+    expect(alias).toBe('spent');
+    const subQuery: any = {
+      select: jest.fn().mockReturnThis(),
+      from: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+    };
+    buildSubQuery(subQuery);
+    expect(subQuery.where).toHaveBeenCalledWith('e.budget_id = budget.id');
+    expect(subQuery.andWhere).toHaveBeenCalledWith(
+      'e.owner_id = budget.owner_id',
+    );
+  }
+}
 
 function buildService(overrides: { budget?: any; spentTotal?: string } = {}) {
   const budget = overrides.budget ?? {
@@ -11,21 +40,20 @@ function buildService(overrides: { budget?: any; spentTotal?: string } = {}) {
     isActive: true,
   };
 
-  const manager: any = {
-    createQueryBuilder: jest.fn(() => ({
-      select: jest.fn().mockReturnThis(),
-      from: jest.fn().mockReturnThis(),
-      where: jest.fn().mockReturnThis(),
-      getRawOne: jest
-        .fn()
-        .mockResolvedValue({ total: overrides.spentTotal ?? '90' }),
-    })),
+  // checkThreshold reads the budget and its spend in one query.
+  const queryBuilder: any = {
+    where: jest.fn().mockReturnThis(),
+    leftJoinAndSelect: jest.fn().mockReturnThis(),
+    addSelect: jest.fn().mockReturnThis(),
+    getRawAndEntities: jest.fn().mockResolvedValue({
+      entities: [budget],
+      raw: [{ spent: overrides.spentTotal ?? '90' }],
+    }),
   };
 
   const budgetRepository: any = {
-    findOne: jest.fn().mockResolvedValue(budget),
+    createQueryBuilder: jest.fn(() => queryBuilder),
     update: jest.fn().mockResolvedValue(undefined),
-    manager,
   };
 
   const expensesService: any = {};
@@ -38,17 +66,68 @@ function buildService(overrides: { budget?: any; spentTotal?: string } = {}) {
     create: jest.fn().mockResolvedValue(undefined),
   };
 
-  const service = new BudgetsService(
+  // Ownership lookups: every category/wallet id belongs to the caller
+  // unless a test says otherwise.
+  const walletsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
+  // `any` so tests can reach the spied method's jest mock API.
+  const ownershipService: any = createService(OwnershipService, [
+    [Wallet, walletsRepo],
+  ]);
+  jest
+    .spyOn(ownershipService, 'assertCategoryOwned')
+    .mockResolvedValue({} as any);
+  // A budget's category is only checked for ownership, never through
+  // ExpenseCategoriesService's Premium lock.
+  const linkedIdsService = createService(LinkedIdsService, [
+    [OwnershipService, ownershipService],
+  ]);
+
+  const service = createService(BudgetsService, [
+    [Budget, budgetRepository],
+    [ExpensesService, expensesService],
+    [UsersService, usersService],
+    [NotificationsService, notificationsService],
+    [LinkedIdsService, linkedIdsService],
+  ]);
+
+  return {
+    service,
     budgetRepository,
-    expensesService,
+    queryBuilder,
     usersService,
     notificationsService,
-  );
-
-  return { service, budgetRepository, usersService, notificationsService };
+    ownershipService,
+    walletsRepo,
+  };
 }
 
 describe('BudgetsService.checkThreshold', () => {
+  it("reads the budget and only its owner's spend in one query", async () => {
+    const { service, queryBuilder } = buildService();
+
+    await service.checkThreshold('budget-1');
+
+    expect(queryBuilder.where).toHaveBeenCalledWith('budget.id = :id', {
+      id: 'budget-1',
+    });
+    // Same spent subquery as the list and detail views.
+    expectOwnerOnlySpent(queryBuilder);
+    // No category/wallet joins: the threshold check doesn't need them.
+    expect(queryBuilder.leftJoinAndSelect).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for a budget that does not exist', async () => {
+    const { service, queryBuilder, notificationsService } = buildService();
+    queryBuilder.getRawAndEntities.mockResolvedValue({
+      entities: [],
+      raw: [],
+    });
+
+    await service.checkThreshold('missing');
+
+    expect(notificationsService.create).not.toHaveBeenCalled();
+  });
+
   it('fires BUDGET_THRESHOLD_WARNING once spend reaches 90% of the limit', async () => {
     const { service, budgetRepository, notificationsService } = buildService({
       spentTotal: '90',
@@ -150,14 +229,38 @@ function buildManagementService(budget: any) {
   const usersService: any = { findById: jest.fn() };
   const notificationsService: any = { create: jest.fn() };
 
-  const service = new BudgetsService(
+  // Ownership lookups: every category/wallet id belongs to the caller
+  // unless a test says otherwise.
+  const walletsRepo: any = { exists: jest.fn().mockResolvedValue(true) };
+  // `any` so tests can reach the spied method's jest mock API.
+  const ownershipService: any = createService(OwnershipService, [
+    [Wallet, walletsRepo],
+  ]);
+  jest
+    .spyOn(ownershipService, 'assertCategoryOwned')
+    .mockResolvedValue({} as any);
+  // A budget's category is only checked for ownership, never through
+  // ExpenseCategoriesService's Premium lock.
+  const linkedIdsService = createService(LinkedIdsService, [
+    [OwnershipService, ownershipService],
+  ]);
+
+  const service = createService(BudgetsService, [
+    [Budget, budgetRepository],
+    [ExpensesService, expensesService],
+    [UsersService, usersService],
+    [NotificationsService, notificationsService],
+    [LinkedIdsService, linkedIdsService],
+  ]);
+
+  return {
+    service,
     budgetRepository,
     expensesService,
-    usersService,
-    notificationsService,
-  );
-
-  return { service, budgetRepository, expensesService, queryBuilder };
+    queryBuilder,
+    ownershipService,
+    walletsRepo,
+  };
 }
 
 describe('BudgetsService management (edit / pause / resume / ownership)', () => {
@@ -253,6 +356,123 @@ describe('BudgetsService management (edit / pause / resume / ownership)', () => 
       await expect(
         service.update('missing', 'user-1', { amount: 150 } as any),
       ).rejects.toThrow('Budget missing not found');
+    });
+  });
+
+  describe('spent', () => {
+    it("only sums the budget owner's expenses in the detail and list views", async () => {
+      const { service, queryBuilder } = buildManagementService({
+        ...baseBudget,
+      });
+
+      // renewExpiredBudgets reuses the same query builder: nothing expired.
+      queryBuilder.getMany = jest.fn().mockResolvedValue([]);
+
+      await service.findAllByUserAndWallet('user-1');
+      // update() reads the budget back through findOneOrFail.
+      await service.update('budget-1', 'user-1', { amount: 150 } as any);
+
+      expectOwnerOnlySpent(queryBuilder);
+    });
+  });
+
+  describe('category and wallet ownership', () => {
+    const createDto: any = {
+      title: 'Rent',
+      amount: 500,
+      frequency: 'monthly',
+      type: 'standard',
+      walletId: 'wallet-1',
+      categoryId: 'cat-housing',
+    };
+
+    it('checks category and wallet against the owner on create', async () => {
+      const { service, ownershipService, walletsRepo } =
+        buildManagementService(null);
+
+      await service.create('user-1', createDto);
+
+      expect(ownershipService.assertCategoryOwned).toHaveBeenCalledWith(
+        'cat-housing',
+        'user-1',
+      );
+      expect(walletsRepo.exists).toHaveBeenCalledWith({
+        where: { id: 'wallet-1', ownerId: 'user-1' },
+      });
+    });
+
+    it("rejects someone else's category or wallet on create without saving", async () => {
+      const { service, budgetRepository, ownershipService, walletsRepo } =
+        buildManagementService(null);
+
+      ownershipService.assertCategoryOwned.mockRejectedValueOnce(
+        new NotFoundException(),
+      );
+      await expect(
+        service.create('user-1', { ...createDto, categoryId: 'victim-cat' }),
+      ).rejects.toThrow(NotFoundException);
+
+      walletsRepo.exists.mockResolvedValue(false);
+      await expect(
+        service.create('user-1', { ...createDto, walletId: 'victim-wallet' }),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(budgetRepository.save).not.toHaveBeenCalled();
+    });
+
+    it("rejects re-pointing a budget at someone else's category or wallet", async () => {
+      const { service, budgetRepository, ownershipService, walletsRepo } =
+        buildManagementService({ ...baseBudget });
+
+      ownershipService.assertCategoryOwned.mockRejectedValueOnce(
+        new NotFoundException(),
+      );
+      await expect(
+        service.update('budget-1', 'user-1', {
+          categoryId: 'victim-cat',
+        } as any),
+      ).rejects.toThrow(NotFoundException);
+
+      walletsRepo.exists.mockResolvedValue(false);
+      await expect(
+        service.update('budget-1', 'user-1', {
+          walletId: 'victim-wallet',
+        } as any),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(budgetRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('does not re-check a category or wallet that is not changing', async () => {
+      const { service, budgetRepository, ownershipService, walletsRepo } =
+        buildManagementService({ ...baseBudget });
+
+      await service.update('budget-1', 'user-1', {
+        categoryId: 'cat-food',
+        walletId: 'wallet-1',
+        amount: 150,
+      } as any);
+
+      expect(ownershipService.assertCategoryOwned).not.toHaveBeenCalled();
+      expect(walletsRepo.exists).not.toHaveBeenCalled();
+      expect(budgetRepository.save).toHaveBeenCalled();
+    });
+
+    it('keeps the current wallet and title when the edit form sends them blank', async () => {
+      const { service, budgetRepository, walletsRepo } = buildManagementService(
+        { ...baseBudget, title: 'Food' },
+      );
+
+      // BudgetForm falls back to "" when it has no wallet or label.
+      await service.update('budget-1', 'user-1', {
+        walletId: '',
+        title: '',
+      } as any);
+
+      expect(walletsRepo.exists).not.toHaveBeenCalled();
+      expect(budgetRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ walletId: 'wallet-1', title: 'Food' }),
+      );
     });
   });
 

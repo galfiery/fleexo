@@ -1,4 +1,9 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ExpensesService } from '../expenses/expenses.service';
+import { UsersService } from '../users/users.service';
+import { FileExportService } from '../file-export/file-export.service';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
+import { createService } from '../../testing/create-service';
 import { ExpensesOverviewService } from './expenses-overview.service';
 
 describe('ExpensesOverviewService.downloadStatistics', () => {
@@ -27,12 +32,12 @@ describe('ExpensesOverviewService.downloadStatistics', () => {
       getCurrentPlan: jest.fn().mockResolvedValue('PREMIUM'),
     };
 
-    const service = new ExpensesOverviewService(
-      expensesService,
-      usersService,
-      fileExportService,
-      subscriptionsService,
-    );
+    const service = createService(ExpensesOverviewService, [
+      [ExpensesService, expensesService],
+      [UsersService, usersService],
+      [FileExportService, fileExportService],
+      [SubscriptionsService, subscriptionsService],
+    ]);
 
     return {
       service,

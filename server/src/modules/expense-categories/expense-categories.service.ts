@@ -15,6 +15,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { User } from '../users/entities/users.entity';
 import { Expense } from '../expenses/entities/expense.entity';
 import { Budget } from '../budgets/entities/budget.entity';
+import { OwnershipService } from '../ownership/ownership.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { SubscriptionPlan } from '../subscriptions/dto/subscription.dto';
 
@@ -39,6 +40,7 @@ export class ExpenseCategoriesService {
     @InjectRepository(Budget)
     private readonly budgetRepo: Repository<Budget>,
     private readonly subscriptionsService: SubscriptionsService,
+    private readonly ownershipService: OwnershipService,
   ) {}
 
   private kindOf(isIncome?: boolean | null): CategoryKind {
@@ -80,15 +82,17 @@ export class ExpenseCategoriesService {
     return lockedIds.has(category.id);
   }
 
-  // Guards every place a category gets attached to a transaction (new
-  // expense/income, or an existing one being re-pointed at a different
-  // category) — a locked category can't be used going forward, even
-  // though the transactions it already backs are left untouched.
-  async assertCategoryUsable(categoryId: string): Promise<void> {
-    const category = await this.categoryRepo.findOne({
-      where: { id: categoryId },
-    });
-    if (!category) return; // not this method's job — the caller's own FK/lookup handles a missing category
+  // For a category being attached to a transaction: on top of
+  // OwnershipService.assertCategoryOwned, a locked category can't be used
+  // going forward (transactions it already backs are left untouched).
+  async assertCategoryUsable(
+    categoryId: string | null | undefined,
+    userId: string,
+  ): Promise<void> {
+    const category = await this.ownershipService.assertCategoryOwned(
+      categoryId,
+      userId,
+    );
 
     if (await this.isCategoryLocked(category)) {
       const kind = this.kindOf(category.isIncome);
@@ -205,12 +209,16 @@ export class ExpenseCategoriesService {
     });
 
     const existingIds = new Set(existing.map((e) => e.id));
+    // The app gives a category it has not synced yet a temporary `new_` id;
+    // any other id the owner doesn't have is new as well.
+    const isNewItem = (item: SyncExpenseCategoryItemDto) =>
+      item.id?.startsWith('new_') || !existingIds.has(item.id);
 
     // Reject the whole batch up front if it tries to delete a category
     // a budget still points to — the app's own UI already disables that
     // action, so this only fires for stale state or a direct API call.
     const deletedIds = incoming
-      .filter((item) => item.deleted && existingIds.has(item.id))
+      .filter((item) => item.deleted && !isNewItem(item))
       .map((item) => item.id);
 
     if (deletedIds.length > 0) {
@@ -242,11 +250,6 @@ export class ExpenseCategoriesService {
     if (plan !== SubscriptionPlan.PREMIUM) {
       const existingById = new Map(existing.map((e) => [e.id, e]));
       const blockedNames: string[] = [];
-
-      const isNewItem = (item: SyncExpenseCategoryItemDto) => {
-        const isTemporaryId = item.id?.startsWith('new_');
-        return !existingIds.has(item.id) || isTemporaryId;
-      };
 
       for (const kind of ['income', 'expense'] as const) {
         const quota = FREE_CATEGORY_QUOTA[kind];
@@ -310,13 +313,25 @@ export class ExpenseCategoriesService {
       }
     }
 
+    // A new category's walletId must be one of the owner's wallets:
+    // otherwise expense_categories_wallet_fk would pin someone else's
+    // wallet, which they could then no longer delete. Checked for the whole
+    // batch before any write, like the checks above.
+    const newWalletIds = new Set(
+      incoming
+        .filter((item) => !item.deleted && isNewItem(item) && !!item.walletId)
+        .map((item) => item.walletId),
+    );
+    for (const walletId of newWalletIds) {
+      await this.ownershipService.assertWalletOwned(walletId, owner.id);
+    }
+
     const noneCategory = await this.categoryRepo.findOne({
       where: { code: 'NONE' },
     });
 
     for (const item of incoming) {
-      const isTemporaryId = item.id?.startsWith('new_');
-      const isExisting = existingIds.has(item.id) && !isTemporaryId;
+      const isExisting = !isNewItem(item);
 
       if (item.deleted) {
         if (isExisting) {
@@ -365,6 +380,11 @@ export class ExpenseCategoriesService {
     dto: CreateExpenseCategoryRequestDto,
   ): Promise<ExpenseCategoryBase> {
     await this.assertCanCreateCategory(userId, !!dto.isIncome);
+    // Same rule as syncCategories: the wallet, when given, must be the
+    // user's own.
+    if (dto.walletId) {
+      await this.ownershipService.assertWalletOwned(dto.walletId, userId);
+    }
 
     const category = this.categoryRepo.create({
       id: uuidv4(),
