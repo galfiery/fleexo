@@ -25,14 +25,6 @@ class AuthService {
     return data;
   }
 
-  async register(payload: RegisterRequest): Promise<LoginResponseDto> {
-    const { data } = await api.post<LoginResponseDto>(
-      "/auth/register",
-      payload,
-    );
-    return data;
-  }
-
   async changePassword(data: ChangePasswordRequest): Promise<boolean> {
     const response = await api.put<boolean>("/auth/change-password", data);
     return response.data;

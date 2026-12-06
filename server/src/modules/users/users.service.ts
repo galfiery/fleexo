@@ -9,11 +9,6 @@ import { User } from './entities/users.entity';
 import { EntityManager, IsNull, Repository } from 'typeorm';
 import bcrypt from 'bcrypt';
 import { UserMapper } from './mappers/user.mapper';
-import {
-  AppleRegisterDto,
-  GoogleRegisterDto,
-  RegisterRequestDto,
-} from '../auth/dto/auth.dto';
 import { UserDetail } from './dto/user.dto';
 import { SubscriptionPlan } from '../subscriptions/dto/subscription.dto';
 import { CurrenciesService } from '../currencies/currencies.service';
@@ -21,6 +16,19 @@ import { isDuplicateKeyError } from '../../common/database-errors';
 
 /** The User columns holding a Google/Apple account id (the token's `sub`). */
 export type SocialIdField = 'googleId' | 'appleId';
+
+/**
+ * A new account: from a verified registration form (with a password) or
+ * from a verified Google/Apple identity (with its id and no password).
+ */
+export interface NewUser {
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string | null;
+  googleId?: string | null;
+  appleId?: string | null;
+}
 
 @Injectable()
 export class UsersService {
@@ -33,7 +41,7 @@ export class UsersService {
   ) {}
 
   async createUser(
-    userPayload: RegisterRequestDto | GoogleRegisterDto | AppleRegisterDto,
+    userPayload: NewUser,
     manager: EntityManager,
   ): Promise<UserDetail> {
     await this.validateUserDoesNotExist(userPayload.email, manager);
@@ -247,7 +255,7 @@ export class UsersService {
   }
 
   private async saveNewUser(
-    user: RegisterRequestDto | GoogleRegisterDto | AppleRegisterDto,
+    user: NewUser,
     hashedPassword: string | null,
     manager: EntityManager,
   ): Promise<User> {
@@ -265,8 +273,8 @@ export class UsersService {
       firstName: user.firstName,
       lastName: user.lastName,
       email: user.email.toLowerCase(),
-      googleId: 'googleId' in user ? user.googleId : null,
-      appleId: 'appleId' in user ? user.appleId : null,
+      googleId: user.googleId ?? null,
+      appleId: user.appleId ?? null,
       password: hashedPassword ?? undefined,
       currencyId: defaultCurrency.id,
       isActive: true,

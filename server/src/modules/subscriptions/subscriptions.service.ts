@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
 import { Repository } from 'typeorm';
-import { isUUID } from 'class-validator';
+import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import axios from 'axios';
 import { Subscription } from './entities/subscription.entity';
@@ -94,6 +94,9 @@ const CANCELED_EVENT_TYPES = new Set<string>([
 ]);
 
 const EXPIRED_EVENT_TYPES = new Set<string>([RevenueCatEventType.EXPIRATION]);
+
+/** Our user ids are UUIDs; RevenueCat anonymous ids are not. */
+const internalUserId = z.uuid();
 
 @Injectable()
 export class SubscriptionsService {
@@ -339,7 +342,7 @@ export class SubscriptionsService {
     event: RevenueCatWebhookEvent,
   ): Promise<string | null> {
     const candidates = [event.app_user_id, event.original_app_user_id].filter(
-      (id): id is string => !!id && isUUID(id),
+      (id): id is string => !!id && internalUserId.safeParse(id).success,
     );
 
     for (const candidate of candidates) {
