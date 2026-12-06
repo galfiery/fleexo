@@ -3,6 +3,7 @@ import {
   forgotPasswordSchema,
   resetPasswordSchema,
 } from './password.schema';
+import { checkForm } from '../../forms/field-issues';
 
 describe('forgotPasswordSchema', () => {
   it('normalizes the email without checking its format', () => {
@@ -31,6 +32,56 @@ describe('resetPasswordSchema', () => {
     expect(
       resetPasswordSchema.safeParse(body).error?.issues.map((i) => i.path),
     ).toEqual([[field]]);
+  });
+});
+
+describe('new password upper bound', () => {
+  const reset = (newPassword: string) =>
+    resetPasswordSchema.safeParse({ token: 't-1', newPassword });
+
+  it('accepts 72 bytes, all of which bcrypt reads', () => {
+    expect(reset('a'.repeat(72)).success).toBe(true);
+    // 36 × "è" (2 bytes each) = 72 bytes.
+    expect(reset('è'.repeat(36)).success).toBe(true);
+  });
+
+  it.each([
+    ['73 ASCII characters', 'a'.repeat(73)],
+    ['37 accented letters (74 bytes)', 'è'.repeat(37)],
+    ['19 emoji (76 bytes)', '🔒'.repeat(19)],
+  ])('rejects %s as too_big with max 72', (_case, newPassword) => {
+    expect(reset(newPassword).error?.issues).toEqual([
+      expect.objectContaining({
+        code: 'too_big',
+        path: ['newPassword'],
+        maximum: 72,
+      }),
+    ]);
+  });
+
+  it('applies to the password set by a change too, not the current one', () => {
+    const long = 'a'.repeat(100);
+    expect(
+      changePasswordSchema.safeParse({
+        currentPassword: long,
+        newPassword: 'password1',
+      }).success,
+    ).toBe(true);
+    expect(
+      changePasswordSchema.safeParse({
+        currentPassword: 'old',
+        newPassword: long,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('is reported to a form as tooLong with its maximum', () => {
+    expect(
+      checkForm(resetPasswordSchema, {
+        token: 't-1',
+        newPassword: 'a'.repeat(73),
+      }).issues,
+    ).toEqual({ newPassword: { kind: 'tooLong', max: 72 } });
   });
 });
 
