@@ -209,12 +209,16 @@ export class ExpenseCategoriesService {
     });
 
     const existingIds = new Set(existing.map((e) => e.id));
+    // The app gives a category it has not synced yet a temporary `new_` id;
+    // any other id the owner doesn't have is new as well.
+    const isNewItem = (item: SyncExpenseCategoryItemDto) =>
+      item.id?.startsWith('new_') || !existingIds.has(item.id);
 
     // Reject the whole batch up front if it tries to delete a category
     // a budget still points to — the app's own UI already disables that
     // action, so this only fires for stale state or a direct API call.
     const deletedIds = incoming
-      .filter((item) => item.deleted && existingIds.has(item.id))
+      .filter((item) => item.deleted && !isNewItem(item))
       .map((item) => item.id);
 
     if (deletedIds.length > 0) {
@@ -246,11 +250,6 @@ export class ExpenseCategoriesService {
     if (plan !== SubscriptionPlan.PREMIUM) {
       const existingById = new Map(existing.map((e) => [e.id, e]));
       const blockedNames: string[] = [];
-
-      const isNewItem = (item: SyncExpenseCategoryItemDto) => {
-        const isTemporaryId = item.id?.startsWith('new_');
-        return !existingIds.has(item.id) || isTemporaryId;
-      };
 
       for (const kind of ['income', 'expense'] as const) {
         const quota = FREE_CATEGORY_QUOTA[kind];
@@ -320,12 +319,7 @@ export class ExpenseCategoriesService {
     // batch before any write, like the checks above.
     const newWalletIds = new Set(
       incoming
-        .filter(
-          (item) =>
-            !item.deleted &&
-            (item.id?.startsWith('new_') || !existingIds.has(item.id)) &&
-            !!item.walletId,
-        )
+        .filter((item) => !item.deleted && isNewItem(item) && !!item.walletId)
         .map((item) => item.walletId),
     );
     for (const walletId of newWalletIds) {
@@ -337,8 +331,7 @@ export class ExpenseCategoriesService {
     });
 
     for (const item of incoming) {
-      const isTemporaryId = item.id?.startsWith('new_');
-      const isExisting = existingIds.has(item.id) && !isTemporaryId;
+      const isExisting = !isNewItem(item);
 
       if (item.deleted) {
         if (isExisting) {

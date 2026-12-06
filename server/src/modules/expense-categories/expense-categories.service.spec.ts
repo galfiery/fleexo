@@ -541,5 +541,31 @@ describe('ExpenseCategoriesService', () => {
       expect(categoryRepo.update).toHaveBeenCalled();
       expect(categoryRepo.save).toHaveBeenCalled();
     });
+
+    it("treats an id the owner doesn't have as a new category: never updates or deletes it", async () => {
+      const { service, categoryRepo, expenseRepo, subscriptionsService } =
+        buildService();
+      categoryRepo.find.mockResolvedValue([cat({ id: 'cat-1' })]);
+      subscriptionsService.getCurrentPlan.mockResolvedValue('PREMIUM');
+
+      await service.syncCategories(owner, [
+        {
+          id: 'someone-elses-cat',
+          description: 'Taken over',
+          icon: '🎉',
+          color: '#fff',
+          isIncome: false,
+        } as any,
+        { ...cat({ id: 'other-cat' }), deleted: true } as any,
+      ]);
+
+      expect(categoryRepo.update).not.toHaveBeenCalled();
+      expect(categoryRepo.delete).not.toHaveBeenCalled();
+      expect(expenseRepo.update).not.toHaveBeenCalled();
+      expect(categoryRepo.save).toHaveBeenCalledTimes(1);
+      const created = categoryRepo.save.mock.calls[0][0];
+      expect(created.id).not.toBe('someone-elses-cat');
+      expect(created.ownerId).toBe('user-1');
+    });
   });
 });
