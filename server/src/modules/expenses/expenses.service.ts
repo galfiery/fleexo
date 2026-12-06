@@ -1,4 +1,3 @@
-import { ExpenseMapper } from './mappers/expense.mapper';
 import {
   forwardRef,
   Inject,
@@ -9,21 +8,22 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
+import { ExpenseMapper } from './mappers/expense.mapper';
 
-import { Expense } from './entities/expense.entity';
-import { ExpenseHasUsersService } from '../expense-has-users/expense-has-users.service';
-import { UsersService } from '../users/users.service';
-import { RecurringTransactionsService } from '../recurring-transactions/recurring-transactions.service';
 import { BudgetsService } from '../budgets/budgets.service';
-import { NotificationsService } from '../notifications/notifications.service';
-import { NotificationType } from '../notifications/dto/notification.dto';
 import { CurrenciesService } from '../currencies/currencies.service';
+import { ExpenseHasUsersService } from '../expense-has-users/expense-has-users.service';
 import { LinkedIdsService } from '../linked-ids/linked-ids.service';
+import { NotificationType } from '../notifications/dto/notification.dto';
+import { NotificationsService } from '../notifications/notifications.service';
+import { RecurringTransactionsService } from '../recurring-transactions/recurring-transactions.service';
+import { UsersService } from '../users/users.service';
+import { Expense } from './entities/expense.entity';
 
-import { CreateExpenseRequestDto } from './dto/create-expense.dto';
-import { UpdateExpenseRequestDto } from './dto/update-expense.dto';
-import { ExpenseBase, ExpenseDetail } from './dto/expense.dto';
 import { applyPatch } from '../../common/apply-patch';
+import { CreateExpenseRequestDto } from './dto/create-expense.dto';
+import { ExpenseBase, ExpenseDetail } from './dto/expense.dto';
+import { UpdateExpenseRequestDto } from './dto/update-expense.dto';
 
 @Injectable()
 export class ExpensesService {
@@ -269,10 +269,6 @@ export class ExpensesService {
     }
 
     return saved;
-  }
-
-  async getExpensesByCategory(categoryId: string): Promise<Expense[]> {
-    return this.expensesRepo.find({ where: { categoryId } });
   }
 
   async updateExpenseFields(
