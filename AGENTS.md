@@ -37,7 +37,8 @@ Prefer running a single test file (`pnpm --filter @fleexo/server test -- <path>`
 ## Server conventions
 
 - One folder per domain in `server/src/modules/<feature>/`: `*.module.ts`, thin `*.controller.ts`, logic in `*.service.ts`, plus `entities/`, `dto/`, `mappers/`, `guards/`.
-- No global `ValidationPipe`: services validate input and ownership explicitly and throw Nest HTTP exceptions. Always scope queries by the authenticated user (owner id or group membership).
+- Request bodies: validate the shape per route with `@Body(new ZodValidationPipe(schema))` (`src/common/`), using a Zod schema from `@fleexo/shared` (`shared/src/schemas/<domain>/`) and its inferred type as the DTO. Change the schema together with the controller and the app form that use it. No global pipe; endpoints without a schema yet validate in the service.
+- Ownership and business rules stay in services, which throw Nest HTTP exceptions. Always scope queries by the authenticated user (owner id or group membership).
 - Premium gating: `@RequirePremium()` / `PremiumGuard` on routes, quotas checked inside services.
 - No cron or queues: recurring transactions and budget renewals are generated lazily when the user reads the data. Keep that work idempotent.
 - Notifications are stored as type + JSON params and translated on read (`src/i18n/<lang>/`).

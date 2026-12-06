@@ -1,5 +1,10 @@
-import { BadRequestException, GoneException } from '@nestjs/common';
+import { GoneException, INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { ThrottlerModule } from '@nestjs/throttler';
+import request from 'supertest';
+import { AUTH_THROTTLERS } from './auth-throttling';
 import { AuthController } from './auth.controller';
+import { AuthService } from './auth.service';
 
 describe('AuthController.register', () => {
   it('no longer creates accounts without a verified email', () => {
@@ -11,20 +16,40 @@ describe('AuthController.register', () => {
   });
 });
 
-describe('AuthController.login', () => {
-  const setup = () => {
-    const authService = { login: jest.fn().mockResolvedValue('session') };
-    const controller = new AuthController(authService as any);
-    return { authService, controller };
-  };
+// Through HTTP: the body is validated by the pipe on the route, which a
+// direct call to the method would skip.
+describe('POST /auth/login', () => {
+  let app: INestApplication;
+  const login = jest.fn();
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      imports: [ThrottlerModule.forRoot(AUTH_THROTTLERS)],
+      controllers: [AuthController],
+      providers: [{ provide: AuthService, useValue: { login } }],
+    }).compile();
+    app = module.createNestApplication({ logger: false });
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(() => {
+    login.mockReset().mockResolvedValue({ accessToken: 't' });
+  });
+
+  const post = (body: unknown) =>
+    request(app.getHttpServer())
+      .post('/auth/login')
+      .send(body as object);
 
   it('passes only email and password to the service', async () => {
-    const { authService, controller } = setup();
-
-    await expect(
-      controller.login({ email: 'a@b.c', password: 'x', role: 'admin' }),
-    ).resolves.toBe('session');
-    expect(authService.login).toHaveBeenCalledWith('a@b.c', 'x');
+    await post({ email: 'a@b.c', password: 'x', role: 'admin' }).expect(201, {
+      accessToken: 't',
+    });
+    expect(login).toHaveBeenCalledWith('a@b.c', 'x');
   });
 
   it.each([
@@ -32,20 +57,14 @@ describe('AuthController.login', () => {
     ['an object as email', { email: { $ne: '' }, password: 'x' }],
     ['a number as password', { email: 'a@b.c', password: 123 }],
   ])('rejects %s without calling the service', async (_case, body) => {
-    const { authService, controller } = setup();
-
-    await expect(controller.login(body)).rejects.toThrow(BadRequestException);
-    expect(authService.login).not.toHaveBeenCalled();
+    await post(body).expect(400);
+    expect(login).not.toHaveBeenCalled();
   });
 
   it('lists the invalid fields in the 400 response', async () => {
-    const { controller } = setup();
+    const res = await post({ password: 'x' }).expect(400);
 
-    const error: BadRequestException = await controller
-      .login({ password: 'x' })
-      .catch((e: BadRequestException) => e);
-
-    expect(error.getResponse()).toEqual({
+    expect(res.body).toEqual({
       statusCode: 400,
       message: 'Validation failed',
       errors: [

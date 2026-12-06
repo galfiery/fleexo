@@ -18,6 +18,8 @@ import {
   ResetPasswordDto,
 } from './dto/auth.dto';
 import { loginSchema } from '@fleexo/shared';
+import type { LoginInput } from '@fleexo/shared';
+import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { User } from '../users/entities/users.entity';
 import { Throttle, hours, minutes } from '@nestjs/throttler';
 import { AuthThrottlerGuard, byEmail } from './auth-throttling';
@@ -55,21 +57,10 @@ export class AuthController {
 
   @Post('login')
   @Throttle({ ip: { limit: 50, ttl: minutes(15) } })
-  async login(@Body() body: unknown): Promise<LoginResponseDto> {
-    // Pilot of the shared input schemas: phase 3 moves this into a pipe.
-    const parsed = loginSchema.safeParse(body);
-    if (!parsed.success) {
-      throw new BadRequestException({
-        statusCode: 400,
-        message: 'Validation failed',
-        errors: parsed.error.issues.map((issue) => ({
-          path: issue.path.join('.'),
-          code: issue.code,
-          message: issue.message,
-        })),
-      });
-    }
-    return this.authService.login(parsed.data.email, parsed.data.password);
+  async login(
+    @Body(new ZodValidationPipe(loginSchema)) body: LoginInput,
+  ): Promise<LoginResponseDto> {
+    return this.authService.login(body.email, body.password);
   }
 
   @Post('google')
