@@ -27,6 +27,8 @@ describe('auth routes with a body schema', () => {
     forgotPassword: jest.fn(),
     resetPassword: jest.fn(),
     changePassword: jest.fn(),
+    googleLogin: jest.fn(),
+    appleLogin: jest.fn(),
   };
   const signedIn = { id: 'user-1' };
 
@@ -135,6 +137,56 @@ describe('auth routes with a body schema', () => {
       await send('post', 'register/verify', form).expect(400);
       expect(service.verifyEmailAndRegister).not.toHaveBeenCalled();
     });
+  });
+
+  describe('POST /auth/google', () => {
+    it('passes the token', async () => {
+      await send('post', 'google', { idToken: 'google-token' }).expect(201);
+      expect(service.googleLogin).toHaveBeenCalledWith('google-token');
+    });
+
+    it.each([{}, { idToken: '' }, { idToken: ['a', 'b'] }])(
+      'rejects %p',
+      async (body) => {
+        await send('post', 'google', body).expect(400);
+        expect(service.googleLogin).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('POST /auth/apple', () => {
+    it('passes the token and the names of a first sign-in', async () => {
+      await send('post', 'apple', {
+        identityToken: 'apple-token',
+        firstName: ' Mario ',
+        lastName: 'Rossi',
+      }).expect(201);
+      expect(service.appleLogin).toHaveBeenCalledWith(
+        'apple-token',
+        'Mario',
+        'Rossi',
+      );
+    });
+
+    it('passes no names on a later sign-in', async () => {
+      await send('post', 'apple', {
+        identityToken: 'apple-token',
+        firstName: null,
+      }).expect(201);
+      expect(service.appleLogin).toHaveBeenCalledWith(
+        'apple-token',
+        undefined,
+        undefined,
+      );
+    });
+
+    it.each([{}, { identityToken: ' ' }, { identityToken: 'a', lastName: 7 }])(
+      'rejects %p',
+      async (body) => {
+        await send('post', 'apple', body).expect(400);
+        expect(service.appleLogin).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('POST /auth/forgot-password', () => {

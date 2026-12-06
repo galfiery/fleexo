@@ -15,6 +15,8 @@ export interface ControllerAppOptions {
   user?: object;
   /** Modules the controller's own guards need (e.g. ThrottlerModule). */
   imports?: ModuleMetadata['imports'];
+  /** Other guards to let every request through (e.g. WebhookAuthGuard). */
+  openGuards?: Type<unknown>[];
 }
 
 /**
@@ -22,14 +24,20 @@ export interface ControllerAppOptions {
  * service through the route: body validation pipes run only this way, not
  * when a spec calls the controller method directly.
  *
- * JwtAuthGuard lets every request in as `user` and PremiumGuard lets every
- * request through: guards have their own specs. Close the app in afterAll.
+ * JwtAuthGuard lets every request in as `user`; PremiumGuard and the
+ * `openGuards` let every request through: guards have their own specs.
+ * Close the app in afterAll.
  */
 export async function createControllerApp(
   controller: Type<unknown>,
-  { service, user = { id: 'user-1' }, imports = [] }: ControllerAppOptions,
+  {
+    service,
+    user = { id: 'user-1' },
+    imports = [],
+    openGuards = [],
+  }: ControllerAppOptions,
 ): Promise<INestApplication> {
-  const module = await Test.createTestingModule({
+  const builder = Test.createTestingModule({
     imports,
     controllers: [controller],
     providers: [{ provide: service.provide, useValue: service.mock }],
@@ -42,8 +50,11 @@ export async function createControllerApp(
       },
     })
     .overrideGuard(PremiumGuard)
-    .useValue({ canActivate: () => true })
-    .compile();
+    .useValue({ canActivate: () => true });
+  for (const guard of openGuards) {
+    builder.overrideGuard(guard).useValue({ canActivate: () => true });
+  }
+  const module = await builder.compile();
 
   const app = module.createNestApplication({ logger: false });
   await app.init();

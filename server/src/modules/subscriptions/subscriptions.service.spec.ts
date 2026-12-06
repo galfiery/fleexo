@@ -6,9 +6,9 @@ import { createService } from '../../testing/create-service';
 import { SubscriptionsService } from './subscriptions.service';
 import { Subscription } from './entities/subscription.entity';
 import { WebhookEvent } from './entities/webhook-event.entity';
+import type { RevenueCatWebhookEvent } from './dto/revenuecat-webhook.schema';
 import {
   RevenueCatEventType,
-  RevenueCatWebhookEvent,
   SubscriptionPlan,
   SubscriptionStatus,
   WebhookEventStatus,

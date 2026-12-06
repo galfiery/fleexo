@@ -5,15 +5,16 @@ import {
   Delete,
   UseGuards,
   Put,
-  BadRequestException,
   GoneException,
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { LoginResponseDto } from './dto/auth.dto';
 import {
+  appleLoginSchema,
   changePasswordSchema,
   forgotPasswordSchema,
+  googleLoginSchema,
   loginSchema,
   registerSchema,
   resetPasswordSchema,
@@ -21,8 +22,10 @@ import {
 } from '@fleexo/shared';
 // Types in decorated signatures must be type-only imports.
 import type {
+  AppleLoginInput,
   ChangePasswordInput,
   ForgotPasswordInput,
+  GoogleLoginInput,
   LoginInput,
   RegisterInput,
   ResetPasswordInput,
@@ -76,20 +79,21 @@ export class AuthController {
   }
 
   @Post('google')
-  async googleLogin(@Body('idToken') idToken: string) {
-    if (!idToken) throw new BadRequestException('idToken is required.');
-    return this.authService.googleLogin(idToken);
+  async googleLogin(
+    @Body(new ZodValidationPipe(googleLoginSchema)) body: GoogleLoginInput,
+  ) {
+    return this.authService.googleLogin(body.idToken);
   }
 
   @Post('apple')
   async appleLogin(
-    @Body('identityToken') identityToken: string,
-    @Body('firstName') firstName?: string,
-    @Body('lastName') lastName?: string,
+    @Body(new ZodValidationPipe(appleLoginSchema)) body: AppleLoginInput,
   ) {
-    if (!identityToken)
-      throw new BadRequestException('identityToken is required.');
-    return this.authService.appleLogin(identityToken, firstName, lastName);
+    return this.authService.appleLogin(
+      body.identityToken,
+      body.firstName,
+      body.lastName,
+    );
   }
 
   @Post('forgot-password')

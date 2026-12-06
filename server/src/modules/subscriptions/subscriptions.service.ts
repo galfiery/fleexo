@@ -7,10 +7,10 @@ import { v4 as uuidv4 } from 'uuid';
 import axios from 'axios';
 import { Subscription } from './entities/subscription.entity';
 import { WebhookEvent } from './entities/webhook-event.entity';
+import type { RevenueCatWebhookEvent } from './dto/revenuecat-webhook.schema';
 import {
   BillingPeriod,
   RevenueCatEventType,
-  RevenueCatWebhookEvent,
   SubscriptionDetail,
   SubscriptionPlan,
   SubscriptionStatus,
@@ -239,7 +239,8 @@ export class SubscriptionsService {
 
       const record: Partial<Subscription> = {
         userId: resolvedUserId,
-        planId: event.product_id,
+        // Missing on some event types: keep the plan already stored.
+        planId: event.product_id ?? existing?.planId,
         status,
         paymentProvider: 'revenuecat',
         providerSubId:

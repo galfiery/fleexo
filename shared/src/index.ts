@@ -5,6 +5,7 @@ export * from './constants/limits';
 export * from './schemas/auth/login.schema';
 export * from './schemas/auth/password.schema';
 export * from './schemas/auth/register.schema';
+export * from './schemas/auth/social-login.schema';
 export * from './schemas/budgets/budget.schema';
 export * from './schemas/categories/expense-category.schema';
 export * from './schemas/expenses/expense.schema';

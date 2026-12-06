@@ -13,10 +13,11 @@ import { WebhookAuthGuard } from '../auth/guards/webhook-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../users/entities/users.entity';
 import { SubscriptionsService } from './subscriptions.service';
-import type {
-  RevenueCatWebhookPayload,
-  SubscriptionDetail,
-} from './dto/subscription.dto';
+import type { SubscriptionDetail } from './dto/subscription.dto';
+import { revenueCatWebhookSchema } from './dto/revenuecat-webhook.schema';
+// Types in decorated signatures must be type-only imports.
+import type { RevenueCatWebhookPayload } from './dto/revenuecat-webhook.schema';
+import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { SubscriptionPlan } from './dto/subscription.dto';
 
 @Controller('subscriptions')
@@ -71,9 +72,10 @@ export class SubscriptionsController {
   @UseGuards(WebhookAuthGuard)
   @HttpCode(HttpStatus.OK)
   async handleRevenueCatWebhook(
-    @Body() payload: RevenueCatWebhookPayload,
+    @Body(new ZodValidationPipe(revenueCatWebhookSchema))
+    payload: RevenueCatWebhookPayload,
   ): Promise<{ received: true }> {
-    if (payload?.event) {
+    if (payload.event) {
       await this.subscriptionsService.handleWebhookEvent(payload.event);
     } else {
       // Not persisted to the webhook_events ledger — there's no event
