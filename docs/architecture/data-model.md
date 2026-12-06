@@ -190,7 +190,7 @@ erDiagram
 | Table            | Purpose                                                                                                                                               |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `subscriptions`  | Local mirror of the user's RevenueCat subscription, one row per user. The Premium plan is derived from it                                             |
-| `webhook_events` | Ledger of received RevenueCat events, unique per `(provider, provider_event_id)`. Makes webhook processing idempotent and keeps failures for recovery |
+| `webhook_events` | Ledger of received RevenueCat events, unique per `(provider, provider_event_id)`. Makes webhook processing idempotent and keeps failed and invalid (schema-rejected) events for recovery |
 | `notifications`  | In-app notifications as `type` + `params`, translated when read                                                                                       |
 
 ### Legacy

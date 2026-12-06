@@ -160,6 +160,79 @@ describe('SubscriptionsService', () => {
     });
   });
 
+  describe('recordInvalidWebhook', () => {
+    const errors = [
+      { path: 'event.price', code: 'invalid_type', message: 'Expected number' },
+    ];
+
+    it('records the event as invalid, with its raw payload and the errors', async () => {
+      const { service, webhookEventsRepository, subscriptionsRepository } =
+        buildService();
+      const event = {
+        id: ' evt-9 ',
+        type: 'RENEWAL',
+        app_user_id: INTERNAL_USER_ID,
+        price: '2.99',
+      };
+
+      await service.recordInvalidWebhook({ event }, errors);
+
+      expect(webhookEventsRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: 'revenuecat',
+          providerEventId: 'evt-9',
+          eventType: 'RENEWAL',
+          rawAppUserId: INTERNAL_USER_ID,
+          userId: null,
+          status: WebhookEventStatus.INVALID,
+          errorMessage: 'event.price: Expected number',
+          payload: event,
+        }),
+      );
+      expect(subscriptionsRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('stores an event without a usable type as "unknown"', async () => {
+      const { service, webhookEventsRepository } = buildService();
+
+      await service.recordInvalidWebhook({ event: { id: 'evt-9' } }, errors);
+
+      expect(webhookEventsRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ eventType: 'unknown', rawAppUserId: null }),
+      );
+    });
+
+    it.each([
+      ['an event without id', { event: { type: 'RENEWAL' } }],
+      ['an event that is not an object', { event: 'RENEWAL' }],
+      ['a body that is not an object', 'RENEWAL'],
+    ])('only logs %s: there is no key to store it under', async (_c, body) => {
+      const { service, webhookEventsRepository } = buildService();
+
+      await service.recordInvalidWebhook(body, errors);
+
+      expect(webhookEventsRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('leaves a delivery already in the ledger as it is', async () => {
+      const { service, webhookEventsRepository } = buildService();
+      webhookEventsRepository.save.mockRejectedValue({ code: 'ER_DUP_ENTRY' });
+
+      await expect(
+        service.recordInvalidWebhook({ event: { id: 'evt-1' } }, errors),
+      ).resolves.toBeUndefined();
+    });
+
+    it('lets any other database error through', async () => {
+      const { service, webhookEventsRepository } = buildService();
+      webhookEventsRepository.save.mockRejectedValue(new Error('db down'));
+
+      await expect(
+        service.recordInvalidWebhook({ event: { id: 'evt-1' } }, errors),
+      ).rejects.toThrow('db down');
+    });
+  });
+
   describe('handleWebhookEvent', () => {
     function buildEvent(
       overrides: Partial<RevenueCatWebhookEvent> = {},

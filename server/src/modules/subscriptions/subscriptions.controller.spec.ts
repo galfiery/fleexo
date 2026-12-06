@@ -7,7 +7,10 @@ import { SubscriptionsService } from './subscriptions.service';
 
 describe('SubscriptionsController RevenueCat webhook body', () => {
   let app: INestApplication;
-  const service = { handleWebhookEvent: jest.fn() };
+  const service = {
+    handleWebhookEvent: jest.fn(),
+    recordInvalidWebhook: jest.fn(),
+  };
 
   beforeAll(async () => {
     app = await createControllerApp(SubscriptionsController, {
@@ -21,7 +24,8 @@ describe('SubscriptionsController RevenueCat webhook body', () => {
   });
 
   beforeEach(() => {
-    service.handleWebhookEvent.mockReset().mockResolvedValue(undefined);
+    for (const method of Object.values(service))
+      method.mockReset().mockResolvedValue(undefined);
   });
 
   const webhook = (body: object) =>
@@ -69,8 +73,23 @@ describe('SubscriptionsController RevenueCat webhook body', () => {
     ['an event without type', { event: { id: 'evt-3' } }],
     ['a price as text', { event: { ...event, price: '2.99' } }],
     ['an event that is not an object', { event: 'RENEWAL' }],
-  ])('rejects %s', async (_case, body) => {
-    await webhook(body).expect(400);
-    expect(service.handleWebhookEvent).not.toHaveBeenCalled();
+  ])(
+    'answers 200 and records %s without processing it',
+    async (_case, body) => {
+      // A 400 would only make RevenueCat resend the same body.
+      await webhook(body).expect(200, { received: true });
+      expect(service.handleWebhookEvent).not.toHaveBeenCalled();
+      expect(service.recordInvalidWebhook).toHaveBeenCalledWith(
+        body,
+        expect.arrayContaining([
+          expect.objectContaining({ path: expect.stringMatching(/^event/) }),
+        ]),
+      );
+    },
+  );
+
+  it('does not record a valid delivery as invalid', async () => {
+    await webhook({ event }).expect(200);
+    expect(service.recordInvalidWebhook).not.toHaveBeenCalled();
   });
 });

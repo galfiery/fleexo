@@ -27,16 +27,20 @@ export class ZodValidationPipe<
     const result = this.schema.safeParse(value);
     if (result.success) return result.data;
 
-    const errors: ValidationErrorItem[] = result.error.issues.map((issue) => ({
-      // Keys may be symbols, which join() cannot turn into strings.
-      path: issue.path.map(String).join('.'),
-      code: issue.code,
-      message: issue.message,
-    }));
     throw new BadRequestException({
       statusCode: 400,
       message: 'Validation failed',
-      errors,
+      errors: toValidationErrors(result.error),
     });
   }
+}
+
+/** The issues of a failed parse, one entry each, as a 400 lists them. */
+export function toValidationErrors(error: z.ZodError): ValidationErrorItem[] {
+  return error.issues.map((issue) => ({
+    // Keys may be symbols, which join() cannot turn into strings.
+    path: issue.path.map(String).join('.'),
+    code: issue.code,
+    message: issue.message,
+  }));
 }

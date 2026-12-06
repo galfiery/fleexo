@@ -62,6 +62,12 @@ export enum WebhookEventStatus {
   /** Processing raised an error (e.g. a transient DB failure). Retryable —
    * RevenueCat's own retry, or a manual replay, can pick this back up. */
   FAILED = 'failed',
+  /** The delivery didn't match revenueCatWebhookSchema (a field of an
+   * unexpected type, no `type`, ...), so it was never processed. Answered
+   * 200 all the same, since RevenueCat would only resend the same body;
+   * recorded with the raw payload and the validation errors for a manual
+   * replay. Not retryable. */
+  INVALID = 'invalid',
 }
 
 /**
