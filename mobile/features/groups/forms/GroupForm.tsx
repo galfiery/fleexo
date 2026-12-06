@@ -95,7 +95,17 @@ export default function GroupForm({
           ? [...members.map((m) => m.id), user?.id ?? ""]
           : members.map((m) => m.id),
     }),
-    [name, description, icon, color, members, user?.id, currency, mode],
+    [
+      name,
+      description,
+      icon,
+      color,
+      members,
+      user?.id,
+      user?.currency?.id,
+      currency,
+      mode,
+    ],
   );
 
   // Same rules as the server; an edit sends every field too.
