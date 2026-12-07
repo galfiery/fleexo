@@ -7,9 +7,9 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { v4 as uuidv4 } from 'uuid';
 
+import { applyPatch } from '../../common/apply-patch';
 import { isDuplicateKeyError } from '../../common/database-errors';
 
 import { Group } from './entities/groups.entity';
@@ -40,14 +40,6 @@ import {
   CreatedGroupInvite,
   GroupInvitesService,
 } from '../group-invites/group-invites.service';
-
-/** The group fields updateGroup writes, besides currency and members. */
-type EditableGroupFields = {
-  name?: string;
-  description?: string | null;
-  icon?: string;
-  color?: string;
-};
 
 @Injectable()
 export class GroupsService {
@@ -91,7 +83,7 @@ export class GroupsService {
       id: uuidv4(),
       name: dto.name,
       // null and undefined both leave the column NULL.
-      description: dto.description ?? undefined,
+      description: dto.description ?? null,
       icon: dto.icon,
       color: dto.color,
       currencyId: dto.currencyId,
@@ -394,20 +386,6 @@ export class GroupsService {
     }
   }
 
-  /**
-   * The fields the owner may change in updateGroup, besides currency and
-   * members. Their types are checked by updateGroupSchema on the route; this
-   * only leaves out the ones not sent (undefined), which keep their value.
-   * description may be cleared with null.
-   */
-  private pickEditableGroupFields(dto: UpdateGroupInput): EditableGroupFields {
-    const fields: EditableGroupFields = {};
-    for (const key of ['name', 'description', 'icon', 'color'] as const) {
-      if (dto[key] !== undefined) Object.assign(fields, { [key]: dto[key] });
-    }
-    return fields;
-  }
-
   async updateGroup(
     groupId: string,
     userId: string,
@@ -415,9 +393,16 @@ export class GroupsService {
   ): Promise<string> {
     await this.getGroupOwnedOrFail(groupId, userId);
 
-    // Only these fields are written: anything else is ignored, so the owner
-    // can't rewrite id, ownerId or createdAt even if the body carries them.
-    const groupData = this.pickEditableGroupFields(dto);
+    // Only the fields listed here are written (a field left out keeps its
+    // value; description may be cleared with null), so the owner can't
+    // rewrite id, ownerId or createdAt even if the body carries them.
+    const changes: Partial<Group> = {};
+    applyPatch(changes, dto, {
+      name: 'required',
+      description: 'value',
+      icon: 'required',
+      color: 'required',
+    });
     const { usersIds, currencyId } = dto;
 
     // Can only keep or remove current members; the app may send the owner
@@ -438,12 +423,7 @@ export class GroupsService {
     await this.groupsRepo
       .createQueryBuilder()
       .update(Group)
-      // The entity types description as optional, but the column is nullable
-      // and null clears it: hence the cast.
-      .set({
-        ...groupData,
-        currencyId: currencyId,
-      } as QueryDeepPartialEntity<Group>)
+      .set({ ...changes, currencyId })
       .where('id = :id', { id: groupId })
       .execute();
 
