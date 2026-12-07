@@ -27,6 +27,7 @@ import { GroupBase } from "@/features/groups/dto/group.dto";
 import { useCreateGroup } from "@/features/groups/hooks/useCreateGroup";
 import { useGroups } from "../hooks/useGroups";
 import { confirmDelete } from "@/utils/confirmDelete";
+import { useSchemaValid } from "@/hooks/useSchemaValid";
 
 interface GroupFormProps {
   onSave: () => void;
@@ -109,10 +110,8 @@ export default function GroupForm({
   );
 
   // Same rules as the server; an edit sends every field too.
-  const isFormValid = useMemo(
-    () => createGroupSchema.safeParse(buildDto()).success,
-    [buildDto],
-  );
+  const dto = useMemo(buildDto, [buildDto]);
+  const isFormValid = useSchemaValid(createGroupSchema, dto);
 
   const handleSave = useCallback(async () => {
     if (isReadOnly) return;

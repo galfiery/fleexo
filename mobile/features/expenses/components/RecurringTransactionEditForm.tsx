@@ -13,6 +13,7 @@ import { useTheme } from "@/features/theme/useTheme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { parseDecimalAmount, formatAmountForEdit } from "@/utils/amount";
 import { parseDateOnly, toDateOnly } from "@/utils/date";
+import { useSchemaValid } from "@/hooks/useSchemaValid";
 import CategorySelector from "./CategorySelector";
 import { useExpenseCategories } from "../hooks/useExpenseCategories";
 import { useUpdateRecurringTransaction } from "../hooks/useUpdateRecurringTransaction";
@@ -65,7 +66,7 @@ export function RecurringTransactionEditForm({
     categoryId,
     date: toDateOnly(date),
   };
-  const isValid = updateRecurringTransactionSchema.safeParse(dto).success;
+  const isValid = useSchemaValid(updateRecurringTransactionSchema, dto);
 
   const handleSave = async () => {
     try {

@@ -29,6 +29,7 @@ import { useUpdateBudget } from "@/features/budgets/hooks/useUpdateBudget";
 import { getCategoryLabel } from "@/features/expenses/utils/category-label";
 import { useTheme } from "@/features/theme/useTheme";
 import { useWallet } from "@/features/wallets/hooks/useWallet";
+import { useSchemaValid } from "@/hooks/useSchemaValid";
 import { confirmDelete } from "@/utils/confirmDelete";
 import { parseDecimalAmount, formatAmountForEdit } from "@/utils/amount";
 
@@ -197,9 +198,10 @@ export default function BudgetForm({
 
   // Same rules as the server: amount, category, wallet, the day a monthly
   // budget renews on and the order of a long budget's dates.
-  const isFormValid = () =>
-    (isEdit ? updateBudgetSchema : createBudgetSchema).safeParse(buildPayload())
-      .success;
+  const isFormValid = useSchemaValid(
+    isEdit ? updateBudgetSchema : createBudgetSchema,
+    buildPayload(),
+  );
 
   const handleSave = async () => {
     try {
@@ -265,7 +267,7 @@ export default function BudgetForm({
             icon={<Check size={20} color="#ffffff" />}
             text={t("forms.budget.saveButton")}
             fullWidth
-            disabled={!isFormValid() || isMutating}
+            disabled={!isFormValid || isMutating}
             onPress={handleSave}
           />
 

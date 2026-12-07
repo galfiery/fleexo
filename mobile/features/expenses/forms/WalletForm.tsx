@@ -11,6 +11,7 @@ import { useTheme } from "@/features/theme/useTheme";
 import { WalletBase } from "@/features/wallets/dto/wallet.dto";
 import { MAX_TEXT_LENGTH, walletSchema } from "@fleexo/shared";
 import { useWallet } from "@/features/wallets/hooks/useWallet";
+import { useSchemaValid } from "@/hooks/useSchemaValid";
 
 /* =======================
    Types
@@ -53,7 +54,7 @@ export default function WalletForm({
      Handlers
   ======================= */
 
-  const isFormValid = walletSchema.safeParse({ title }).success;
+  const isFormValid = useSchemaValid(walletSchema, { title });
 
   const handleSave = async () => {
     if (!isFormValid) return;

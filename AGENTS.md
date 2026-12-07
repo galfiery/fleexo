@@ -57,7 +57,7 @@ Prefer running a single test file (`pnpm --filter @fleexo/server test -- <path>`
 - Feature folders hold `screens/`, `components/`, `hooks/` (query hooks `useXxx`, stores `useXxxStore`), `services/` (API calls), `dto/` (response shapes). Type request bodies with the `XxxRequest` types from `@fleexo/shared`, not local DTOs.
 - All HTTP goes through the shared Axios client in `services/api.ts`; errors become `AppError` (`errors/`).
 - Query keys live only in `services/queryKeys.ts` (hierarchical). Use `hooks/useInvalidatingMutation.ts` for mutations.
-- Validate forms with the shared schema of the request they send: `checkForm` + `utils/formErrors.ts` for field messages, `schema.safeParse(body).success` to enable Save. Don't rewrite the rules in the app.
+- Validate forms with the shared schema of the request they send: `checkForm` + `utils/formErrors.ts` for field messages, `useSchemaValid(schema, body)` (`hooks/useSchemaValid.ts`) to enable Save. Don't rewrite the rules in the app.
 - Every user-facing string goes through i18next; update all locales in `features/languages/locales/` (`en`, `it`, `es`, `fr`, `de`).
 - Use theme tokens from `features/theme/` (`useTheme`), never hard-coded colors.
 - Path alias `@/` maps to `mobile/`. Only `EXPO_PUBLIC_*` env vars reach the bundle.

@@ -25,6 +25,7 @@ import { useUpdateExpenseGroup } from "@/features/group-detail/hooks/useUpdateEx
 import { useDeleteExpenseGroup } from "@/features/group-detail/hooks/useDeleteExpenseGroup";
 import { useGroups } from "@/features/groups/hooks/useGroups";
 import { useTheme } from "@/features/theme/useTheme";
+import { useSchemaValid } from "@/hooks/useSchemaValid";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   createGroupExpenseSchema,
@@ -135,13 +136,12 @@ export default function ExpenseGroupForm({
 
   // Same rules as the server: amount, category, payer and at least one
   // member to split with.
-  const isFormValid = useMemo(
-    () =>
-      (mode === "edit" && initialData
-        ? updateGroupExpenseSchema
-        : createGroupExpenseSchema
-      ).safeParse(buildPayload()).success,
-    [buildPayload, mode, initialData],
+  const payload = useMemo(buildPayload, [buildPayload]);
+  const isFormValid = useSchemaValid(
+    mode === "edit" && initialData
+      ? updateGroupExpenseSchema
+      : createGroupExpenseSchema,
+    payload,
   );
 
   const handleSave = useCallback(async () => {

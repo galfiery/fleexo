@@ -14,6 +14,7 @@ import {
 import { useUpdateUserSettings } from "@/features/settings/hooks/useUpdateUserSettings";
 import { useUserSettings } from "@/features/settings/hooks/useUserSettings";
 import { useTheme } from "@/features/theme/useTheme";
+import { useSchemaValid } from "@/hooks/useSchemaValid";
 import { AtSign, Check, Key, Mail, User } from "lucide-react-native";
 import React, { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -50,6 +51,9 @@ export default function PersonalInfoScreen() {
       });
     }
   }, [userSettings]);
+
+  // Names can't be emptied: the server would refuse them.
+  const isFormValid = useSchemaValid(updateUserSettingsSchema, formData);
 
   const handleSave = async () => {
     await updateUserSettings(formData);
@@ -192,10 +196,7 @@ export default function PersonalInfoScreen() {
           text={updating ? t("common.loading") : t("common.save")}
           fullWidth
           onPress={handleSave}
-          // Names can't be emptied: the server would refuse them.
-          disabled={
-            updating || !updateUserSettingsSchema.safeParse(formData).success
-          }
+          disabled={updating || !isFormValid}
         />
       </View>
     </ProfileScreenLayout>

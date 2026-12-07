@@ -43,6 +43,7 @@ import { useRecurrenceChangeGuard } from "../hooks/useRecurrenceChangeGuard";
 import { confirmDelete } from "@/utils/confirmDelete";
 import { parseDecimalAmount, formatAmountForEdit } from "@/utils/amount";
 import { parseDateOnly, toDateOnly } from "@/utils/date";
+import { useSchemaValid } from "@/hooks/useSchemaValid";
 
 interface TransactionFormProps {
   isIncome: boolean;
@@ -204,14 +205,15 @@ export default function TransactionForm({
   };
 
   // Same rules as the server for the request Save will send.
-  const isFormValid = () => {
-    if (isEdit) return updateExpenseSchema.safeParse(buildDto()).success;
-    if (recurrence !== "none")
-      return createRecurringTransactionSchema.safeParse(
-        buildRecurringDto(recurrence),
-      ).success;
-    return createExpenseSchema.safeParse(buildDto()).success;
-  };
+  const isRecurring = !isEdit && recurrence !== "none";
+  const isFormValid = useSchemaValid(
+    isEdit
+      ? updateExpenseSchema
+      : isRecurring
+        ? createRecurringTransactionSchema
+        : createExpenseSchema,
+    isRecurring ? buildRecurringDto(recurrence) : buildDto(),
+  );
 
   const handleSave = async () => {
     try {
@@ -271,7 +273,7 @@ export default function TransactionForm({
               createLoading ||
               updateLoading ||
               createRecurringLoading ||
-              !isFormValid()
+              !isFormValid
             }
             onPress={handleSave}
           />
