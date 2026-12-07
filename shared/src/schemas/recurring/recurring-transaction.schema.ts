@@ -1,9 +1,13 @@
 import { z } from 'zod';
-import { MAX_TEXT_LENGTH } from '../../constants/limits';
-import { amount, dateOnly, optionalRef, rowId } from '../common/fields';
+import {
+  amount,
+  dateOnly,
+  description,
+  optionalRef,
+  rowId,
+} from '../common/fields';
 
 const frequency = z.enum(['daily', 'weekly', 'monthly']);
-const description = z.string().max(MAX_TEXT_LENGTH);
 
 /**
  * Body of POST /recurring-transactions. `date` is the first occurrence and,

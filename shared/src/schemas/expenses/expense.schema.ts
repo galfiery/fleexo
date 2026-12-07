@@ -1,8 +1,11 @@
 import { z } from 'zod';
-import { MAX_TEXT_LENGTH } from '../../constants/limits';
-import { amount, dateOnly, optionalRef, rowId } from '../common/fields';
-
-const description = z.string().max(MAX_TEXT_LENGTH);
+import {
+  amount,
+  dateOnly,
+  description,
+  optionalRef,
+  rowId,
+} from '../common/fields';
 
 /**
  * Body of POST /expenses, a personal expense or income.

@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { MAX_GROUP_MEMBERS, MAX_TEXT_LENGTH } from '../../constants/limits';
+import { MAX_GROUP_MEMBERS } from '../../constants/limits';
 import {
   amount,
   dateOnly,
+  description,
   optionalRowId,
   rowId,
   uniqueRowIds,
@@ -17,7 +18,7 @@ import {
 export const createGroupExpenseSchema = z.object({
   categoryId: rowId,
   amount,
-  description: z.string().max(MAX_TEXT_LENGTH).default(''),
+  description: description.default(''),
   date: dateOnly,
   ownerId: optionalRowId,
   // A participant listed twice would get two shares of the split.

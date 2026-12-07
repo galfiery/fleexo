@@ -1,18 +1,13 @@
 import { z } from 'zod';
-import {
-  MAX_COLOR_LENGTH,
-  MAX_GROUP_MEMBERS,
-  MAX_ICON_LENGTH,
-  MAX_TEXT_LENGTH,
-} from '../../constants/limits';
-import { rowId } from '../common/fields';
+import { MAX_GROUP_MEMBERS, MAX_TEXT_LENGTH } from '../../constants/limits';
+import { color, icon, rowId } from '../common/fields';
 
 const name = z.string().trim().min(1).max(MAX_TEXT_LENGTH);
-const icon = z.string().min(1).max(MAX_ICON_LENGTH);
-const color = z.string().min(1).max(MAX_COLOR_LENGTH);
 /**
  * Optional: null, '' or only spaces leave the group without one, all
- * parsed as null (stored as NULL, never as an empty string).
+ * parsed as null (stored as NULL, never as an empty string). Not built on
+ * the common `description`: the length must be checked after trimming, and
+ * Zod runs `.max()` and `.trim()` in the order they are chained.
  */
 const description = z
   .string()

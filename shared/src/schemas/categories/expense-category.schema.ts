@@ -4,11 +4,9 @@ import {
   MAX_COLOR_LENGTH,
   MAX_ICON_LENGTH,
 } from '../../constants/limits';
-import { optionalRef, rowId } from '../common/fields';
+import { color, icon, optionalRef, rowId } from '../common/fields';
 
 const text = z.string().trim().min(1).max(MAX_CATEGORY_TEXT_LENGTH);
-const icon = z.string().min(1).max(MAX_ICON_LENGTH);
-const color = z.string().min(1).max(MAX_COLOR_LENGTH);
 
 /** POST /expense-categories. The owner is always the signed-in user. */
 export const createExpenseCategorySchema = z.object({

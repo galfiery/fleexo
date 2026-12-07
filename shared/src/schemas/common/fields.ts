@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { MAX_AMOUNT, MAX_ID_LENGTH } from '../../constants/limits';
+import {
+  MAX_AMOUNT,
+  MAX_COLOR_LENGTH,
+  MAX_ICON_LENGTH,
+  MAX_ID_LENGTH,
+  MAX_TEXT_LENGTH,
+} from '../../constants/limits';
 
 /**
  * The id of a row. Only the column size is checked, not the UUID format:
@@ -48,3 +54,16 @@ export const dateTime = z.union([
   z.iso.datetime({ offset: true }),
   z.iso.date(),
 ]);
+
+/** The icon of a group or category: an emoji or an icon name. */
+export const icon = z.string().min(1).max(MAX_ICON_LENGTH);
+
+/** The color of a group or category, as a CSS color string. */
+export const color = z.string().min(1).max(MAX_COLOR_LENGTH);
+
+/**
+ * The free-text description of an expense (personal or group) or a
+ * recurring transaction, kept as written (not trimmed). Each schema adds
+ * whether it may be left out or cleared.
+ */
+export const description = z.string().max(MAX_TEXT_LENGTH);
