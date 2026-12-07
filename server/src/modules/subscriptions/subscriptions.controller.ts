@@ -81,7 +81,7 @@ export class SubscriptionsController {
     if (!parsed.success) {
       await this.subscriptionsService.recordInvalidWebhook(
         body,
-        toValidationErrors(parsed.error),
+        toValidationErrors(parsed.error, body),
       );
     } else if (parsed.data.event) {
       await this.subscriptionsService.handleWebhookEvent(parsed.data.event);

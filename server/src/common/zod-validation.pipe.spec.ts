@@ -60,6 +60,41 @@ describe('ZodValidationPipe', () => {
     ).toMatchObject({ errors: [expect.objectContaining({ path: 'tags.1' })] });
   });
 
+  it('describes each error like checkForm: kind, min and max', () => {
+    const bounded = new ZodValidationPipe(
+      z.object({
+        title: z.string().max(3),
+        code: z.string().min(4),
+        amount: z.number().min(1).max(9),
+        email: z.email(),
+        tags: z.array(z.string().min(2)),
+      }),
+    );
+    let response: unknown;
+    try {
+      bounded.transform({
+        title: 'Too long',
+        code: '',
+        amount: 10,
+        email: 'not-an-email',
+        tags: ['ok', 'x'],
+      });
+    } catch (error) {
+      response = (error as BadRequestException).getResponse();
+    }
+
+    expect(response).toMatchObject({
+      errors: [
+        { path: 'title', kind: 'tooLong', max: 3 },
+        // Empty, so required, whatever bound it broke.
+        { path: 'code', kind: 'required' },
+        { path: 'amount', kind: 'outOfRange', max: 9 },
+        { path: 'email', kind: 'invalid' },
+        { path: 'tags.1', kind: 'tooShort', min: 2 },
+      ],
+    });
+  });
+
   it.each([undefined, null, 'text', [{ name: 'Rent', amount: 1 }]])(
     'rejects %p as body, with an empty path',
     (value) => {

@@ -82,7 +82,8 @@ export function useFeedback(options: UseFeedbackOptions = {}) {
     isSubmitting: mutation.isPending,
     submitted,
     validationError,
-    charactersRemaining: FEEDBACK_MAX_LENGTH - message.length,
+    // Counted as the server will: feedbackSchema trims before its limit.
+    charactersRemaining: FEEDBACK_MAX_LENGTH - message.trim().length,
     maxLength: FEEDBACK_MAX_LENGTH,
   };
 }

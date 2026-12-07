@@ -38,7 +38,15 @@ const toNumber = (bound: unknown): number | undefined =>
     ? Number(bound)
     : undefined;
 
-function toFieldIssue(issue: z.core.$ZodIssue, value: unknown): FieldIssue {
+/**
+ * What one Zod issue means for the field it is about, given the field's
+ * value: the same description checkForm gives a form, and the server adds to
+ * each error of a 400.
+ */
+export function fieldIssueOf(
+  issue: z.core.$ZodIssue,
+  value: unknown,
+): FieldIssue {
   // An empty field is "required" whatever the rule it broke: an empty
   // password fails min(8), but the form should say it is missing.
   if (isEmpty(value)) return { kind: 'required' };
@@ -75,7 +83,7 @@ export function checkForm<S extends z.ZodType>(
   for (const issue of result.error.issues) {
     const field = String(issue.path[0] ?? '');
     if (field in issues) continue;
-    issues[field] = toFieldIssue(issue, fields[field]);
+    issues[field] = fieldIssueOf(issue, fields[field]);
   }
   return { data: undefined, issues };
 }

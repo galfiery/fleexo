@@ -1,8 +1,14 @@
 import { BadRequestException, PipeTransform } from '@nestjs/common';
+import { fieldIssueOf } from '@fleexo/shared';
+import type { FieldIssue } from '@fleexo/shared';
 import type { z } from 'zod';
 
-/** One entry of `errors` in a 400 response. */
-export interface ValidationErrorItem {
+/**
+ * One entry of `errors` in a 400 response. `message` is Zod's, in English,
+ * for logs; a client that shows the error translates `kind` instead, with
+ * `min`/`max` as parameters, like the app's forms do with checkForm.
+ */
+export interface ValidationErrorItem extends FieldIssue {
   path: string;
   code: string;
   message: string;
@@ -30,17 +36,34 @@ export class ZodValidationPipe<
     throw new BadRequestException({
       statusCode: 400,
       message: 'Validation failed',
-      errors: toValidationErrors(result.error),
+      errors: toValidationErrors(result.error, value),
     });
   }
 }
 
-/** The issues of a failed parse, one entry each, as a 400 lists them. */
-export function toValidationErrors(error: z.ZodError): ValidationErrorItem[] {
+/** The value found at `path` in `input`, if any. */
+function valueAt(input: unknown, path: readonly PropertyKey[]): unknown {
+  let value = input;
+  for (const key of path) {
+    if (value === null || typeof value !== 'object') return undefined;
+    value = (value as Record<PropertyKey, unknown>)[key];
+  }
+  return value;
+}
+
+/**
+ * The issues of a failed parse of `input`, one entry each, as a 400 lists
+ * them.
+ */
+export function toValidationErrors(
+  error: z.ZodError,
+  input: unknown,
+): ValidationErrorItem[] {
   return error.issues.map((issue) => ({
     // Keys may be symbols, which join() cannot turn into strings.
     path: issue.path.map(String).join('.'),
     code: issue.code,
     message: issue.message,
+    ...fieldIssueOf(issue, valueAt(input, issue.path)),
   }));
 }
