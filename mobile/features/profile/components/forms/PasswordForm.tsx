@@ -23,6 +23,10 @@ interface PasswordFormProps {
   onCancel: () => void;
 }
 
+type PasswordErrors = Partial<
+  Record<"currentPassword" | "newPassword" | "confirmPassword", string>
+>;
+
 export default function PasswordForm({ onSave, onCancel }: PasswordFormProps) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -31,14 +35,14 @@ export default function PasswordForm({ onSave, onCancel }: PasswordFormProps) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<PasswordErrors>({});
 
   const validateForm = useCallback(() => {
     const { data, issues } = checkForm(changePasswordSchema, {
       currentPassword,
       newPassword,
     });
-    const newErrors: Record<string, string> = formErrors(issues, t, {
+    const newErrors: PasswordErrors = formErrors(issues, t, {
       currentPassword: {
         required: "forms.password.validation.currentRequired",
       },

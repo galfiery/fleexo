@@ -34,6 +34,17 @@ const CONFIRM_MESSAGES = {
   mismatch: "pages.register.passwordMismatch",
 } as const;
 
+const EMPTY_FORM = {
+  firstName: "",
+  lastName: "",
+  email: "",
+  password: "",
+  confirmPassword: "",
+};
+
+type RegisterField = keyof typeof EMPTY_FORM;
+type RegisterErrors = Partial<Record<RegisterField, string>>;
+
 export default function RegisterScreen() {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -41,19 +52,12 @@ export default function RegisterScreen() {
   const insets = useSafeAreaInsets();
   const { sendVerificationEmail, isLoading } = useSendVerificationEmail();
 
-  const [formData, setFormData] = useState({
-    firstName: "",
-    lastName: "",
-    email: "",
-    password: "",
-    confirmPassword: "",
-  });
-
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formData, setFormData] = useState(EMPTY_FORM);
+  const [errors, setErrors] = useState<RegisterErrors>({});
 
   const scrollViewRef = useRef<ScrollViewInstance>(null);
 
-  const updateField = (field: string, value: string) => {
+  const updateField = (field: RegisterField, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: "" }));
   };
@@ -61,11 +65,7 @@ export default function RegisterScreen() {
   const handleRegister = () => {
     const { confirmPassword, ...form } = formData;
     const { data, issues } = checkForm(registerSchema, form);
-    const newErrors: Record<string, string> = formErrors(
-      issues,
-      t,
-      FIELD_MESSAGES,
-    );
+    const newErrors: RegisterErrors = formErrors(issues, t, FIELD_MESSAGES);
     const confirm = confirmPasswordError(form.password, confirmPassword);
     if (confirm) newErrors.confirmPassword = t(CONFIRM_MESSAGES[confirm]);
     setErrors(newErrors);
