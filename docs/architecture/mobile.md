@@ -157,11 +157,12 @@ Forms check their values with the same Zod schemas the server uses, from `@fleex
 
 ## Configuration
 
-Environment variables are read from `mobile/.env.local` (see `mobile/.env.example`). Only variables prefixed with `EXPO_PUBLIC_` reach the app bundle.
+Environment variables are read by Expo CLI from the `.env` file of the current mode: `mobile/.env.local` during development (see `mobile/.env.example`), `mobile/.env.production` for local production builds (`expo export`). Neither file is committed: EAS cloud builds read the same variables from the EAS environment variables of the build profile's environment (`development`, `preview`, `production`). `.env.local` takes precedence over `.env.production`, so a production build made on a machine with a `.env.local` uses its values. Only variables prefixed with `EXPO_PUBLIC_` reach the app bundle.
 
-| Variable                                 | Purpose                                                         |
-| ---------------------------------------- | --------------------------------------------------------------- |
-| `EXPO_PUBLIC_REVENUECAT_IOS_API_KEY`     | RevenueCat public SDK key for iOS. Empty disables purchases     |
-| `EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY` | RevenueCat public SDK key for Android. Empty disables purchases |
+| Variable                                 | Purpose                                                             |
+| ---------------------------------------- | ------------------------------------------------------------------- |
+| `EXPO_PUBLIC_API_URL`                    | Base URL of the API. Required: the app throws at startup without it |
+| `EXPO_PUBLIC_REVENUECAT_IOS_API_KEY`     | RevenueCat public SDK key for iOS. Empty disables purchases         |
+| `EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY` | RevenueCat public SDK key for Android. Empty disables purchases     |
 
 Static configuration lives in `app.json` / `app.config.js` (bundle identifiers, deep link scheme, plugins) and `eas.json` (build profiles).
