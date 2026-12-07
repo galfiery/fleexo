@@ -13,19 +13,11 @@ import AuthScreenShell from "../components/AuthScreenShell";
 import { useResetPassword } from "../hooks/useResetPassword";
 import { checkForm, resetPasswordSchema } from "@fleexo/shared";
 import { formErrors } from "@/utils/formErrors";
-import { confirmPasswordError } from "../utils/authValidation";
-
-const PASSWORD_MESSAGES = {
-  newPassword: {
-    required: "forms.password.validation.newRequired",
-    tooShort: "forms.password.validation.minLength",
-  },
-};
-
-const CONFIRM_MESSAGES = {
-  required: "forms.password.validation.confirmRequired",
-  mismatch: "forms.password.validation.mismatch",
-} as const;
+import {
+  CONFIRM_PASSWORD_MESSAGES,
+  confirmPasswordError,
+  NEW_PASSWORD_MESSAGES,
+} from "../utils/authValidation";
 
 interface ResetPasswordScreenProps {
   token: string;
@@ -53,8 +45,9 @@ export default function ResetPasswordScreen({
     const { issues } = checkForm(resetPasswordSchema, { token, newPassword });
     const confirm = confirmPasswordError(newPassword, confirmPassword);
     setErrors({
-      newPassword: formErrors(issues, t, PASSWORD_MESSAGES).newPassword,
-      confirmPassword: confirm && t(CONFIRM_MESSAGES[confirm]),
+      newPassword: formErrors(issues, t, { newPassword: NEW_PASSWORD_MESSAGES })
+        .newPassword,
+      confirmPassword: confirm && t(CONFIRM_PASSWORD_MESSAGES[confirm]),
     });
     return !issues.newPassword && !confirm;
   };

@@ -7,7 +7,11 @@ import Button from "@/components/ui/Button";
 import FormKeyboardScreen from "@/components/ui/FormKeyboardScreen";
 import InputField from "@/components/ui/InputField";
 import { useChangePassword } from "@/features/auth/hooks/useChangePassword";
-import { confirmPasswordError } from "@/features/auth/utils/authValidation";
+import {
+  CONFIRM_PASSWORD_MESSAGES,
+  confirmPasswordError,
+  NEW_PASSWORD_MESSAGES,
+} from "@/features/auth/utils/authValidation";
 import { formErrors } from "@/utils/formErrors";
 import { changePasswordSchema, checkForm } from "@fleexo/shared";
 import { spacing } from "@/features/theme/spacing";
@@ -38,18 +42,11 @@ export default function PasswordForm({ onSave, onCancel }: PasswordFormProps) {
       currentPassword: {
         required: "forms.password.validation.currentRequired",
       },
-      newPassword: {
-        required: "forms.password.validation.newRequired",
-        tooShort: "forms.password.validation.minLength",
-      },
+      newPassword: NEW_PASSWORD_MESSAGES,
     });
     const confirm = confirmPasswordError(newPassword, confirmPassword);
     if (confirm)
-      newErrors.confirmPassword = t(
-        confirm === "required"
-          ? "forms.password.validation.confirmRequired"
-          : "forms.password.validation.mismatch",
-      );
+      newErrors.confirmPassword = t(CONFIRM_PASSWORD_MESSAGES[confirm]);
 
     setErrors(newErrors);
     return data !== undefined && !confirm;
