@@ -1,5 +1,4 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { MAX_FEEDBACK_LENGTH } from '@fleexo/shared';
 import { MailService } from '../mail/mail.service';
 
 const COOLDOWN_MS = 30_000;
@@ -14,25 +13,12 @@ export class FeedbackService {
 
   constructor(private readonly mailService: MailService) {}
 
+  /** `message` comes as feedbackSchema parsed it: trimmed, within limits. */
   async submitFeedback(
     userId: string,
     userEmail: string,
-    rawMessage: string,
+    message: string,
   ): Promise<{ success: true }> {
-    // feedbackSchema already checks the body on the route; checked again
-    // here so the service is safe to call on its own.
-    const message = (rawMessage ?? '').trim();
-
-    if (!message) {
-      throw new BadRequestException('Feedback message is required.');
-    }
-
-    if (message.length > MAX_FEEDBACK_LENGTH) {
-      throw new BadRequestException(
-        `Feedback message must be at most ${MAX_FEEDBACK_LENGTH} characters.`,
-      );
-    }
-
     const lastSubmission = this.lastSubmissionAt.get(userId);
     if (lastSubmission && Date.now() - lastSubmission < COOLDOWN_MS) {
       throw new BadRequestException(

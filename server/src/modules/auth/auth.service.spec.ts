@@ -123,10 +123,11 @@ describe('AuthService.resetPassword', () => {
 });
 
 describe('AuthService registration', () => {
+  // As verifyRegistrationSchema hands it over: the email already normalized.
   const body: any = {
     firstName: 'ada',
     lastName: 'lovelace',
-    email: ' Ada@Example.com ',
+    email: 'ada@example.com',
     password: 'secret-password',
     id: 'victim-id',
     googleId: 'forged-google',

@@ -39,6 +39,7 @@ Prefer running a single test file (`pnpm --filter @fleexo/server test -- <path>`
 - One folder per domain in `server/src/modules/<feature>/`: `*.module.ts`, thin `*.controller.ts`, logic in `*.service.ts`, plus `entities/`, `dto/`, `mappers/`, `guards/`.
 - Request bodies: validate the shape per route with `@ZodBody(schema)` (`src/common/zod-body.decorator.ts`, which applies `ZodValidationPipe`), using a Zod schema from `@fleexo/shared` (`shared/src/schemas/<domain>/`) and its inferred type as the DTO. Change the schema together with the controller and the app form that use it. No global pipe. Server-only bodies (the RevenueCat webhook) keep their schema in the module.
 - Ownership and business rules stay in services, which throw Nest HTTP exceptions. Always scope queries by the authenticated user (owner id or group membership).
+- Services trust the body the route's schema parsed and don't validate it again. Only a value that keys a lookup by a secret (reset token, verification code) is checked with `isLookupKey` (`src/common/lookup-key.ts`), since TypeORM drops `undefined`/`null` from `where`.
 - Premium gating: `@RequirePremium()` / `PremiumGuard` on routes, quotas checked inside services.
 - No cron or queues: recurring transactions and budget renewals are generated lazily when the user reads the data. Keep that work idempotent.
 - Notifications are stored as type + JSON params and translated on read (`src/i18n/<lang>/`).

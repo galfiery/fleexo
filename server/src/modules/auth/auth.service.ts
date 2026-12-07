@@ -25,6 +25,7 @@ import { EmailVerificationToken } from './entities/email-verification-token.enti
 import appleSignin from 'apple-signin-auth';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { isDuplicateKeyError } from '../../common/database-errors';
+import { isLookupKey } from '../../common/lookup-key';
 
 const googleClient = new OAuth2Client(
   '776169445798-smdn48h9tvefcvvmjktu7i5ci5v127u5.apps.googleusercontent.com',
@@ -342,16 +343,10 @@ export class AuthService {
     const invalid = () =>
       new UnauthorizedException('Invalid or expired verification token.');
 
-    // TypeORM drops undefined/null from `where`, so without these checks a
-    // missing email would match any pending verification. The route's schema
-    // already rejects one; kept so the service is never one refactor away
-    // from that.
-    const code = typeof token === 'string' ? token.trim() : '';
-    const email =
-      typeof payload?.email === 'string'
-        ? payload.email.trim().toLowerCase()
-        : '';
-    if (!code || !email) throw invalid();
+    // verifyRegistrationSchema trimmed the code and normalized the email;
+    // only their presence is checked again, as they key the lookup.
+    if (!isLookupKey(token) || !isLookupKey(payload?.email)) throw invalid();
+    const { email } = payload;
 
     // The database ignores accents, so it also returns look-alike addresses
     // (exämple.com for example.com): the exact match has to be made here.
@@ -373,10 +368,9 @@ export class AuthService {
         max: MAX_VERIFICATION_ATTEMPTS,
       })
       .execute();
-    if (!attempt.affected || record.token !== code) throw invalid();
+    if (!attempt.affected || record.token !== token) throw invalid();
 
-    // The account gets the email the code was checked against.
-    const result = await this.register({ ...payload, email });
+    const result = await this.register(payload);
 
     await this.emailVerificationRepo.delete({ email });
 
@@ -413,11 +407,8 @@ export class AuthService {
   }
 
   async resetPassword(dto: ResetPasswordInput): Promise<boolean> {
-    // TypeORM drops undefined/null from `where`, so without this check a
-    // missing token would match any unused reset token, of any user. The
-    // route's schema already rejects one; kept so the service is never one
-    // refactor away from that.
-    if (typeof dto?.token !== 'string' || !dto.token.trim()) return false;
+    // Without it, a missing token would match any unused reset token.
+    if (!isLookupKey(dto?.token)) return false;
 
     const resetToken = await this.resetTokenRepo.findOne({
       where: { token: dto.token, used: false },
