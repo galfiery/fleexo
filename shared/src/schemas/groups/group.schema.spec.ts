@@ -85,6 +85,14 @@ describe('createGroupSchema', () => {
       ).toEqual([['usersIds']]);
     }
   });
+
+  it('keeps each id in usersIds once, in the order sent', () => {
+    for (const schema of [createGroupSchema, updateGroupSchema]) {
+      expect(
+        schema.parse({ ...appCreate, usersIds: ['b', 'a', 'b', 'a'] }).usersIds,
+      ).toEqual(['b', 'a']);
+    }
+  });
 });
 
 describe('updateGroupSchema', () => {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { MAX_GROUP_MEMBERS, MAX_TEXT_LENGTH } from '../../constants/limits';
-import { color, icon, rowId } from '../common/fields';
+import { color, icon, rowId, uniqueRowIds } from '../common/fields';
 
 const name = z.string().trim().min(1).max(MAX_TEXT_LENGTH);
 /**
@@ -28,7 +28,7 @@ export const createGroupSchema = z.object({
   icon,
   color,
   currencyId: rowId,
-  usersIds: z.array(rowId).max(MAX_GROUP_MEMBERS).optional(),
+  usersIds: uniqueRowIds(MAX_GROUP_MEMBERS).optional(),
 });
 
 export type CreateGroupInput = z.infer<typeof createGroupSchema>;
@@ -45,7 +45,7 @@ export const updateGroupSchema = z.object({
   icon: icon.optional(),
   color: color.optional(),
   currencyId: rowId,
-  usersIds: z.array(rowId).max(MAX_GROUP_MEMBERS).optional(),
+  usersIds: uniqueRowIds(MAX_GROUP_MEMBERS).optional(),
 });
 
 export type UpdateGroupInput = z.infer<typeof updateGroupSchema>;
