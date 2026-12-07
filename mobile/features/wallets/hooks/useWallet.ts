@@ -1,5 +1,5 @@
 import { useSubscriptionStore } from "@/features/subscription/hooks/useSubscriptionStore";
-import { UpdateWalletRequestDto } from "../dto/update-wallet.dto";
+import type { WalletRequest } from "@fleexo/shared";
 import {
   useCreateWalletMutation,
   useDeleteWalletMutation,
@@ -37,7 +37,7 @@ export function useWallet() {
     isLoading,
     error,
     selectWallet: (id: string) => setSelectedWalletId(id),
-    updateWallet: (id: string, dto: UpdateWalletRequestDto) =>
+    updateWallet: (id: string, dto: WalletRequest) =>
       updateMutation.mutateAsync({ id, dto }),
     createWallet: createMutation.mutateAsync,
     setDefaultWallet: setDefaultMutation.mutateAsync,

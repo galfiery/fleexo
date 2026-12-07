@@ -17,7 +17,7 @@ import { WalletBase } from './dto/wallet.dto';
 import { UsersService } from '../users/users.service';
 import { UserMapper } from '../users/mappers/user.mapper';
 import { User } from '../users/entities/users.entity';
-import { UpdateWalletRequestDto } from './dto/update-wallet.dto';
+import type { WalletInput } from '@fleexo/shared';
 import { ExpenseBase } from '../expenses/dto/expense.dto';
 import { ExpensesService } from '../expenses/expenses.service';
 import { Expense } from '../expenses/entities/expense.entity';
@@ -106,7 +106,7 @@ export class WalletsService {
   async updateWallet(
     userId: string,
     walletId: string,
-    dto: UpdateWalletRequestDto,
+    dto: WalletInput,
   ): Promise<WalletBase> {
     const wallet = await this.walletRepository.findOne({
       where: { id: walletId, ownerId: userId },

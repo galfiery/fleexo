@@ -16,9 +16,11 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "dev": "expo start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "eas-build-post-install": "pnpm --filter @fleexo/shared build"
   },
   "dependencies": {
+    "@fleexo/shared": "workspace:*",
     "@hiraku-ai/react-native-emoji-picker": "1.2.4",
     "@react-native-async-storage/async-storage": "^2.2.0",
     "@react-native-community/datetimepicker": "9.2.1",
@@ -68,6 +70,6 @@
     "eslint": "^9.25.0",
     "eslint-config-expo": "~58.0.4",
     "prettier": "3.10.2",
-    "typescript": "~6.0.3"
+    "typescript": "catalog:"
   }
 }

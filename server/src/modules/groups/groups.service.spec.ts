@@ -618,6 +618,54 @@ describe('GroupsService members by id', () => {
   });
 });
 
+describe('GroupsService.updateGroup fields', () => {
+  function setup() {
+    const ctx = buildService();
+    const qb: any = {};
+    for (const m of ['update', 'set', 'where']) qb[m] = jest.fn(() => qb);
+    qb.execute = jest.fn();
+    ctx.groupsRepo.createQueryBuilder = jest.fn(() => qb);
+    return { ...ctx, qb };
+  }
+
+  it('writes only the editable fields, ignoring id, ownerId and the rest', async () => {
+    const { service, qb } = setup();
+
+    await service.updateGroup('group-1', 'owner-1', {
+      id: 'other-group',
+      ownerId: 'attacker',
+      createdAt: '2000-01-01',
+      name: 'Trip',
+      description: 'Summer',
+      icon: 'plane',
+      color: '#fff',
+      currencyId: 'eur',
+    } as any);
+
+    expect(qb.set).toHaveBeenCalledWith({
+      name: 'Trip',
+      description: 'Summer',
+      icon: 'plane',
+      color: '#fff',
+      currencyId: 'eur',
+    });
+  });
+
+  it('leaves out fields that are not sent and lets description be cleared', async () => {
+    const { service, qb } = setup();
+
+    await service.updateGroup('group-1', 'owner-1', {
+      description: null,
+      currencyId: 'eur',
+    } as any);
+
+    expect(qb.set).toHaveBeenCalledWith({
+      description: null,
+      currencyId: 'eur',
+    });
+  });
+});
+
 describe('GroupsService invites', () => {
   describe('createInvite', () => {
     it('lets a member create an invite', async () => {

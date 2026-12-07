@@ -719,6 +719,15 @@ export default {
       error: "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
     },
   },
+  // Generic field messages for forms checked with a shared schema (see
+  // utils/formErrors.ts); a form can override them per field.
+  validation: {
+    required: "Dieses Feld ist erforderlich",
+    tooShort: "Muss mindestens {{min}} Zeichen lang sein",
+    tooLong: "Darf höchstens {{max}} Zeichen lang sein",
+    outOfRange: "Wert außerhalb des zulässigen Bereichs",
+    invalid: "Ungültiger Wert",
+  },
   notifications: {
     title: "Benachrichtigungen",
     markAllRead: "Alle als gelesen markieren",

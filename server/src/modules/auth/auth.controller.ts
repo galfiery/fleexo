@@ -1,23 +1,35 @@
 import {
   Controller,
   Post,
-  Body,
   Delete,
   UseGuards,
   Put,
-  BadRequestException,
   GoneException,
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { LoginResponseDto } from './dto/auth.dto';
 import {
-  ChangePasswordDto,
-  ForgotPasswordDto,
-  LoginRequestDto,
-  LoginResponseDto,
-  RegisterRequestDto,
-  ResetPasswordDto,
-} from './dto/auth.dto';
+  appleLoginSchema,
+  changePasswordSchema,
+  forgotPasswordSchema,
+  googleLoginSchema,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema,
+  verifyRegistrationSchema,
+} from '@fleexo/shared';
+import type {
+  AppleLoginInput,
+  ChangePasswordInput,
+  ForgotPasswordInput,
+  GoogleLoginInput,
+  LoginInput,
+  RegisterInput,
+  ResetPasswordInput,
+  VerifyRegistrationInput,
+} from '@fleexo/shared';
+import { ZodBody } from '../../common/zod-body.decorator';
 import { User } from '../users/entities/users.entity';
 import { Throttle, hours, minutes } from '@nestjs/throttler';
 import { AuthThrottlerGuard, byEmail } from './auth-throttling';
@@ -40,40 +52,39 @@ export class AuthController {
     ip: { limit: 20, ttl: hours(1) },
     account: { limit: 5, ttl: hours(1), getTracker: byEmail },
   })
-  async sendVerification(@Body() payload: RegisterRequestDto) {
-    return this.authService.sendVerificationEmail(payload);
+  async sendVerification(@ZodBody(registerSchema) body: RegisterInput) {
+    return this.authService.sendVerificationEmail(body);
   }
 
   @Post('register/verify')
   @Throttle({ ip: { limit: 30, ttl: minutes(15) } })
   async verifyAndRegister(
-    @Body('token') token: string,
-    @Body() payload: RegisterRequestDto,
+    @ZodBody(verifyRegistrationSchema) body: VerifyRegistrationInput,
   ) {
-    return this.authService.verifyEmailAndRegister(token, payload);
+    const { token, ...form } = body;
+    return this.authService.verifyEmailAndRegister(token, form);
   }
 
   @Post('login')
   @Throttle({ ip: { limit: 50, ttl: minutes(15) } })
-  async login(@Body() body: LoginRequestDto): Promise<LoginResponseDto> {
+  async login(
+    @ZodBody(loginSchema) body: LoginInput,
+  ): Promise<LoginResponseDto> {
     return this.authService.login(body.email, body.password);
   }
 
   @Post('google')
-  async googleLogin(@Body('idToken') idToken: string) {
-    if (!idToken) throw new BadRequestException('idToken is required.');
-    return this.authService.googleLogin(idToken);
+  async googleLogin(@ZodBody(googleLoginSchema) body: GoogleLoginInput) {
+    return this.authService.googleLogin(body.idToken);
   }
 
   @Post('apple')
-  async appleLogin(
-    @Body('identityToken') identityToken: string,
-    @Body('firstName') firstName?: string,
-    @Body('lastName') lastName?: string,
-  ) {
-    if (!identityToken)
-      throw new BadRequestException('identityToken is required.');
-    return this.authService.appleLogin(identityToken, firstName, lastName);
+  async appleLogin(@ZodBody(appleLoginSchema) body: AppleLoginInput) {
+    return this.authService.appleLogin(
+      body.identityToken,
+      body.firstName,
+      body.lastName,
+    );
   }
 
   @Post('forgot-password')
@@ -81,13 +92,17 @@ export class AuthController {
     ip: { limit: 20, ttl: hours(1) },
     account: { limit: 5, ttl: hours(1), getTracker: byEmail },
   })
-  async forgotPassword(@Body() body: ForgotPasswordDto): Promise<boolean> {
+  async forgotPassword(
+    @ZodBody(forgotPasswordSchema) body: ForgotPasswordInput,
+  ): Promise<boolean> {
     return this.authService.forgotPassword(body.email);
   }
 
   @Post('reset-password')
   @Throttle({ ip: { limit: 20, ttl: minutes(15) } })
-  async resetPassword(@Body() body: ResetPasswordDto): Promise<boolean> {
+  async resetPassword(
+    @ZodBody(resetPasswordSchema) body: ResetPasswordInput,
+  ): Promise<boolean> {
     return this.authService.resetPassword(body);
   }
 
@@ -96,7 +111,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   async changePassword(
     @CurrentUser() user: User,
-    @Body() body: ChangePasswordDto,
+    @ZodBody(changePasswordSchema) body: ChangePasswordInput,
   ): Promise<boolean> {
     return await this.authService.changePassword(user, body);
   }

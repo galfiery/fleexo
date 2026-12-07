@@ -1,7 +1,6 @@
 import { ExpenseBase } from "@/features/expenses/dto/expenses.dto";
 import { api } from "@/services/api";
-import { CreateWalletRequestDto } from "../dto/create-wallet.dto";
-import { UpdateWalletRequestDto } from "../dto/update-wallet.dto";
+import type { WalletRequest } from "@fleexo/shared";
 import { WalletBase } from "../dto/wallet.dto";
 
 class WalletsService {
@@ -15,15 +14,12 @@ class WalletsService {
     return response.data;
   }
 
-  async createWallet(dto: CreateWalletRequestDto): Promise<WalletBase> {
+  async createWallet(dto: WalletRequest): Promise<WalletBase> {
     const response = await api.post("/wallets", dto);
     return response.data;
   }
 
-  async updateWallet(
-    id: string,
-    dto: UpdateWalletRequestDto,
-  ): Promise<WalletBase> {
+  async updateWallet(id: string, dto: WalletRequest): Promise<WalletBase> {
     const response = await api.patch(`/wallets/${id}`, dto);
     return response.data;
   }

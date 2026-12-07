@@ -13,10 +13,16 @@ import { useTheme } from "@/features/theme/useTheme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { parseDecimalAmount, formatAmountForEdit } from "@/utils/amount";
 import { parseDateOnly, toDateOnly } from "@/utils/date";
+import { useSchemaValid } from "@/hooks/useSchemaValid";
 import CategorySelector from "./CategorySelector";
 import { useExpenseCategories } from "../hooks/useExpenseCategories";
 import { useUpdateRecurringTransaction } from "../hooks/useUpdateRecurringTransaction";
 import { RecurringTransactionBase } from "../dto/recurring-transaction.dto";
+import {
+  MAX_TEXT_LENGTH,
+  updateRecurringTransactionSchema,
+  type UpdateRecurringTransactionRequest,
+} from "@fleexo/shared";
 
 interface RecurringTransactionEditFormProps {
   item: RecurringTransactionBase;
@@ -26,7 +32,7 @@ interface RecurringTransactionEditFormProps {
 /**
  * The edit half of ManageRecurringModal — only fields legitimately safe to
  * change on an *existing* series (description, amount, category, next
- * occurrence date; see UpdateRecurringTransactionRequestDto for the exact
+ * occurrence date; see UpdateRecurringTransactionRequest (@fleexo/shared) for the exact
  * whitelist the backend accepts). Saving here only ever affects
  * occurrences generated from now on — every expense/income this series
  * already produced is a separate row and is never touched by this update
@@ -54,19 +60,17 @@ export function RecurringTransactionEditForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const isValid = parseDecimalAmount(amount) > 0 && categoryId.trim() !== "";
+  const dto: UpdateRecurringTransactionRequest = {
+    description,
+    amount: parseDecimalAmount(amount),
+    categoryId,
+    date: toDateOnly(date),
+  };
+  const isValid = useSchemaValid(updateRecurringTransactionSchema, dto);
 
   const handleSave = async () => {
     try {
-      await updateRecurringTransaction({
-        id: item.id,
-        dto: {
-          description,
-          amount: parseDecimalAmount(amount),
-          categoryId,
-          date: toDateOnly(date),
-        },
-      });
+      await updateRecurringTransaction({ id: item.id, dto });
       onDone();
     } catch (err) {
       console.error(err);
@@ -112,6 +116,7 @@ export function RecurringTransactionEditForm({
           icon={<FileText size={20} color={colors.primaryMuted} />}
           placeholder={t("forms.expense.description")}
           value={description}
+          maxLength={MAX_TEXT_LENGTH}
           onChangeText={setDescription}
         />
       </View>

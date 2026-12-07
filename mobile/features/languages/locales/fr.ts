@@ -726,6 +726,15 @@ export default {
       error: "Une erreur est survenue. Veuillez réessayer.",
     },
   },
+  // Generic field messages for forms checked with a shared schema (see
+  // utils/formErrors.ts); a form can override them per field.
+  validation: {
+    required: "Ce champ est obligatoire",
+    tooShort: "Doit contenir au moins {{min}} caractères",
+    tooLong: "Peut contenir au maximum {{max}} caractères",
+    outOfRange: "Valeur hors de la plage autorisée",
+    invalid: "Valeur non valide",
+  },
   notifications: {
     title: "Notifications",
     markAllRead: "Tout marquer comme lu",

@@ -1,4 +1,4 @@
-import { CreateExpenseGroupRequestDto } from "@/features/expenses/dto/create-expense-group.dto";
+import type { CreateGroupExpenseRequest } from "@fleexo/shared";
 import { useInvalidatingMutation } from "@/hooks/useInvalidatingMutation";
 import { staleAfter } from "@/services/queryKeys";
 import GroupsService from "../../groups/services/groups.service";
@@ -10,14 +10,14 @@ export function useCreateExpenseGroup() {
       dto,
     }: {
       groupId: string;
-      dto: CreateExpenseGroupRequestDto;
+      dto: CreateGroupExpenseRequest;
     }) => GroupsService.createExpenseGroup(groupId, dto),
     invalidateKeys: ({ groupId }) => staleAfter.groupExpense(groupId),
   });
 
   const createExpenseGroup = async (
     groupId: string,
-    dto: CreateExpenseGroupRequestDto,
+    dto: CreateGroupExpenseRequest,
   ) => {
     return await mutateAsync({ groupId, dto });
   };

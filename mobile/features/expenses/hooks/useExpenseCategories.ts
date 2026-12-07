@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { CreateExpenseCategoryRequestDto } from "../dto/create-expense-category.dto";
+import type { CreateExpenseCategoryRequest } from "@fleexo/shared";
 import { ExpenseCategoryBase } from "../dto/expense-category.dto";
-import { UpdateExpenseCategoryRequestDto } from "../dto/update-expense-category.dto";
 import ExpenseCategoriesService from "../services/expense-categories.service";
 
 type LoadExpenseCategoriesParams = {
@@ -33,7 +32,7 @@ export function useExpenseCategories() {
   };
 
   const createExpenseCategory = async (
-    payload: CreateExpenseCategoryRequestDto,
+    payload: CreateExpenseCategoryRequest,
   ) => {
     try {
       setLoading(true);
@@ -51,36 +50,11 @@ export function useExpenseCategories() {
     }
   };
 
-  const updateExpenseCategory = async (
-    id: string,
-    payload: UpdateExpenseCategoryRequestDto,
-  ) => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const updatedCategory =
-        await ExpenseCategoriesService.updateExpenseCategory(id, payload);
-      setExpenseCategories((prev) =>
-        prev.map((cat) => (cat.id === id ? updatedCategory : cat)),
-      );
-      return updatedCategory;
-    } catch (err: any) {
-      setError(
-        err?.message ?? "Errore durante l'aggiornamento della categoria",
-      );
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return {
     expenseCategories,
     loading,
     error,
     reload: loadExpenseCategories,
     createExpenseCategory,
-    updateExpenseCategory,
   };
 }

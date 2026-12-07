@@ -1,10 +1,16 @@
 import { api } from "@/services/api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import {
-  ChangePasswordDto,
-  LoginResponseDto,
-  RegisterRequestDto,
-} from "../dto/auth.dto";
+import type {
+  AppleLoginRequest,
+  ChangePasswordRequest,
+  ForgotPasswordRequest,
+  GoogleLoginRequest,
+  LoginRequest,
+  RegisterRequest,
+  ResetPasswordRequest,
+  VerifyRegistrationRequest,
+} from "@fleexo/shared";
+import { LoginResponseDto } from "../dto/auth.dto";
 import { UserDetail } from "../dto/user.dto";
 
 const TOKEN_KEY = "token";
@@ -15,28 +21,22 @@ class AuthService {
     const { data } = await api.post<LoginResponseDto>("/auth/login", {
       email,
       password,
-    });
+    } satisfies LoginRequest);
     return data;
   }
 
-  async register(payload: RegisterRequestDto): Promise<LoginResponseDto> {
-    const { data } = await api.post<LoginResponseDto>(
-      "/auth/register",
-      payload,
-    );
-    return data;
-  }
-
-  async changePassword(data: ChangePasswordDto): Promise<boolean> {
+  async changePassword(data: ChangePasswordRequest): Promise<boolean> {
     const response = await api.put<boolean>("/auth/change-password", data);
     return response.data;
   }
 
   async forgotPassword(email: string): Promise<void> {
-    await api.post("/auth/forgot-password", { email });
+    await api.post("/auth/forgot-password", {
+      email,
+    } satisfies ForgotPasswordRequest);
   }
 
-  async sendVerificationEmail(payload: RegisterRequestDto): Promise<boolean> {
+  async sendVerificationEmail(payload: RegisterRequest): Promise<boolean> {
     const { data } = await api.post<boolean>(
       "/auth/register/send-verification",
       payload,
@@ -46,19 +46,16 @@ class AuthService {
 
   async verifyEmailAndRegister(
     token: string,
-    payload: RegisterRequestDto,
+    payload: RegisterRequest,
   ): Promise<LoginResponseDto> {
     const { data } = await api.post<LoginResponseDto>("/auth/register/verify", {
       ...payload,
       token,
-    });
+    } satisfies VerifyRegistrationRequest);
     return data;
   }
 
-  async resetPassword(data: {
-    token: string;
-    newPassword: string;
-  }): Promise<boolean> {
+  async resetPassword(data: ResetPasswordRequest): Promise<boolean> {
     const response = await api.post<boolean>("/auth/reset-password", data);
     return response.data;
   }
@@ -66,7 +63,7 @@ class AuthService {
   async googleLogin(idToken: string): Promise<LoginResponseDto> {
     const { data } = await api.post<LoginResponseDto>("/auth/google", {
       idToken,
-    });
+    } satisfies GoogleLoginRequest);
     return data;
   }
 
@@ -79,7 +76,7 @@ class AuthService {
       identityToken,
       firstName,
       lastName,
-    });
+    } satisfies AppleLoginRequest);
     return data;
   }
 

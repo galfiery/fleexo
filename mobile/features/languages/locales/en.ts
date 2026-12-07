@@ -717,6 +717,15 @@ export default {
       error: "Something went wrong. Please try again.",
     },
   },
+  // Generic field messages for forms checked with a shared schema (see
+  // utils/formErrors.ts); a form can override them per field.
+  validation: {
+    required: "This field is required",
+    tooShort: "Must be at least {{min}} characters",
+    tooLong: "Must be at most {{max}} characters",
+    outOfRange: "Value out of range",
+    invalid: "Invalid value",
+  },
   notifications: {
     title: "Notifications",
     markAllRead: "Mark all as read",

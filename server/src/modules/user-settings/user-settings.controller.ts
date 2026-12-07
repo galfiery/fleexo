@@ -1,8 +1,11 @@
-import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
+import { Controller, Get, Patch, UseGuards } from '@nestjs/common';
 import { User } from 'src/modules/users/entities/users.entity';
 import { UserSettingsService } from './user-settings.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { UpdateUserSettingsDto, UserSettings } from './dto/user-settings.dto';
+import { UserSettings } from './dto/user-settings.dto';
+import { updateUserSettingsSchema } from '@fleexo/shared';
+import type { UpdateUserSettingsInput } from '@fleexo/shared';
+import { ZodBody } from '../../common/zod-body.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { UserDetail } from '../users/dto/user.dto';
 
@@ -19,7 +22,7 @@ export class UserSettingsController {
   @Patch()
   async update(
     @CurrentUser() user: User,
-    @Body() payload: UpdateUserSettingsDto,
+    @ZodBody(updateUserSettingsSchema) payload: UpdateUserSettingsInput,
   ): Promise<UserDetail> {
     return this.userSettingsService.updateUserSettingsByUserId(
       user.id,

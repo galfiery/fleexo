@@ -17,8 +17,18 @@ const AUTH_ENDPOINTS = [
   "/auth/apple",
 ];
 
+// Expo CLI loads it from the .env file of the current mode: .env.local while
+// developing, .env.production for EAS and other production builds.
+const API_URL = process.env.EXPO_PUBLIC_API_URL;
+
+if (!API_URL) {
+  throw new Error(
+    "EXPO_PUBLIC_API_URL is not set. Add it to mobile/.env.local (see .env.example).",
+  );
+}
+
 export const api = axios.create({
-  baseURL: "https://fleexo-prod.onrender.com",
+  baseURL: API_URL,
 });
 
 interface ApiAuthHandlers {

@@ -1,15 +1,19 @@
 import { UserBase } from "@/features/auth/dto/user.dto";
-import { CreateExpenseGroupRequestDto } from "@/features/expenses/dto/create-expense-group.dto";
+import type {
+  AcceptGroupInviteRequest,
+  CreateGroupExpenseRequest,
+  CreateGroupRequest,
+  UpdateGroupExpenseRequest,
+  UpdateGroupRequest,
+} from "@fleexo/shared";
 import { ExpenseGroupDetail } from "@/features/expenses/dto/expenses.dto";
-import { UpdateExpenseGroupRequestDto } from "@/features/expenses/dto/update-expense-group.dto";
 import { api } from "@/services/api";
-import { CreateGroupRequestDto } from "../dto/create-group.dto";
 import { GroupInvite } from "../dto/group-invite.dto";
 import { GroupOverview } from "../dto/group-overview.dto";
 import { GroupBase, GroupDetail } from "../dto/group.dto";
 
 class GroupsService {
-  async createGroup(dto: CreateGroupRequestDto) {
+  async createGroup(dto: CreateGroupRequest) {
     return api.post("/groups", dto);
   }
 
@@ -38,7 +42,9 @@ class GroupsService {
    * the URL, so it stays out of server and proxy logs.
    */
   async acceptInvite(token: string): Promise<{ id: string }> {
-    const response = await api.post("/groups/invites/accept", { token });
+    const response = await api.post("/groups/invites/accept", {
+      token,
+    } satisfies AcceptGroupInviteRequest);
     return response.data;
   }
 
@@ -47,7 +53,7 @@ class GroupsService {
     return response.data;
   }
 
-  async updateGroup(id: string, dto: CreateGroupRequestDto): Promise<string> {
+  async updateGroup(id: string, dto: UpdateGroupRequest): Promise<string> {
     return api.patch(`/groups/${id}`, dto);
   }
 
@@ -66,11 +72,11 @@ class GroupsService {
     return response.data;
   }
 
-  async createExpenseGroup(id: string, dto: CreateExpenseGroupRequestDto) {
+  async createExpenseGroup(id: string, dto: CreateGroupExpenseRequest) {
     return api.post(`/groups/${id}/expenses`, dto);
   }
 
-  async updateExpenseGroup(id: string, dto: UpdateExpenseGroupRequestDto) {
+  async updateExpenseGroup(id: string, dto: UpdateGroupExpenseRequest) {
     return api.patch(`/groups/${id}/expenses`, dto);
   }
 

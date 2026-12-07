@@ -25,10 +25,18 @@ import { useUpdateExpenseGroup } from "@/features/group-detail/hooks/useUpdateEx
 import { useDeleteExpenseGroup } from "@/features/group-detail/hooks/useDeleteExpenseGroup";
 import { useGroups } from "@/features/groups/hooks/useGroups";
 import { useTheme } from "@/features/theme/useTheme";
+import { useSchemaValid } from "@/hooks/useSchemaValid";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CreateExpenseGroupRequestDto } from "../dto/create-expense-group.dto";
+import {
+  createGroupExpenseSchema,
+  MAX_TEXT_LENGTH,
+  updateGroupExpenseSchema,
+} from "@fleexo/shared";
+import type {
+  CreateGroupExpenseRequest,
+  UpdateGroupExpenseRequest,
+} from "@fleexo/shared";
 import { ExpenseGroupDetail } from "../dto/expenses.dto";
-import { UpdateExpenseGroupRequestDto } from "../dto/update-expense-group.dto";
 import { useExpenseCategories } from "../hooks/useExpenseCategories";
 
 interface ExpenseGroupFormProps {
@@ -79,17 +87,6 @@ export default function ExpenseGroupForm({
     initialData?.owner?.id ?? loggedUser?.id ?? "",
   );
 
-  const isFormValid = useMemo(() => {
-    const numericAmount = parseDecimalAmount(amount);
-    return (
-      numericAmount > 0 &&
-      Boolean(categoryId) &&
-      Boolean(date) &&
-      Boolean(paidBy) &&
-      selectedMembers.length > 0
-    );
-  }, [amount, categoryId, date, paidBy, selectedMembers.length]);
-
   useEffect(() => {
     reloadExpenseCategories({
       walletId: undefined,
@@ -107,53 +104,41 @@ export default function ExpenseGroupForm({
     });
   }, []);
 
-  const buildPayload = useCallback(() => {
-    const numericAmount = parseDecimalAmount(amount);
-    const basePayload: CreateExpenseGroupRequestDto = {
-      amount: numericAmount,
+  // What Save sends when creating; an edit sends the same fields plus the
+  // expense id.
+  const createBody = useMemo(
+    (): CreateGroupExpenseRequest => ({
+      amount: parseDecimalAmount(amount),
       categoryId,
       description: description || "",
       date: toDateOnly(date),
       ownerId: paidBy,
       splitByUsersIds: selectedMembers,
-      currencyId: selectedGroup?.currency?.id || loggedUser?.currency?.id || "",
-    };
+    }),
+    [amount, categoryId, description, date, paidBy, selectedMembers],
+  );
 
-    if (mode === "edit" && initialData) {
-      return {
-        ...basePayload,
-        id: initialData.id,
-      } as UpdateExpenseGroupRequestDto;
-    }
+  const editedId = mode === "edit" ? initialData?.id : undefined;
+  const updateBody = useMemo(
+    (): UpdateGroupExpenseRequest | undefined =>
+      editedId ? { ...createBody, id: editedId } : undefined,
+    [createBody, editedId],
+  );
 
-    return basePayload;
-  }, [
-    amount,
-    categoryId,
-    description,
-    date,
-    paidBy,
-    selectedMembers,
-    mode,
-    initialData,
-    selectedGroup?.currency?.id,
-    loggedUser?.currency?.id,
-  ]);
+  // Same rules as the server: amount, category, payer and at least one
+  // member to split with.
+  const isFormValid = useSchemaValid(
+    updateBody ? updateGroupExpenseSchema : createGroupExpenseSchema,
+    updateBody ?? createBody,
+  );
 
   const handleSave = useCallback(async () => {
     if (!selectedGroup || !isFormValid) return;
     try {
-      const payload = buildPayload();
-      if (mode === "edit" && initialData) {
-        await updateExpenseGroup(
-          initialData.id,
-          payload as UpdateExpenseGroupRequestDto,
-        );
+      if (updateBody) {
+        await updateExpenseGroup(updateBody.id, updateBody);
       } else {
-        await createExpenseGroup(
-          selectedGroup.id,
-          payload as CreateExpenseGroupRequestDto,
-        );
+        await createExpenseGroup(selectedGroup.id, createBody);
       }
       onSave();
     } catch (err) {
@@ -162,9 +147,8 @@ export default function ExpenseGroupForm({
   }, [
     selectedGroup,
     isFormValid,
-    buildPayload,
-    mode,
-    initialData,
+    updateBody,
+    createBody,
     createExpenseGroup,
     updateExpenseGroup,
     onSave,
@@ -241,6 +225,7 @@ export default function ExpenseGroupForm({
           icon={<FileText size={20} color={colors.primaryMuted} />}
           placeholder={t("forms.expense.description")}
           value={description}
+          maxLength={MAX_TEXT_LENGTH}
           onChangeText={setDescription}
         />
       </View>

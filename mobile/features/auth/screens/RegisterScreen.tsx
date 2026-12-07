@@ -12,17 +12,38 @@ import AuthLinkRow from "../components/AuthLinkRow";
 import AuthScreenShell from "../components/AuthScreenShell";
 import GLOW_BLOBS from "../constants/glowBlobs";
 import { useSendVerificationEmail } from "../hooks/useRegister";
-import { isValidEmail, validatePasswordPair } from "../utils/authValidation";
+import { checkForm, MAX_NAME_LENGTH, registerSchema } from "@fleexo/shared";
+import { formErrors } from "@/utils/formErrors";
+import { confirmPasswordError } from "../utils/authValidation";
 
-const PASSWORD_MESSAGES = {
-  required: "pages.register.passwordRequired",
-  tooShort: "pages.register.passwordTooShort",
-} as const;
+const FIELD_MESSAGES = {
+  firstName: { required: "pages.register.firstNameRequired" },
+  lastName: { required: "pages.register.lastNameRequired" },
+  email: {
+    required: "pages.register.emailRequired",
+    invalid: "pages.register.emailInvalid",
+  },
+  password: {
+    required: "pages.register.passwordRequired",
+    tooShort: "pages.register.passwordTooShort",
+  },
+};
 
 const CONFIRM_MESSAGES = {
   required: "pages.register.confirmPasswordRequired",
   mismatch: "pages.register.passwordMismatch",
 } as const;
+
+const EMPTY_FORM = {
+  firstName: "",
+  lastName: "",
+  email: "",
+  password: "",
+  confirmPassword: "",
+};
+
+type RegisterField = keyof typeof EMPTY_FORM;
+type RegisterErrors = Partial<Record<RegisterField, string>>;
 
 export default function RegisterScreen() {
   const { t } = useTranslation();
@@ -31,53 +52,26 @@ export default function RegisterScreen() {
   const insets = useSafeAreaInsets();
   const { sendVerificationEmail, isLoading } = useSendVerificationEmail();
 
-  const [formData, setFormData] = useState({
-    firstName: "",
-    lastName: "",
-    email: "",
-    password: "",
-    confirmPassword: "",
-  });
-
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formData, setFormData] = useState(EMPTY_FORM);
+  const [errors, setErrors] = useState<RegisterErrors>({});
 
   const scrollViewRef = useRef<ScrollViewInstance>(null);
 
-  const updateField = (field: string, value: string) => {
+  const updateField = (field: RegisterField, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: "" }));
   };
 
-  const validateForm = () => {
-    const newErrors: Record<string, string> = {};
-    if (!formData.firstName.trim())
-      newErrors.firstName = t("pages.register.firstNameRequired");
-    if (!formData.lastName.trim())
-      newErrors.lastName = t("pages.register.lastNameRequired");
-    if (!formData.email.trim())
-      newErrors.email = t("pages.register.emailRequired");
-    else if (!isValidEmail(formData.email))
-      newErrors.email = t("pages.register.emailInvalid");
-
-    const pw = validatePasswordPair(
-      formData.password,
-      formData.confirmPassword,
-    );
-    if (pw.password) newErrors.password = t(PASSWORD_MESSAGES[pw.password]);
-    if (pw.confirm) newErrors.confirmPassword = t(CONFIRM_MESSAGES[pw.confirm]);
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
   const handleRegister = () => {
-    if (!validateForm()) return;
-    sendVerificationEmail({
-      firstName: formData.firstName,
-      lastName: formData.lastName,
-      email: formData.email,
-      password: formData.password,
-    });
+    const { confirmPassword, ...form } = formData;
+    const { data, issues } = checkForm(registerSchema, form);
+    const newErrors: RegisterErrors = formErrors(issues, t, FIELD_MESSAGES);
+    const confirm = confirmPasswordError(form.password, confirmPassword);
+    if (confirm) newErrors.confirmPassword = t(CONFIRM_MESSAGES[confirm]);
+    setErrors(newErrors);
+
+    // Sent as the server will store it: names and email trimmed.
+    if (data && !confirm) sendVerificationEmail(data);
   };
 
   return (
@@ -94,6 +88,7 @@ export default function RegisterScreen() {
         <AuthInput
           label={t("pages.register.name")}
           value={formData.firstName}
+          maxLength={MAX_NAME_LENGTH}
           onChangeText={(text) => updateField("firstName", text)}
           autoCapitalize="none"
           autoCorrect={false}
@@ -104,6 +99,7 @@ export default function RegisterScreen() {
         <AuthInput
           label={t("pages.register.surname")}
           value={formData.lastName}
+          maxLength={MAX_NAME_LENGTH}
           onChangeText={(text) => updateField("lastName", text)}
           autoCapitalize="none"
           autoCorrect={false}

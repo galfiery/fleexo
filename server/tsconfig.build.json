@@ -1,4 +1,12 @@
 {
   "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // TypeScript 6 defaults rootDir to this folder: without it the build
+    // would land in dist/src/ instead of dist/, where `nest start` looks.
+    "rootDir": "./src",
+    // Kept inside dist/ so that `nest build`, which deletes dist/ first, also
+    // drops it: left outside, tsc would see nothing to emit into the empty dist/.
+    "tsBuildInfoFile": "./dist/tsconfig.build.tsbuildinfo"
+  },
   "exclude": ["node_modules", "test", "dist", "prisma.config.ts", "**/*spec.ts", "src/testing"]
 }

@@ -18,7 +18,7 @@ export class GroupDetail {
   id: string;
   name: string;
   owner: UserBase;
-  description?: string;
+  description: string | null;
   currency: CurrencyBase;
   icon: string;
   color: string;

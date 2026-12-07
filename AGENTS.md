@@ -6,7 +6,7 @@ pnpm workspace + Turborepo monorepo (Node 24, see `.node-version`):
 
 - `mobile/` (`@fleexo/mobile`): Expo + React Native, Expo Router, TanStack Query, Zustand, i18next
 - `server/` (`@fleexo/server`): NestJS REST API, MySQL, TypeORM at runtime, Prisma for migrations
-- `shared/` (`@fleexo/shared`): code shared by app and server (currently empty)
+- `shared/` (`@fleexo/shared`): code shared by app and server (input schemas, constants), compiled to `dist/` before the other packages
 - `links/`: static public pages (invites, legal) deployed to GitHub Pages
 - `docs/`: architecture docs. Read the relevant one before non-trivial changes:
   - @docs/README.md (index): `overview.md`, `server.md`, `data-model.md`, `mobile.md`, `flows.md` in `docs/architecture/`
@@ -19,6 +19,9 @@ Run from the root unless noted. Use `pnpm`, never npm or yarn.
 pnpm install
 pnpm dev                                   # all packages
 pnpm typecheck && pnpm lint && pnpm test && pnpm build   # same checks as CI
+pnpm turbo run dev --filter "@fleexo/server..."  # server + shared in watch mode
+
+pnpm --filter @fleexo/shared build         # needed before running server or mobile scripts alone
 
 pnpm --filter @fleexo/server dev           # API on :3000, NODE_ENV=local
 pnpm --filter @fleexo/server test          # Jest unit tests (*.spec.ts in src/)
@@ -34,7 +37,9 @@ Prefer running a single test file (`pnpm --filter @fleexo/server test -- <path>`
 ## Server conventions
 
 - One folder per domain in `server/src/modules/<feature>/`: `*.module.ts`, thin `*.controller.ts`, logic in `*.service.ts`, plus `entities/`, `dto/`, `mappers/`, `guards/`.
-- No global `ValidationPipe`: services validate input and ownership explicitly and throw Nest HTTP exceptions. Always scope queries by the authenticated user (owner id or group membership).
+- Request bodies: validate the shape per route with `@ZodBody(schema)` (`src/common/zod-body.decorator.ts`, which applies `ZodValidationPipe`), using a Zod schema from `@fleexo/shared` (`shared/src/schemas/<domain>/`) and its inferred type as the DTO. Change the schema together with the controller and the app form that use it. No global pipe. Server-only bodies (the RevenueCat webhook) keep their schema in the module.
+- Ownership and business rules stay in services, which throw Nest HTTP exceptions. Always scope queries by the authenticated user (owner id or group membership).
+- Services trust the body the route's schema parsed and don't validate it again. Only a value that keys a lookup by a secret (reset token, verification code) is checked with `isLookupKey` (`src/common/lookup-key.ts`), since TypeORM drops `undefined`/`null` from `where`.
 - Premium gating: `@RequirePremium()` / `PremiumGuard` on routes, quotas checked inside services.
 - No cron or queues: recurring transactions and budget renewals are generated lazily when the user reads the data. Keep that work idempotent.
 - Notifications are stored as type + JSON params and translated on read (`src/i18n/<lang>/`).
@@ -50,9 +55,10 @@ Prefer running a single test file (`pnpm --filter @fleexo/server test -- <path>`
 ## Mobile conventions
 
 - Route files in `mobile/app/` stay thin: import and render a screen from `features/<feature>/screens/`.
-- Feature folders hold `screens/`, `components/`, `hooks/` (query hooks `useXxx`, stores `useXxxStore`), `services/` (API calls), `dto/`.
+- Feature folders hold `screens/`, `components/`, `hooks/` (query hooks `useXxx`, stores `useXxxStore`), `services/` (API calls), `dto/` (response shapes). Type request bodies with the `XxxRequest` types from `@fleexo/shared`, not local DTOs.
 - All HTTP goes through the shared Axios client in `services/api.ts`; errors become `AppError` (`errors/`).
 - Query keys live only in `services/queryKeys.ts` (hierarchical). Use `hooks/useInvalidatingMutation.ts` for mutations.
+- Validate forms with the shared schema of the request they send: `checkForm` + `utils/formErrors.ts` for field messages, `useSchemaValid(schema, body)` (`hooks/useSchemaValid.ts`) to enable Save. Don't rewrite the rules in the app.
 - Every user-facing string goes through i18next; update all locales in `features/languages/locales/` (`en`, `it`, `es`, `fr`, `de`).
 - Use theme tokens from `features/theme/` (`useTheme`), never hard-coded colors.
 - Path alias `@/` maps to `mobile/`. Only `EXPO_PUBLIC_*` env vars reach the bundle.

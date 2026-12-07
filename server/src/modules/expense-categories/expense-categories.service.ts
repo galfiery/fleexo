@@ -6,11 +6,11 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { ExpenseCategory } from './entities/expense-category.entity';
-import {
-  ExpenseCategoryBase,
-  SyncExpenseCategoryItemDto,
-} from './dto/expense-category.dto';
-import { CreateExpenseCategoryRequestDto } from './dto/create-expense-category.dto';
+import { ExpenseCategoryBase } from './dto/expense-category.dto';
+import type {
+  CreateExpenseCategoryInput,
+  SyncExpenseCategoryItem,
+} from '@fleexo/shared';
 import { v4 as uuidv4 } from 'uuid';
 import { User } from '../users/entities/users.entity';
 import { Expense } from '../expenses/entities/expense.entity';
@@ -202,7 +202,7 @@ export class ExpenseCategoriesService {
 
   async syncCategories(
     owner: User,
-    incoming: SyncExpenseCategoryItemDto[],
+    incoming: SyncExpenseCategoryItem[],
   ): Promise<void> {
     const existing = await this.categoryRepo.find({
       where: { ownerId: owner.id },
@@ -211,7 +211,7 @@ export class ExpenseCategoriesService {
     const existingIds = new Set(existing.map((e) => e.id));
     // The app gives a category it has not synced yet a temporary `new_` id;
     // any other id the owner doesn't have is new as well.
-    const isNewItem = (item: SyncExpenseCategoryItemDto) =>
+    const isNewItem = (item: SyncExpenseCategoryItem) =>
       item.id?.startsWith('new_') || !existingIds.has(item.id);
 
     // Reject the whole batch up front if it tries to delete a category
@@ -366,7 +366,7 @@ export class ExpenseCategoriesService {
             color: item.color,
             isIncome: item.isIncome ?? false,
             ownerId: owner.id,
-            walletId: item.walletId,
+            walletId: item.walletId ?? undefined,
             createdAt: new Date(),
             updatedAt: new Date(),
           }),
@@ -377,7 +377,7 @@ export class ExpenseCategoriesService {
 
   async createCategory(
     userId: string,
-    dto: CreateExpenseCategoryRequestDto,
+    dto: CreateExpenseCategoryInput,
   ): Promise<ExpenseCategoryBase> {
     await this.assertCanCreateCategory(userId, !!dto.isIncome);
     // Same rule as syncCategories: the wallet, when given, must be the
@@ -392,7 +392,7 @@ export class ExpenseCategoriesService {
       description: dto.description,
       isIncome: dto.isIncome,
       ownerId: userId,
-      walletId: dto.walletId,
+      walletId: dto.walletId ?? undefined,
       icon: dto.icon,
       color: dto.color,
       createdAt: new Date(),

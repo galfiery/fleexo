@@ -13,10 +13,9 @@ import { WebhookAuthGuard } from '../auth/guards/webhook-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../users/entities/users.entity';
 import { SubscriptionsService } from './subscriptions.service';
-import type {
-  RevenueCatWebhookPayload,
-  SubscriptionDetail,
-} from './dto/subscription.dto';
+import type { SubscriptionDetail } from './dto/subscription.dto';
+import { revenueCatWebhookSchema } from './dto/revenuecat-webhook.schema';
+import { toValidationErrors } from '../../common/zod-validation.pipe';
 import { SubscriptionPlan } from './dto/subscription.dto';
 
 @Controller('subscriptions')
@@ -66,15 +65,26 @@ export class SubscriptionsController {
    * RevenueCat webhook. Configure this URL in the RevenueCat dashboard
    * (Project settings -> Integrations -> Webhooks) with the same
    * Authorization header value as REVENUECAT_WEBHOOK_TOKEN.
+   *
+   * Always answers 200 to an authenticated delivery, even one that doesn't
+   * match revenueCatWebhookSchema: a 400 would only make RevenueCat resend
+   * the same body until it gives up, and the event would be lost. Such a
+   * delivery is recorded in the ledger instead (see recordInvalidWebhook).
    */
   @Post('webhook/revenuecat')
   @UseGuards(WebhookAuthGuard)
   @HttpCode(HttpStatus.OK)
   async handleRevenueCatWebhook(
-    @Body() payload: RevenueCatWebhookPayload,
+    @Body() body: unknown,
   ): Promise<{ received: true }> {
-    if (payload?.event) {
-      await this.subscriptionsService.handleWebhookEvent(payload.event);
+    const parsed = revenueCatWebhookSchema.safeParse(body);
+    if (!parsed.success) {
+      await this.subscriptionsService.recordInvalidWebhook(
+        body,
+        toValidationErrors(parsed.error, body),
+      );
+    } else if (parsed.data.event) {
+      await this.subscriptionsService.handleWebhookEvent(parsed.data.event);
     } else {
       // Not persisted to the webhook_events ledger — there's no event
       // id (or anything else) to key a row on — but still worth a

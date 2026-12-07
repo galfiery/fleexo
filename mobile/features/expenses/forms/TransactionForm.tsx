@@ -21,10 +21,19 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import RecurrenceSelector, {
   RecurrenceValue,
 } from "@/features/expenses/components/RecurrenceSelector";
-import { CreateExpenseRequestDto } from "../dto/create-expense.dto";
+import type { RecurrenceFrequency } from "@/features/expenses/dto/recurring-transaction.dto";
+import {
+  createExpenseSchema,
+  createRecurringTransactionSchema,
+  MAX_TEXT_LENGTH,
+  updateExpenseSchema,
+} from "@fleexo/shared";
+import type {
+  CreateExpenseRequest,
+  CreateRecurringTransactionRequest,
+  UpdateExpenseRequest,
+} from "@fleexo/shared";
 import { ExpenseBase } from "../dto/expenses.dto";
-import { CreateRecurringTransactionRequestDto } from "../dto/recurring-transaction.dto";
-import { UpdateExpenseRequestDto } from "../dto/update-expense.dto";
 import { useCreateExpense } from "../hooks/useCreateExpense";
 import { useCreateRecurringTransaction } from "../hooks/useCreateRecurringTransaction";
 import { useDeleteExpense } from "../hooks/useDeleteExpense";
@@ -34,6 +43,7 @@ import { useRecurrenceChangeGuard } from "../hooks/useRecurrenceChangeGuard";
 import { confirmDelete } from "@/utils/confirmDelete";
 import { parseDecimalAmount, formatAmountForEdit } from "@/utils/amount";
 import { parseDateOnly, toDateOnly } from "@/utils/date";
+import { useSchemaValid } from "@/hooks/useSchemaValid";
 
 interface TransactionFormProps {
   isIncome: boolean;
@@ -145,13 +155,6 @@ export default function TransactionForm({
     }
   }, [initialData, mode]);
 
-  const isFormValid = () => {
-    const normalizedAmount = parseDecimalAmount(amount);
-    return (
-      normalizedAmount > 0 && selectedCategory.trim() !== "" && date !== null
-    );
-  };
-
   const handleRecurrenceChange = (value: RecurrenceValue) =>
     handleRecurrenceChangeGuarded(value, setRecurrence);
 
@@ -168,7 +171,6 @@ export default function TransactionForm({
       // currencies.id). JSON.stringify drops `undefined` keys entirely, so
       // this line simply leaves currencyId out of the request body.
       currencyId: user?.currency?.id || undefined,
-      ownerId: user?.id || "",
       walletId: selectedWallet?.id,
       date: toDateOnly(date),
       ...(isIncome
@@ -182,32 +184,50 @@ export default function TransactionForm({
     date,
     selectedWallet?.id,
     user?.currency?.id,
-    user?.id,
     addToBudget,
     relatedBudget,
     isIncome,
   ]);
 
+  const isEdit = mode === "edit" && !!initialData;
+
+  const buildRecurringDto = (
+    frequency: RecurrenceFrequency,
+  ): CreateRecurringTransactionRequest => {
+    const fields = buildDto();
+    return {
+      ...fields,
+      // Recurring series have no fallback to the owner's currency, so Save
+      // stays disabled until it has loaded.
+      currencyId: fields.currencyId ?? "",
+      frequency,
+    };
+  };
+
+  // Same rules as the server for the request Save will send.
+  const isRecurring = !isEdit && recurrence !== "none";
+  const isFormValid = useSchemaValid(
+    isEdit
+      ? updateExpenseSchema
+      : isRecurring
+        ? createRecurringTransactionSchema
+        : createExpenseSchema,
+    isRecurring ? buildRecurringDto(recurrence) : buildDto(),
+  );
+
   const handleSave = async () => {
     try {
-      if (mode === "edit" && initialData) {
+      if (isEdit) {
         // Never touches recurring configuration — an existing recurrence
         // can only be edited/paused/resumed/deleted from Expenses ->
-        // Manage recurring. ownerId is part of buildDto() only because
-        // create/recurring-create need it; an update must never send it
-        // (ownership is derived server-side from the authenticated user —
-        // see ExpensesService.updateExpense).
-        const { ownerId: _ownerId, ...updateFields } = buildDto();
-        const dto: UpdateExpenseRequestDto = updateFields;
+        // Manage recurring. The owner is always the signed-in user, so no
+        // request sends it.
+        const dto: UpdateExpenseRequest = buildDto();
         await updateExpense({ id: initialData.id, dto });
       } else if (recurrence !== "none") {
-        const recurringDto: CreateRecurringTransactionRequestDto = {
-          ...buildDto(),
-          frequency: recurrence,
-        };
-        await createRecurringTransaction(recurringDto);
+        await createRecurringTransaction(buildRecurringDto(recurrence));
       } else {
-        const dto: CreateExpenseRequestDto = buildDto();
+        const dto: CreateExpenseRequest = buildDto();
         await createExpense(dto);
       }
       onSave();
@@ -253,7 +273,7 @@ export default function TransactionForm({
               createLoading ||
               updateLoading ||
               createRecurringLoading ||
-              !isFormValid()
+              !isFormValid
             }
             onPress={handleSave}
           />
@@ -370,6 +390,7 @@ export default function TransactionForm({
           }
           placeholder={t("forms.expense.description")}
           value={description}
+          maxLength={MAX_TEXT_LENGTH}
           onChangeText={setDescription}
           editable={!disabled}
         />

@@ -1,7 +1,9 @@
 import { api } from "@/services/api";
-import { CreateExpenseCategoryRequestDto } from "../dto/create-expense-category.dto";
+import type {
+  CreateExpenseCategoryRequest,
+  SyncExpenseCategoriesRequest,
+} from "@fleexo/shared";
 import { ExpenseCategoryBase } from "../dto/expense-category.dto";
-import { UpdateExpenseCategoryRequestDto } from "../dto/update-expense-category.dto";
 import { ExpenseCategoryRow } from "../hooks/useExpenseCategoriesSettings";
 
 class ExpenseCategoriesService {
@@ -26,22 +28,16 @@ class ExpenseCategoriesService {
   }
 
   async createExpenseCategory(
-    payload: CreateExpenseCategoryRequestDto,
+    payload: CreateExpenseCategoryRequest,
   ): Promise<ExpenseCategoryBase> {
     const response = await api.post("/expense-categories", payload);
     return response.data;
   }
 
-  async updateExpenseCategory(
-    id: string,
-    payload: UpdateExpenseCategoryRequestDto,
-  ): Promise<ExpenseCategoryBase> {
-    const response = await api.put(`/expense-categories/${id}`, payload);
-    return response.data;
-  }
-
   async syncExpenseCategories(categories: ExpenseCategoryRow[]): Promise<void> {
-    await api.put("/expense-categories/sync", { categories });
+    await api.put("/expense-categories/sync", {
+      categories,
+    } satisfies SyncExpenseCategoriesRequest);
   }
 
   async getCategoryIdsWithBudgets(): Promise<string[]> {

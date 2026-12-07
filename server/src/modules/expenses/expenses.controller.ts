@@ -3,7 +3,6 @@ import {
   Get,
   UseGuards,
   Post,
-  Body,
   Patch,
   Param,
   Delete,
@@ -12,8 +11,9 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ExpensesService } from './expenses.service';
 import { User } from '../users/entities/users.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { CreateExpenseRequestDto } from './dto/create-expense.dto';
-import { UpdateExpenseRequestDto } from './dto/update-expense.dto';
+import { createExpenseSchema, updateExpenseSchema } from '@fleexo/shared';
+import type { CreateExpenseInput, UpdateExpenseInput } from '@fleexo/shared';
+import { ZodBody } from '../../common/zod-body.decorator';
 import { ExpenseBase } from './dto/expense.dto';
 
 @Controller('expenses')
@@ -27,7 +27,10 @@ export class ExpensesController {
   }
 
   @Post()
-  create(@CurrentUser() user: User, @Body() dto: CreateExpenseRequestDto) {
+  create(
+    @CurrentUser() user: User,
+    @ZodBody(createExpenseSchema) dto: CreateExpenseInput,
+  ) {
     return this.expensesService.createExpense(dto, user.id);
   }
 
@@ -35,7 +38,7 @@ export class ExpensesController {
   update(
     @CurrentUser() user: User,
     @Param('id') id: string,
-    @Body() dto: UpdateExpenseRequestDto,
+    @ZodBody(updateExpenseSchema) dto: UpdateExpenseInput,
   ) {
     return this.expensesService.updateExpense(id, dto, user.id);
   }

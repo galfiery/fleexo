@@ -9,7 +9,9 @@ import InputField from "@/components/ui/InputField";
 import { useTheme } from "@/features/theme/useTheme";
 
 import { WalletBase } from "@/features/wallets/dto/wallet.dto";
+import { MAX_TEXT_LENGTH, walletSchema } from "@fleexo/shared";
 import { useWallet } from "@/features/wallets/hooks/useWallet";
+import { useSchemaValid } from "@/hooks/useSchemaValid";
 
 /* =======================
    Types
@@ -52,8 +54,10 @@ export default function WalletForm({
      Handlers
   ======================= */
 
+  const isFormValid = useSchemaValid(walletSchema, { title });
+
   const handleSave = async () => {
-    if (!title.trim()) return;
+    if (!isFormValid) return;
 
     try {
       if (mode === "edit" && initialData) {
@@ -77,6 +81,7 @@ export default function WalletForm({
           icon={<Wallet size={20} color={colors.primaryMuted} />}
           placeholder={t("common.title") ?? "Nome wallet"}
           value={title}
+          maxLength={MAX_TEXT_LENGTH}
           onChangeText={setTitle}
         />
       </View>
@@ -87,7 +92,7 @@ export default function WalletForm({
           icon={<Check size={20} color="#ffffff" />}
           text={t("forms.wallet.saveButton")}
           fullWidth
-          disabled={isSaving || !title.trim()}
+          disabled={isSaving || !isFormValid}
           onPress={handleSave}
         />
       </View>

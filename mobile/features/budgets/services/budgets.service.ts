@@ -1,10 +1,7 @@
 import { ExpenseBase } from "@/features/expenses/dto/expenses.dto";
 import { api } from "@/services/api";
-import {
-  BudgetBase,
-  CreateBudgetDto,
-  UpdateBudgetDto,
-} from "../dto/budget.dto";
+import type { CreateBudgetRequest, UpdateBudgetRequest } from "@fleexo/shared";
+import { BudgetBase } from "../dto/budget.dto";
 
 class BudgetsService {
   async getBudgets(walletId?: string): Promise<BudgetBase[]> {
@@ -14,12 +11,15 @@ class BudgetsService {
     return response.data;
   }
 
-  async createBudget(dto: CreateBudgetDto): Promise<BudgetBase> {
+  async createBudget(dto: CreateBudgetRequest): Promise<BudgetBase> {
     const response = await api.post("/budgets", dto);
     return response.data;
   }
 
-  async updateBudget(id: string, dto: UpdateBudgetDto): Promise<BudgetBase> {
+  async updateBudget(
+    id: string,
+    dto: UpdateBudgetRequest,
+  ): Promise<BudgetBase> {
     const response = await api.put(`/budgets/${id}`, dto);
     return response.data;
   }

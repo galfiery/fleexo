@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { MailService } from '../mail/mail.service';
 import { createService } from '../../testing/create-service';
-import { FeedbackService, FEEDBACK_MAX_LENGTH } from './feedback.service';
+import { FeedbackService } from './feedback.service';
 
 describe('FeedbackService', () => {
   function buildService() {
@@ -13,35 +13,6 @@ describe('FeedbackService', () => {
     ]);
     return { service, mailService };
   }
-
-  it('rejects an empty submission', async () => {
-    const { service } = buildService();
-    await expect(
-      service.submitFeedback('user-1', 'a@b.com', '   '),
-    ).rejects.toThrow(BadRequestException);
-  });
-
-  it('rejects a submission longer than the max length', async () => {
-    const { service } = buildService();
-    const tooLong = 'x'.repeat(FEEDBACK_MAX_LENGTH + 1);
-    await expect(
-      service.submitFeedback('user-1', 'a@b.com', tooLong),
-    ).rejects.toThrow(BadRequestException);
-  });
-
-  it('trims whitespace before sending', async () => {
-    const { service, mailService } = buildService();
-    await service.submitFeedback(
-      'user-1',
-      'a@b.com',
-      '  add multiple wallets please  ',
-    );
-    expect(mailService.sendFeedbackEmail).toHaveBeenCalledWith(
-      'user-1',
-      'a@b.com',
-      'add multiple wallets please',
-    );
-  });
 
   it('returns { success: true } on success', async () => {
     const { service } = buildService();

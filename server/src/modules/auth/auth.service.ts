@@ -1,13 +1,12 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { SocialIdField, UsersService } from '../users/users.service';
 import { JwtService } from '@nestjs/jwt';
-import {
-  ChangePasswordDto,
-  LoginResponseDto,
-  RegisterRequestDto,
-  RegisterResponseDto,
-  ResetPasswordDto,
-} from './dto/auth.dto';
+import { LoginResponseDto, RegisterResponseDto } from './dto/auth.dto';
+import type {
+  ChangePasswordInput,
+  RegisterInput,
+  ResetPasswordInput,
+} from '@fleexo/shared';
 import bcrypt from 'bcrypt';
 import { randomInt } from 'node:crypto';
 import { UserMapper } from '../users/mappers/user.mapper';
@@ -26,6 +25,7 @@ import { EmailVerificationToken } from './entities/email-verification-token.enti
 import appleSignin from 'apple-signin-auth';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { isDuplicateKeyError } from '../../common/database-errors';
+import { isLookupKey } from '../../common/lookup-key';
 
 const googleClient = new OAuth2Client(
   '776169445798-smdn48h9tvefcvvmjktu7i5ci5v127u5.apps.googleusercontent.com',
@@ -33,9 +33,14 @@ const googleClient = new OAuth2Client(
 
 const MAX_VERIFICATION_ATTEMPTS = 5;
 
+/** For an email from a Google/Apple token, which no request schema checks. */
 function normalizeEmail(email: unknown): string {
   return typeof email === 'string' ? email.trim().toLowerCase() : '';
 }
+
+/** "mARIO" → "Mario": how names from the registration form are stored. */
+const capitalize = (name: string): string =>
+  name.toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
 const PROVIDER_NAMES: Record<SocialIdField, string> = {
   googleId: 'Google',
@@ -74,7 +79,7 @@ export class AuthService {
   async login(username: string, password: string): Promise<LoginResponseDto> {
     const user: UserDetail = await this.validateUser(username, password);
     const accessToken: string = this.generateAccessToken(user);
-    return { accessToken, user } as LoginResponseDto;
+    return { accessToken, user };
   }
 
   async appleLogin(
@@ -272,30 +277,19 @@ export class AuthService {
   }
 
   /** Doesn't check the email: only reachable once the code has been verified. */
-  private async register(
-    payload: RegisterRequestDto,
-  ): Promise<RegisterResponseDto> {
+  private async register(payload: RegisterInput): Promise<RegisterResponseDto> {
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
 
     try {
-      payload.firstName = payload.firstName
-        .trim()
-        .toLowerCase()
-        .replace(/^./, (c) => c.toUpperCase());
-      payload.lastName = payload.lastName
-        .trim()
-        .toLowerCase()
-        .replace(/^./, (c) => c.toUpperCase());
-      payload.email = payload.email.trim().toLowerCase();
-
+      // registerSchema already trimmed the names and normalized the email.
       // Social ids are only ever set from a verified Google/Apple token
       // (see googleLogin/appleLogin), never from a registration body.
       const user = await this.usersService.createUser(
         {
-          firstName: payload.firstName,
-          lastName: payload.lastName,
+          firstName: capitalize(payload.firstName),
+          lastName: capitalize(payload.lastName),
           email: payload.email,
           password: payload.password,
           googleId: null,
@@ -324,9 +318,8 @@ export class AuthService {
     }
   }
 
-  async sendVerificationEmail(payload: RegisterRequestDto): Promise<boolean> {
-    payload.email = payload.email.trim().toLowerCase();
-
+  /** `payload.email` comes normalized by registerSchema. */
+  async sendVerificationEmail(payload: RegisterInput): Promise<boolean> {
     await this.emailVerificationRepo.delete({ email: payload.email });
 
     const token = randomInt(100000, 1000000).toString();
@@ -345,19 +338,15 @@ export class AuthService {
 
   async verifyEmailAndRegister(
     token: string,
-    payload: RegisterRequestDto,
+    payload: RegisterInput,
   ): Promise<RegisterResponseDto> {
     const invalid = () =>
       new UnauthorizedException('Invalid or expired verification token.');
 
-    // TypeORM drops undefined/null from `where`, so without these checks a
-    // missing email would match any pending verification.
-    const code = typeof token === 'string' ? token.trim() : '';
-    const email =
-      typeof payload?.email === 'string'
-        ? payload.email.trim().toLowerCase()
-        : '';
-    if (!code || !email) throw invalid();
+    // verifyRegistrationSchema trimmed the code and normalized the email;
+    // only their presence is checked again, as they key the lookup.
+    if (!isLookupKey(token) || !isLookupKey(payload?.email)) throw invalid();
+    const { email } = payload;
 
     // The database ignores accents, so it also returns look-alike addresses
     // (exämple.com for example.com): the exact match has to be made here.
@@ -379,7 +368,7 @@ export class AuthService {
         max: MAX_VERIFICATION_ATTEMPTS,
       })
       .execute();
-    if (!attempt.affected || record.token !== code) throw invalid();
+    if (!attempt.affected || record.token !== token) throw invalid();
 
     const result = await this.register(payload);
 
@@ -417,10 +406,9 @@ export class AuthService {
     );
   }
 
-  async resetPassword(dto: ResetPasswordDto): Promise<boolean> {
-    // TypeORM drops undefined/null from `where`, so without this check a
-    // missing token would match any unused reset token, of any user.
-    if (typeof dto?.token !== 'string' || !dto.token.trim()) return false;
+  async resetPassword(dto: ResetPasswordInput): Promise<boolean> {
+    // Without it, a missing token would match any unused reset token.
+    if (!isLookupKey(dto?.token)) return false;
 
     const resetToken = await this.resetTokenRepo.findOne({
       where: { token: dto.token, used: false },
@@ -450,7 +438,7 @@ export class AuthService {
 
   async changePassword(
     user: User,
-    payload: ChangePasswordDto,
+    payload: ChangePasswordInput,
   ): Promise<boolean> {
     const userFound = await this.usersService.findById(user.id);
     if (!userFound) return false;

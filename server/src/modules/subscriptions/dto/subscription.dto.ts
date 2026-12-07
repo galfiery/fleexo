@@ -62,6 +62,12 @@ export enum WebhookEventStatus {
   /** Processing raised an error (e.g. a transient DB failure). Retryable —
    * RevenueCat's own retry, or a manual replay, can pick this back up. */
   FAILED = 'failed',
+  /** The delivery didn't match revenueCatWebhookSchema (a field of an
+   * unexpected type, no `type`, ...), so it was never processed. Answered
+   * 200 all the same, since RevenueCat would only resend the same body;
+   * recorded with the raw payload and the validation errors for a manual
+   * replay. Not retryable. */
+  INVALID = 'invalid',
 }
 
 /**
@@ -80,49 +86,4 @@ export enum RevenueCatEventType {
   EXPIRATION = 'EXPIRATION',
   BILLING_ISSUE = 'BILLING_ISSUE',
   TRANSFER = 'TRANSFER',
-}
-
-/**
- * Minimal shape of a RevenueCat webhook payload — only the fields the
- * backend relies on. RevenueCat's real payload carries many more fields;
- * everything else is ignored rather than rejected so new fields RevenueCat
- * adds later can't break the webhook.
- */
-export interface RevenueCatWebhookEvent {
-  /** RevenueCat's own id for this specific event delivery — the key used
-   * to dedupe retries in the `webhook_events` ledger. Optional here only
-   * defensively (a payload RevenueCat has never actually sent without it);
-   * when absent, the event is processed but can't be deduped. */
-  id?: string;
-  type: RevenueCatEventType | string;
-  /** RevenueCat's app_user_id. Only trustworthy as our internal user id
-   * once the client has called Purchases.logIn(user.id) — before that
-   * (anonymous purchases, sandbox/dashboard test events) this is a
-   * `$RCAnonymousID:...` string and must NOT be written to
-   * `subscriptions.user_id` directly. See
-   * SubscriptionsService.resolveInternalUserId. */
-  app_user_id: string;
-  original_app_user_id?: string;
-  product_id: string;
-  entitlement_ids?: string[];
-  store?: string;
-  environment?: string;
-  /** When RevenueCat generated this event, in ms since epoch — used to
-   * detect and ignore an event that arrives after a newer one has already
-   * been applied (out-of-order delivery isn't guaranteed not to happen). */
-  event_timestamp_ms?: number;
-  purchased_at_ms?: number;
-  expiration_at_ms?: number;
-  original_transaction_id?: string;
-  transferred_to?: string[];
-  /** Amount charged for this transaction, in `currency`. RevenueCat omits
-   * this for some event types (e.g. EXPIRATION) — treated as "unknown",
-   * not zero, when absent. */
-  price?: number;
-  currency?: string;
-}
-
-export interface RevenueCatWebhookPayload {
-  event: RevenueCatWebhookEvent;
-  api_version?: string;
 }

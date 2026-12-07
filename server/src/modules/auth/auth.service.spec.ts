@@ -123,10 +123,11 @@ describe('AuthService.resetPassword', () => {
 });
 
 describe('AuthService registration', () => {
+  // As verifyRegistrationSchema hands it over: the email already normalized.
   const body: any = {
     firstName: 'ada',
     lastName: 'lovelace',
-    email: ' Ada@Example.com ',
+    email: 'ada@example.com',
     password: 'secret-password',
     id: 'victim-id',
     googleId: 'forged-google',
@@ -225,6 +226,15 @@ describe('AuthService registration', () => {
       sub: 'new-user',
       email: 'ada@example.com',
     });
+  });
+
+  it('leaves the body it is given as it is', async () => {
+    const { service } = setup();
+    const given = { ...body };
+
+    await service.verifyEmailAndRegister('123456', given);
+
+    expect(given).toEqual(body);
   });
 
   it.each([

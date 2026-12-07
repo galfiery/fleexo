@@ -1,6 +1,6 @@
 import { useInvalidatingMutation } from "@/hooks/useInvalidatingMutation";
 import { staleAfter } from "@/services/queryKeys";
-import { UpdateRecurringTransactionRequestDto } from "../dto/recurring-transaction.dto";
+import type { UpdateRecurringTransactionRequest } from "@fleexo/shared";
 import RecurringTransactionsService from "../services/recurring-transactions.service";
 
 export function useUpdateRecurringTransaction() {
@@ -10,7 +10,7 @@ export function useUpdateRecurringTransaction() {
       dto,
     }: {
       id: string;
-      dto: UpdateRecurringTransactionRequestDto;
+      dto: UpdateRecurringTransactionRequest;
     }) => RecurringTransactionsService.update(id, dto),
     trigger: "onSettled",
     invalidateKeys: staleAfter.recurringTransaction,

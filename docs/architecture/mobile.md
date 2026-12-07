@@ -22,14 +22,14 @@ mobile/
 
 Each folder in `features/` groups everything a feature needs, and contains only the subfolders it uses:
 
-| Subfolder                         | Content                                                            |
-| --------------------------------- | ------------------------------------------------------------------ |
-| `screens/`                        | Full screens, rendered by a route in `app/`                        |
-| `views/`, `components/`, `forms/` | UI pieces of the feature                                           |
-| `hooks/`                          | TanStack Query hooks (`useXxx`) and Zustand stores (`useXxxStore`) |
-| `services/`                       | API calls through the shared Axios client                          |
-| `dto/`, `types/`                  | Data shapes exchanged with the server                              |
-| `utils/`, `constants/`            | Feature-specific helpers                                           |
+| Subfolder                         | Content                                                                                     |
+| --------------------------------- | ------------------------------------------------------------------------------------------- |
+| `screens/`                        | Full screens, rendered by a route in `app/`                                                 |
+| `views/`, `components/`, `forms/` | UI pieces of the feature                                                                    |
+| `hooks/`                          | TanStack Query hooks (`useXxx`) and Zustand stores (`useXxxStore`)                          |
+| `services/`                       | API calls through the shared Axios client                                                   |
+| `dto/`, `types/`                  | Data shapes the server returns; request bodies use `XxxRequest` types from `@fleexo/shared` |
+| `utils/`, `constants/`            | Feature-specific helpers                                                                    |
 
 Features: `auth`, `overview`, `expenses`, `expenses-overview`, `budgets`, `budgets-detail`, `wallets`, `groups`, `group-detail`, `expense-group`, `notifications`, `subscription`, `profile`, `settings`, `currencies`, `languages`, `theme`, `feedback`, `rating`, `app-update`, `home`, `layout`.
 
@@ -136,6 +136,15 @@ The auth store registers its handlers with `configureApiAuth()` so that `api.ts`
 | `useExpensesOverviewStore`                | Statistics filters                                                  | No                               |
 | `useTheme`                                | Light or dark theme                                                 | `AsyncStorage`                   |
 
+### Form validation
+
+Forms check their values with the same Zod schemas the server uses, from `@fleexo/shared`, so a request the server would refuse is caught before it is sent.
+
+- Forms that show a message under each field call `checkForm(schema, values)` (from `@fleexo/shared`), which gives the parsed body when the values are valid and otherwise one issue per field: `required`, `tooShort`, `tooLong`, `outOfRange` or `invalid`, with its `min`/`max`. `utils/formErrors.ts` translates those issues: a form can give its own i18n key per field and kind, otherwise the generic `validation.*` keys are used.
+- Forms that only enable or disable Save build the request body and test it with `useSchemaValid(schema, body)` (`hooks/useSchemaValid.ts`).
+- Text inputs use the shared length limits (`MAX_TEXT_LENGTH`, `MAX_NAME_LENGTH`, ...) as `maxLength`, so a disabled Save is never caused by text the user can't see is too long.
+- Rules that exist only in the app, like the "repeat password" field, stay in the feature (`auth/utils/authValidation.ts`).
+
 ## Internationalization
 
 - `i18next` and `react-i18next`, with translations in `features/languages/locales/` (`en`, `it`, `es`, `fr`, `de`).
@@ -148,11 +157,12 @@ The auth store registers its handlers with `configureApiAuth()` so that `api.ts`
 
 ## Configuration
 
-Environment variables are read from `mobile/.env.local` (see `mobile/.env.example`). Only variables prefixed with `EXPO_PUBLIC_` reach the app bundle.
+Environment variables are read by Expo CLI from the `.env` file of the current mode: `mobile/.env.local` during development (see `mobile/.env.example`), `mobile/.env.production` for local production builds (`expo export`). Neither file is committed: EAS cloud builds read the same variables from the EAS environment variables of the build profile's environment (`development`, `preview`, `production`). `.env.local` takes precedence over `.env.production`, so a production build made on a machine with a `.env.local` uses its values. Only variables prefixed with `EXPO_PUBLIC_` reach the app bundle.
 
-| Variable                                 | Purpose                                                         |
-| ---------------------------------------- | --------------------------------------------------------------- |
-| `EXPO_PUBLIC_REVENUECAT_IOS_API_KEY`     | RevenueCat public SDK key for iOS. Empty disables purchases     |
-| `EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY` | RevenueCat public SDK key for Android. Empty disables purchases |
+| Variable                                 | Purpose                                                             |
+| ---------------------------------------- | ------------------------------------------------------------------- |
+| `EXPO_PUBLIC_API_URL`                    | Base URL of the API. Required: the app throws at startup without it |
+| `EXPO_PUBLIC_REVENUECAT_IOS_API_KEY`     | RevenueCat public SDK key for iOS. Empty disables purchases         |
+| `EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY` | RevenueCat public SDK key for Android. Empty disables purchases     |
 
 Static configuration lives in `app.json` / `app.config.js` (bundle identifiers, deep link scheme, plugins) and `eas.json` (build profiles).

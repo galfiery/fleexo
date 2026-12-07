@@ -18,11 +18,16 @@ import { EXPENSE_AND_GROUP_COLORS } from "@/features/expense-group/constants/exp
 import { useDeleteGroup } from "@/features/group-detail/hooks/useDeleteGroup";
 import { useGroupUsers } from "@/features/group-detail/hooks/useGroupUsers";
 import { useUpdateGroup } from "@/features/group-detail/hooks/useUpdateGroup";
-import { CreateGroupRequestDto } from "@/features/groups/dto/create-group.dto";
+import {
+  createGroupSchema,
+  MAX_TEXT_LENGTH,
+  type CreateGroupRequest,
+} from "@fleexo/shared";
 import { GroupBase } from "@/features/groups/dto/group.dto";
 import { useCreateGroup } from "@/features/groups/hooks/useCreateGroup";
 import { useGroups } from "../hooks/useGroups";
 import { confirmDelete } from "@/utils/confirmDelete";
+import { useSchemaValid } from "@/hooks/useSchemaValid";
 
 interface GroupFormProps {
   onSave: () => void;
@@ -61,15 +66,6 @@ export default function GroupForm({
   const [currency, setCurrency] = useState(user?.currency?.id);
   const { currencies } = useCurrencies();
 
-  const isFormValid = useMemo(() => {
-    return (
-      name.trim() !== "" &&
-      icon.trim() !== "" &&
-      Boolean(currency) &&
-      Boolean(color)
-    );
-  }, [name, icon, currency, color]);
-
   useEffect(() => {
     if (mode === "edit" && sourceGroup) {
       setName(sourceGroup.name);
@@ -89,20 +85,33 @@ export default function GroupForm({
   }, [mode, sourceGroup, groupUsers, user?.currency?.id]);
 
   const buildDto = useCallback(
-    (): CreateGroupRequestDto => ({
+    (): CreateGroupRequest => ({
       name,
       description,
       icon,
       color,
-      ownerId: user?.id ?? "",
       currencyId: currency || user?.currency?.id || "",
       usersIds:
         mode === "create"
           ? [...members.map((m) => m.id), user?.id ?? ""]
           : members.map((m) => m.id),
     }),
-    [name, description, icon, color, members, user?.id, currency, mode],
+    [
+      name,
+      description,
+      icon,
+      color,
+      members,
+      user?.id,
+      user?.currency?.id,
+      currency,
+      mode,
+    ],
   );
+
+  // Same rules as the server; an edit sends every field too.
+  const dto = useMemo(buildDto, [buildDto]);
+  const isFormValid = useSchemaValid(createGroupSchema, dto);
 
   const handleSave = useCallback(async () => {
     if (isReadOnly) return;
@@ -162,6 +171,7 @@ export default function GroupForm({
           icon={<FileText size={20} color={colors.primaryMuted} />}
           placeholder={t("forms.group.name")}
           value={name}
+          maxLength={MAX_TEXT_LENGTH}
           onChangeText={setName}
           style={styles.descriptionInput}
           height={47}
