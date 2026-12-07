@@ -104,60 +104,41 @@ export default function ExpenseGroupForm({
     });
   }, []);
 
-  const buildPayload = useCallback(() => {
-    const numericAmount = parseDecimalAmount(amount);
-    const basePayload: CreateGroupExpenseRequest = {
-      amount: numericAmount,
+  // What Save sends when creating; an edit sends the same fields plus the
+  // expense id.
+  const createBody = useMemo(
+    (): CreateGroupExpenseRequest => ({
+      amount: parseDecimalAmount(amount),
       categoryId,
       description: description || "",
       date: toDateOnly(date),
       ownerId: paidBy,
       splitByUsersIds: selectedMembers,
-    };
+    }),
+    [amount, categoryId, description, date, paidBy, selectedMembers],
+  );
 
-    if (mode === "edit" && initialData) {
-      return {
-        ...basePayload,
-        id: initialData.id,
-      } as UpdateGroupExpenseRequest;
-    }
-
-    return basePayload;
-  }, [
-    amount,
-    categoryId,
-    description,
-    date,
-    paidBy,
-    selectedMembers,
-    mode,
-    initialData,
-  ]);
+  const editedId = mode === "edit" ? initialData?.id : undefined;
+  const updateBody = useMemo(
+    (): UpdateGroupExpenseRequest | undefined =>
+      editedId ? { ...createBody, id: editedId } : undefined,
+    [createBody, editedId],
+  );
 
   // Same rules as the server: amount, category, payer and at least one
   // member to split with.
-  const payload = useMemo(buildPayload, [buildPayload]);
   const isFormValid = useSchemaValid(
-    mode === "edit" && initialData
-      ? updateGroupExpenseSchema
-      : createGroupExpenseSchema,
-    payload,
+    updateBody ? updateGroupExpenseSchema : createGroupExpenseSchema,
+    updateBody ?? createBody,
   );
 
   const handleSave = useCallback(async () => {
     if (!selectedGroup || !isFormValid) return;
     try {
-      const payload = buildPayload();
-      if (mode === "edit" && initialData) {
-        await updateExpenseGroup(
-          initialData.id,
-          payload as UpdateGroupExpenseRequest,
-        );
+      if (updateBody) {
+        await updateExpenseGroup(updateBody.id, updateBody);
       } else {
-        await createExpenseGroup(
-          selectedGroup.id,
-          payload as CreateGroupExpenseRequest,
-        );
+        await createExpenseGroup(selectedGroup.id, createBody);
       }
       onSave();
     } catch (err) {
@@ -166,9 +147,8 @@ export default function ExpenseGroupForm({
   }, [
     selectedGroup,
     isFormValid,
-    buildPayload,
-    mode,
-    initialData,
+    updateBody,
+    createBody,
     createExpenseGroup,
     updateExpenseGroup,
     onSave,
