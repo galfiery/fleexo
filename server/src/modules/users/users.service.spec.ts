@@ -124,6 +124,44 @@ describe('UsersService.findBySocialId', () => {
   });
 });
 
+describe('UsersService.getActiveTokenVersion', () => {
+  function withRow(row: Record<string, unknown> | null) {
+    const usersRepository: any = { findOne: jest.fn().mockResolvedValue(row) };
+    const service = createService(UsersService, [[User, usersRepository]]);
+    return { service, usersRepository };
+  }
+
+  it('reads the version of an active user, in one query', async () => {
+    const { service, usersRepository } = withRow({ id: 'u1', tokenVersion: 4 });
+
+    await expect(service.getActiveTokenVersion('u1')).resolves.toBe(4);
+    expect(usersRepository.findOne).toHaveBeenCalledTimes(1);
+    expect(usersRepository.findOne).toHaveBeenCalledWith({
+      select: { id: true, tokenVersion: true },
+      where: { id: 'u1', isActive: true },
+    });
+  });
+
+  it('returns 0 for a user still at the first version', async () => {
+    const { service } = withRow({ id: 'u1', tokenVersion: 0 });
+
+    await expect(service.getActiveTokenVersion('u1')).resolves.toBe(0);
+  });
+
+  it('returns null when no active user has that id', async () => {
+    const { service } = withRow(null);
+
+    await expect(service.getActiveTokenVersion('u1')).resolves.toBe(null);
+  });
+
+  it('never queries for an empty id', async () => {
+    const { service, usersRepository } = withRow({ id: 'u1', tokenVersion: 0 });
+
+    await expect(service.getActiveTokenVersion('')).resolves.toBe(null);
+    expect(usersRepository.findOne).not.toHaveBeenCalled();
+  });
+});
+
 describe('UsersService.linkSocialAccount', () => {
   function withUpdate(update: jest.Mock) {
     const usersRepository: any = { update };

@@ -207,10 +207,18 @@ export class UsersService {
     });
   }
 
-  async isActiveUser(id: string): Promise<boolean> {
-    if (!id) return false;
+  /**
+   * The `token_version` of an active user, or null if the account is gone or
+   * deactivated: what JwtStrategy checks a token against, in one query.
+   */
+  async getActiveTokenVersion(id: string): Promise<number | null> {
+    if (!id) return null;
 
-    return this.usersRepository.exists({ where: { id, isActive: true } });
+    const user = await this.usersRepository.findOne({
+      select: { id: true, tokenVersion: true },
+      where: { id, isActive: true },
+    });
+    return user ? user.tokenVersion : null;
   }
 
   async findByIds(ids: string[]): Promise<User[]> {
