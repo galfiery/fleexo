@@ -1,4 +1,8 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import {
   CreatedUser,
   SocialIdField,
@@ -10,10 +14,12 @@ import {
   LoginResponseDto,
   RegisterResponseDto,
 } from './dto/auth.dto';
-import type {
-  ChangePasswordInput,
-  RegisterInput,
-  ResetPasswordInput,
+import {
+  AUTH_ERROR_CODES,
+  type AuthErrorCode,
+  type ChangePasswordInput,
+  type RegisterInput,
+  type ResetPasswordInput,
 } from '@fleexo/shared';
 import bcrypt from 'bcrypt';
 import { randomInt } from 'node:crypto';
@@ -41,6 +47,17 @@ const googleClient = new OAuth2Client(
 );
 
 const MAX_VERIFICATION_ATTEMPTS = 5;
+
+/** A 400 whose `code` the app shows its own message for. */
+function authError(code: AuthErrorCode, message: string) {
+  return new BadRequestException({ statusCode: 400, message, code });
+}
+
+const invalidResetToken = () =>
+  authError(
+    AUTH_ERROR_CODES.invalidResetToken,
+    'The reset link is invalid or expired.',
+  );
 
 /** For an email from a Google/Apple token, which no request schema checks. */
 function normalizeEmail(email: unknown): string {
@@ -422,16 +439,22 @@ export class AuthService {
     );
   }
 
-  async resetPassword(dto: ResetPasswordInput): Promise<boolean> {
+  /**
+   * Answers `true`, not an empty body: app versions already in the stores
+   * read a falsy answer as an invalid link. A link that is unknown, used or
+   * expired answers 400 INVALID_RESET_TOKEN.
+   */
+  async resetPassword(dto: ResetPasswordInput): Promise<true> {
     // Without it, a missing token would match any unused reset token.
-    if (!isLookupKey(dto?.token)) return false;
+    if (!isLookupKey(dto?.token)) throw invalidResetToken();
 
     const resetToken = await this.resetTokenRepo.findOne({
       where: { token: dto.token, used: false },
     });
 
-    if (!resetToken) return false;
-    if (resetToken.expiresAt < new Date()) return false;
+    if (!resetToken || resetToken.expiresAt < new Date()) {
+      throw invalidResetToken();
+    }
 
     // Also revokes the tokens issued before: whoever had them may be the
     // reason for the reset.
@@ -439,7 +462,8 @@ export class AuthService {
       resetToken.userId,
       dto.newPassword,
     );
-    if (tokenVersion === null) return false;
+    // The account was deleted since the link was sent.
+    if (tokenVersion === null) throw invalidResetToken();
 
     await this.resetTokenRepo.update({ id: resetToken.id }, { used: true });
 
@@ -455,28 +479,34 @@ export class AuthService {
   }
 
   /**
-   * A new token for the device that made the change, or false (kept for the
-   * app, which only checks for a falsy answer) if the current password is
-   * wrong.
+   * A new token for the device that made the change. A wrong current
+   * password answers 400 WRONG_PASSWORD, and so does an account that only
+   * signs in with Google or Apple, which has none.
    */
   async changePassword(
     user: User,
     payload: ChangePasswordInput,
-  ): Promise<ChangePasswordResponseDto | false> {
+  ): Promise<ChangePasswordResponseDto> {
     const userFound = await this.usersService.findById(user.id);
-    if (!userFound) return false;
-    const valid = await bcrypt.compare(
-      payload.currentPassword,
-      userFound.password,
-    );
-    if (!valid) return false;
+    // Deleted after JwtStrategy checked the token: the same answer it gives.
+    if (!userFound) throw new UnauthorizedException();
+
+    const valid =
+      !!userFound.password &&
+      (await bcrypt.compare(payload.currentPassword, userFound.password));
+    if (!valid) {
+      throw authError(
+        AUTH_ERROR_CODES.wrongPassword,
+        'The current password is wrong.',
+      );
+    }
     // Also revokes every token issued before, this device's included: it
     // gets a new one, signed with the new version.
     const tokenVersion = await this.usersService.updateUserPassword(
       user.id,
       payload.newPassword,
     );
-    if (tokenVersion === null) return false;
+    if (tokenVersion === null) throw new UnauthorizedException();
 
     return { accessToken: this.generateAccessToken(userFound, tokenVersion) };
   }

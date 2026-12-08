@@ -1,4 +1,5 @@
 import { UnauthorizedException } from '@nestjs/common';
+import { AUTH_ERROR_CODES } from '@fleexo/shared';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcrypt';
 import { createService } from '../../testing/create-service';
@@ -101,7 +102,6 @@ describe('access token revocation', () => {
 
     const result = await changePassword('first-password', 'second-password');
 
-    if (!result) throw new Error('the password change failed');
     await expect(authenticate(phone)).rejects.toThrow(UnauthorizedException);
     await expect(authenticate(stolen)).rejects.toThrow(UnauthorizedException);
     await expect(authenticate(result.accessToken)).resolves.toEqual(signedIn);
@@ -113,7 +113,6 @@ describe('access token revocation', () => {
     const first = await changePassword('first-password', 'second-password');
     const second = await changePassword('second-password', 'third-password');
 
-    if (!first || !second) throw new Error('a password change failed');
     await expect(authenticate(first.accessToken)).rejects.toThrow(
       UnauthorizedException,
     );
@@ -126,7 +125,9 @@ describe('access token revocation', () => {
 
     await expect(
       changePassword('wrong-password', 'second-password'),
-    ).resolves.toBe(false);
+    ).rejects.toMatchObject({
+      response: { code: AUTH_ERROR_CODES.wrongPassword },
+    });
 
     await expect(authenticate(phone)).resolves.toEqual(signedIn);
   });

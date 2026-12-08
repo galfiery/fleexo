@@ -160,10 +160,14 @@ sequenceDiagram
     U->>App: Enters the new password
     App->>API: POST /auth/reset-password (token + password)
     API->>API: Check token unused and not expired
-    API->>DB: Update password and token_version + 1 (revokes all access tokens)
-    API->>API: Mark token used
-    API->>Mail: Password changed confirmation
-    API-->>App: OK
+    alt Unknown, used or expired token
+        API-->>App: 400 INVALID_RESET_TOKEN
+    else Valid
+        API->>DB: Update password and token_version + 1 (revokes all access tokens)
+        API->>API: Mark token used
+        API->>Mail: Password changed confirmation
+        API-->>App: true
+    end
 ```
 
 ## Password change
@@ -178,8 +182,8 @@ sequenceDiagram
 
     App->>API: PUT /auth/change-password (current + new password)
     API->>DB: Load the user, check the current password
-    alt Wrong current password
-        API-->>App: false
+    alt Wrong current password (or none: Google/Apple only)
+        API-->>App: 400 WRONG_PASSWORD
     else Correct
         API->>DB: In one transaction: update password and token_version + 1, read the new version
         API->>API: Sign a token with tv = new version

@@ -1,4 +1,5 @@
 import { UnauthorizedException } from '@nestjs/common';
+import { AUTH_ERROR_CODES } from '@fleexo/shared';
 import appleSignin from 'apple-signin-auth';
 import bcrypt from 'bcrypt';
 import { JwtService } from '@nestjs/jwt';
@@ -56,6 +57,11 @@ function buildService() {
   return { service, resetTokenRepo, usersService };
 }
 
+/** The 400 a password endpoint answers for a case the app shows itself. */
+const authError = (code: string) => ({ status: 400, response: { code } });
+const invalidLink = authError(AUTH_ERROR_CODES.invalidResetToken);
+const wrongPassword = authError(AUTH_ERROR_CODES.wrongPassword);
+
 describe('AuthService.resetPassword', () => {
   it.each([
     ['missing', {}],
@@ -74,7 +80,7 @@ describe('AuthService.resetPassword', () => {
 
       await expect(
         service.resetPassword({ ...body, newPassword: 'new-password' } as any),
-      ).resolves.toBe(false);
+      ).rejects.toMatchObject(invalidLink);
       expect(resetTokenRepo.findOne).not.toHaveBeenCalled();
       expect(usersService.updateUserPassword).not.toHaveBeenCalled();
     },
@@ -83,7 +89,9 @@ describe('AuthService.resetPassword', () => {
   it('rejects a missing body', async () => {
     const { service, resetTokenRepo } = buildService();
 
-    await expect(service.resetPassword(undefined as any)).resolves.toBe(false);
+    await expect(service.resetPassword(undefined as any)).rejects.toMatchObject(
+      invalidLink,
+    );
     expect(resetTokenRepo.findOne).not.toHaveBeenCalled();
   });
 
@@ -109,13 +117,13 @@ describe('AuthService.resetPassword', () => {
     );
   });
 
-  it('answers false when the user is gone, leaving the token unused', async () => {
+  it('rejects the link when the user is gone, leaving it unused', async () => {
     const { service, resetTokenRepo, usersService } = buildService();
     usersService.updateUserPassword.mockResolvedValue(null);
 
     await expect(
       service.resetPassword({ token: 'valid-token', newPassword: 'x' }),
-    ).resolves.toBe(false);
+    ).rejects.toMatchObject(invalidLink);
     expect(resetTokenRepo.update).not.toHaveBeenCalled();
   });
 
@@ -129,7 +137,7 @@ describe('AuthService.resetPassword', () => {
 
     await expect(
       service.resetPassword({ token: 'valid-token', newPassword: 'x' }),
-    ).resolves.toBe(false);
+    ).rejects.toMatchObject(invalidLink);
     expect(usersService.updateUserPassword).not.toHaveBeenCalled();
   });
 });
@@ -183,19 +191,47 @@ describe('AuthService.changePassword', () => {
     });
   });
 
-  it('answers false, changing nothing and signing nothing, with a wrong current password', async () => {
+  it('answers 400 WRONG_PASSWORD, changing nothing and signing nothing, with a wrong current password', async () => {
     const { service, usersService, jwtService } = await setup();
 
-    await expect(change(service, 'wrong-password')).resolves.toBe(false);
+    await expect(change(service, 'wrong-password')).rejects.toMatchObject(
+      wrongPassword,
+    );
     expect(usersService.updateUserPassword).not.toHaveBeenCalled();
     expect(jwtService.sign).not.toHaveBeenCalled();
   });
 
-  it('answers false when the user is gone by the time of the update', async () => {
+  it('answers 400 WRONG_PASSWORD for an account without a password (Google/Apple only)', async () => {
+    const { service, usersService } = await setup();
+    usersService.findById.mockResolvedValue({
+      id: 'user-1',
+      email: 'ada@example.com',
+      password: null,
+    });
+
+    await expect(change(service, 'anything')).rejects.toMatchObject(
+      wrongPassword,
+    );
+    expect(usersService.updateUserPassword).not.toHaveBeenCalled();
+  });
+
+  it('answers 401 when the user is gone', async () => {
+    const { service, usersService } = await setup();
+    usersService.findById.mockResolvedValue(null);
+
+    await expect(change(service, 'current-password')).rejects.toThrow(
+      UnauthorizedException,
+    );
+    expect(usersService.updateUserPassword).not.toHaveBeenCalled();
+  });
+
+  it('answers 401 when the user is gone by the time of the update', async () => {
     const { service, usersService, jwtService } = await setup();
     usersService.updateUserPassword.mockResolvedValue(null);
 
-    await expect(change(service, 'current-password')).resolves.toBe(false);
+    await expect(change(service, 'current-password')).rejects.toThrow(
+      UnauthorizedException,
+    );
     expect(jwtService.sign).not.toHaveBeenCalled();
   });
 });
