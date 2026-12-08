@@ -30,6 +30,15 @@ export interface NewUser {
   appleId?: string | null;
 }
 
+/**
+ * An account just created, with the `token_version` the database gave it:
+ * what its first access token is signed with.
+ */
+export interface CreatedUser {
+  user: UserDetail;
+  tokenVersion: number;
+}
+
 @Injectable()
 export class UsersService {
   private static readonly BCRYPT_SALT_ROUNDS = 10;
@@ -43,7 +52,7 @@ export class UsersService {
   async createUser(
     userPayload: NewUser,
     manager: EntityManager,
-  ): Promise<UserDetail> {
+  ): Promise<CreatedUser> {
     await this.validateUserDoesNotExist(userPayload.email, manager);
 
     const hashedPassword = userPayload.password
@@ -56,7 +65,12 @@ export class UsersService {
       manager,
     );
 
-    return UserMapper.toUserDetail(createdUser, SubscriptionPlan.STANDARD);
+    // save() reads the columns with a default back from the row it inserted,
+    // token_version included.
+    return {
+      user: UserMapper.toUserDetail(createdUser, SubscriptionPlan.STANDARD),
+      tokenVersion: createdUser.tokenVersion,
+    };
   }
 
   /**

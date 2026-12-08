@@ -1,5 +1,9 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { SocialIdField, UsersService } from '../users/users.service';
+import {
+  CreatedUser,
+  SocialIdField,
+  UsersService,
+} from '../users/users.service';
 import { JwtService } from '@nestjs/jwt';
 import {
   ChangePasswordResponseDto,
@@ -37,9 +41,6 @@ const googleClient = new OAuth2Client(
 );
 
 const MAX_VERIFICATION_ATTEMPTS = 5;
-
-/** The `token_version` of a new account: the column's default. */
-const NEW_ACCOUNT_TOKEN_VERSION = 0;
 
 /** For an email from a Google/Apple token, which no request schema checks. */
 function normalizeEmail(email: unknown): string {
@@ -161,11 +162,14 @@ export class AuthService {
       providerId,
       email,
     );
-    const user = account
-      ? UserMapper.toUserDetail(
-          account,
-          await this.subscriptionsService.getCurrentPlan(account.id),
-        )
+    const { user, tokenVersion }: CreatedUser = account
+      ? {
+          user: UserMapper.toUserDetail(
+            account,
+            await this.subscriptionsService.getCurrentPlan(account.id),
+          ),
+          tokenVersion: account.tokenVersion,
+        }
       : await this.createSocialAccount(
           provider,
           providerId,
@@ -174,9 +178,6 @@ export class AuthService {
           identity.lastName,
         );
 
-    const tokenVersion = account
-      ? account.tokenVersion
-      : NEW_ACCOUNT_TOKEN_VERSION;
     return { accessToken: this.generateAccessToken(user, tokenVersion), user };
   }
 
@@ -244,7 +245,7 @@ export class AuthService {
     email: string,
     firstName: unknown,
     lastName: unknown,
-  ): Promise<UserDetail> {
+  ): Promise<CreatedUser> {
     const base = {
       email,
       firstName: typeof firstName === 'string' ? firstName : '',
@@ -256,7 +257,7 @@ export class AuthService {
     await queryRunner.startTransaction();
 
     try {
-      const user = await this.usersService.createUser(
+      const created = await this.usersService.createUser(
         provider === 'googleId'
           ? { ...base, googleId: providerId }
           : { ...base, appleId: providerId },
@@ -264,12 +265,12 @@ export class AuthService {
       );
 
       await this.walletsService.createWallet(
-        { title: 'My wallet', ownerId: user.id, isDefault: true },
+        { title: 'My wallet', ownerId: created.user.id, isDefault: true },
         queryRunner.manager,
       );
 
       await queryRunner.commitTransaction();
-      return user;
+      return created;
     } catch (err) {
       await queryRunner.rollbackTransaction();
       // A concurrent sign-in with the same identity created it first: this
@@ -299,7 +300,7 @@ export class AuthService {
       // registerSchema already trimmed the names and normalized the email.
       // Social ids are only ever set from a verified Google/Apple token
       // (see googleLogin/appleLogin), never from a registration body.
-      const user = await this.usersService.createUser(
+      const { user, tokenVersion } = await this.usersService.createUser(
         {
           firstName: capitalize(payload.firstName),
           lastName: capitalize(payload.lastName),
@@ -318,10 +319,7 @@ export class AuthService {
 
       await queryRunner.commitTransaction();
 
-      const accessToken = this.generateAccessToken(
-        user,
-        NEW_ACCOUNT_TOKEN_VERSION,
-      );
+      const accessToken = this.generateAccessToken(user, tokenVersion);
       return { accessToken, user };
     } catch (err) {
       await queryRunner.rollbackTransaction();

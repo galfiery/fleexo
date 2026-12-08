@@ -68,6 +68,23 @@ describe('UsersService.createUser', () => {
     expect(saved.password).toMatch(/^\$2/);
   });
 
+  it('returns the token_version of the saved row, read back by save()', async () => {
+    const { service, manager } = buildService();
+    manager.save.mockImplementation(async (_entity: any, data: any) => ({
+      ...data,
+      id: 'new-user',
+      tokenVersion: 3,
+    }));
+
+    const created = await service.createUser(base, manager);
+
+    expect(created.tokenVersion).toBe(3);
+    expect(created.user).toMatchObject({
+      id: 'new-user',
+      email: 'ada@example.com',
+    });
+  });
+
   it.each([
     ['googleId', 'google-1'],
     ['appleId', 'apple-1'],

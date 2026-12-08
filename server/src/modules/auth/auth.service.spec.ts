@@ -216,9 +216,11 @@ describe('AuthService registration', () => {
   function setup() {
     const manager = {};
     const usersService: any = {
-      createUser: jest
-        .fn()
-        .mockResolvedValue({ id: 'new-user', email: 'ada@example.com' }),
+      createUser: jest.fn().mockResolvedValue({
+        // Not 0: the token must carry the version the row was created with.
+        user: { id: 'new-user', email: 'ada@example.com' },
+        tokenVersion: 7,
+      }),
     };
     const plain = (value: any) =>
       String(value).normalize('NFD').replace(/\p{M}/gu, '');
@@ -303,7 +305,7 @@ describe('AuthService registration', () => {
     expect(jwtService.sign).toHaveBeenCalledWith({
       sub: 'new-user',
       email: 'ada@example.com',
-      tv: 0,
+      tv: 7,
     });
   });
 
@@ -485,9 +487,11 @@ describe('AuthService social login', () => {
       findBySocialId: jest.fn().mockResolvedValue(linked),
       findByUsername: jest.fn().mockResolvedValue(account),
       linkSocialAccount: jest.fn().mockResolvedValue(true),
-      createUser: jest
-        .fn()
-        .mockResolvedValue({ id: 'new-user', email: 'new@example.com' }),
+      createUser: jest.fn().mockResolvedValue({
+        // Not 0: the token must carry the version the row was created with.
+        user: { id: 'new-user', email: 'new@example.com' },
+        tokenVersion: 7,
+      }),
     };
     const jwtService: any = { sign: jest.fn().mockReturnValue('jwt') };
     const dataSource: any = {
@@ -669,7 +673,7 @@ describe('AuthService social login', () => {
       expect(jwtService.sign).toHaveBeenCalledWith({
         sub: 'new-user',
         email: 'new@example.com',
-        tv: 0,
+        tv: 7,
       });
       expect(usersService.createUser).toHaveBeenCalledWith(
         expect.objectContaining({
