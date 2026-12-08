@@ -2,17 +2,27 @@ version: 2
 updates:
   - package-ecosystem: npm
     directory: /
+    # Pull requests target develop, like any other branch (master is the release branch).
+    target-branch: develop
     schedule:
       interval: monthly
+    # One pull request for every minor and patch update of the month, one per
+    # major so each breaking change is reviewed on its own.
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
     ignore:
-      # Pinned on purpose: Prisma 8 is a different major, mysql2 is the app's driver,
-      # Expo SDK packages move together with `expo install`.
-      - dependency-name: prisma
-        update-types: [version-update:semver-major]
-      - dependency-name: mysql2
+      # Expo SDK packages, React and React Native move together with `expo install`.
       - dependency-name: "expo*"
       - dependency-name: "react*"
+      # Prisma 8 is a different major, still a release candidate.
+      - dependency-name: prisma
+        update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
     directory: /
+    target-branch: develop
     schedule:
       interval: monthly
+    groups:
+      github-actions:
+        patterns: ["*"]

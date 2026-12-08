@@ -14,9 +14,19 @@ nodeLinker: hoisted
 # Install scripts allowed to run.
 allowBuilds:
   "@nestjs/core": false
+  # Brought in by jest; its prebuilt binaries make the build-from-source
+  # script unnecessary.
+  "@parcel/watcher": false
   "@prisma/engines": true
   bcrypt: true
   prisma: true
 
 minimumReleaseAgeExclude:
   - prettier@3.10.2
+
+# Security fixes for transitive dependencies whose parent has no fixed
+# release yet. Remove each entry once the parent ships the fix.
+overrides:
+  # @prisma/config 7.10.1 pins effect 3.20.0, which has a ReDoS
+  # (GHSA-7589-6fvf-x4pw, fixed in 3.22.1). Only the Prisma CLI uses it.
+  "@prisma/config>effect": 3.22.6

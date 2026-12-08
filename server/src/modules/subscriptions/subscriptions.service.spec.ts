@@ -1,4 +1,3 @@
-import axios from 'axios';
 import { ConfigService } from '@nestjs/config';
 import { NotificationsService } from '../notifications/notifications.service';
 import { UsersService } from '../users/users.service';
@@ -14,8 +13,11 @@ import {
   WebhookEventStatus,
 } from './dto/subscription.dto';
 
-jest.mock('axios');
-const mockedAxios = axios as jest.Mocked<typeof axios>;
+const jsonResponse = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
 
 const INTERNAL_USER_ID = '69ae7059-e6a6-4b4f-94dd-66dccc4e4b7a';
 const OTHER_INTERNAL_USER_ID = 'a3c1f0d2-1111-4a2b-8c3d-000000000001';
@@ -63,8 +65,15 @@ describe('SubscriptionsService', () => {
     };
   }
 
+  let fetchMock: jest.SpiedFunction<typeof fetch>;
+
+  beforeEach(() => {
+    fetchMock = jest.spyOn(global, 'fetch');
+  });
+
   afterEach(() => {
     jest.clearAllMocks();
+    fetchMock.mockRestore();
   });
 
   describe('reconcileWithRevenueCat', () => {
@@ -77,7 +86,7 @@ describe('SubscriptionsService', () => {
       const plan = await service.reconcileWithRevenueCat(INTERNAL_USER_ID);
 
       expect(plan).toBe(SubscriptionPlan.STANDARD);
-      expect(mockedAxios.get).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('self-heals the local mirror when RevenueCat reports an active entitlement the mirror missed', async () => {
@@ -92,8 +101,8 @@ describe('SubscriptionsService', () => {
           currentPeriodEnd: new Date(Date.now() + 1000 * 60 * 60 * 24 * 20),
         }); // lookup inside the final getCurrentPlan
 
-      mockedAxios.get.mockResolvedValue({
-        data: {
+      fetchMock.mockResolvedValue(
+        jsonResponse({
           subscriber: {
             entitlements: {
               premium: {
@@ -115,8 +124,8 @@ describe('SubscriptionsService', () => {
               },
             },
           },
-        },
-      });
+        }),
+      );
 
       const plan = await service.reconcileWithRevenueCat(INTERNAL_USER_ID);
 
@@ -135,9 +144,9 @@ describe('SubscriptionsService', () => {
       configService.get.mockReturnValue('secret-key');
       subscriptionsRepository.findOne.mockResolvedValue(null);
 
-      mockedAxios.get.mockResolvedValue({
-        data: { subscriber: { entitlements: {}, subscriptions: {} } },
-      });
+      fetchMock.mockResolvedValue(
+        jsonResponse({ subscriber: { entitlements: {}, subscriptions: {} } }),
+      );
 
       const plan = await service.reconcileWithRevenueCat(INTERNAL_USER_ID);
 
@@ -151,7 +160,22 @@ describe('SubscriptionsService', () => {
         buildService();
       configService.get.mockReturnValue('secret-key');
       subscriptionsRepository.findOne.mockResolvedValue(null);
-      mockedAxios.get.mockRejectedValue(new Error('network error'));
+      fetchMock.mockRejectedValue(new TypeError('fetch failed'));
+
+      const plan = await service.reconcileWithRevenueCat(INTERNAL_USER_ID);
+
+      expect(plan).toBe(SubscriptionPlan.STANDARD);
+      expect(subscriptionsRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the local mirror when RevenueCat answers with an error status', async () => {
+      const { service, subscriptionsRepository, configService } =
+        buildService();
+      configService.get.mockReturnValue('secret-key');
+      subscriptionsRepository.findOne.mockResolvedValue(null);
+      fetchMock.mockResolvedValue(
+        jsonResponse({ code: 7225, message: 'Invalid API key.' }, 401),
+      );
 
       const plan = await service.reconcileWithRevenueCat(INTERNAL_USER_ID);
 
