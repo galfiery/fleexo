@@ -116,7 +116,7 @@ A password change revokes every access token on the server, this device's includ
 
 The auth store registers its handlers with `configureApiAuth()` so that `api.ts` does not import the store (which would create an import cycle).
 
-> The base URL is currently hard-coded to the production server in `services/api.ts`.
+The base URL is read from `EXPO_PUBLIC_API_URL` (see [Configuration](#configuration)); `services/api.ts` throws at startup when it is missing.
 
 ### Server state: TanStack Query
 
