@@ -166,7 +166,7 @@ erDiagram
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `wallets`                | Separate sets of personal finances. Each user has one default wallet, created at registration                                                                                                                            |
 | `expenses`               | Every transaction. `is_income` distinguishes income from expenses. A row belongs either to a wallet (personal) or to a group                                                                                             |
-| `expense_categories`     | System categories (`owner_id` null) shared by everyone, plus custom ones owned by a user and optionally scoped to a wallet                                                                                               |
+| `expense_categories`     | System categories (`owner_id` null) shared by everyone, plus custom ones owned by a user and optionally scoped to a wallet. A migration seeds the system categories, `NONE` included, when there are none              |
 | `budgets`                | Spending limit for a category over a period (`frequency`, `start_date`, `end_date`). An expired budget is renewed as a **new row** for the next period, so history is kept and the threshold alert fires again           |
 | `recurring_transactions` | Template for a repeating expense or income. `next_occurrence_date` tracks the next one to generate. Generated rows in `expenses` point back to it; the unique key `(recurring_transaction_id, date)` prevents duplicates |
 
