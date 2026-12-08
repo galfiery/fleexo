@@ -4,7 +4,6 @@ import { ConfigService } from '@nestjs/config';
 import { Repository } from 'typeorm';
 import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
-import axios from 'axios';
 import { Subscription } from './entities/subscription.entity';
 import { WebhookEvent } from './entities/webhook-event.entity';
 import type { RevenueCatWebhookEvent } from './dto/revenuecat-webhook.schema';
@@ -68,6 +67,16 @@ interface RevenueCatSubscriberResponse {
     entitlements: Record<string, RevenueCatEntitlement>;
     subscriptions: Record<string, RevenueCatSubscriptionInfo>;
   };
+}
+
+/** A non-2xx answer from the RevenueCat REST API, with its body for the logs. */
+class RevenueCatHttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: string,
+  ) {
+    super(`RevenueCat responded with status ${status}`);
+  }
 }
 
 /**
@@ -584,14 +593,15 @@ export class SubscriptionsService {
       const url = `https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(userId)}`;
       this.logger.log(`[reconcile] calling RevenueCat GET ${url}`);
 
-      const { data, status } = await axios.get<RevenueCatSubscriberResponse>(
-        url,
-        {
-          headers: { Authorization: `Bearer ${apiKey}` },
-        },
-      );
+      const response = await fetch(url, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+      if (!response.ok) {
+        throw new RevenueCatHttpError(response.status, await response.text());
+      }
+      const data = (await response.json()) as RevenueCatSubscriberResponse;
       this.logger.log(
-        `[reconcile] RevenueCat responded status=${status} userId=${userId}`,
+        `[reconcile] RevenueCat responded status=${response.status} userId=${userId}`,
       );
 
       const entitlement =
@@ -636,11 +646,17 @@ export class SubscriptionsService {
       // the HTTP status + response body here is what distinguishes a
       // bad/scope-limited key (401/403, with a body explaining why)
       // from a userId RevenueCat has simply never seen (404).
-      const isAxiosError = axios.isAxiosError(error);
+      // fetch rejects with a TypeError when no response arrives at all.
+      const isHttpError = error instanceof RevenueCatHttpError;
+      const status = isHttpError
+        ? error.status
+        : error instanceof TypeError
+          ? 'no-response'
+          : 'n/a';
       this.logger.warn(
-        `[reconcile] RevenueCat call failed for userId=${userId} status=${isAxiosError ? (error.response?.status ?? 'no-response') : 'n/a'}`,
-        isAxiosError
-          ? JSON.stringify(error.response?.data ?? error.message)
+        `[reconcile] RevenueCat call failed for userId=${userId} status=${status}`,
+        isHttpError
+          ? error.body
           : error instanceof Error
             ? error.message
             : String(error),
