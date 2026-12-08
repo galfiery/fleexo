@@ -10,7 +10,7 @@ import type {
   ResetPasswordRequest,
   VerifyRegistrationRequest,
 } from "@fleexo/shared";
-import { LoginResponseDto } from "../dto/auth.dto";
+import { ChangePasswordResponseDto, LoginResponseDto } from "../dto/auth.dto";
 import { UserDetail } from "../dto/user.dto";
 
 const TOKEN_KEY = "token";
@@ -25,8 +25,17 @@ class AuthService {
     return data;
   }
 
-  async changePassword(data: ChangePasswordRequest): Promise<boolean> {
-    const response = await api.put<boolean>("/auth/change-password", data);
+  /**
+   * `false` for a wrong current password. A server older than token
+   * revocation answers `true` on success, with no new token to save.
+   */
+  async changePassword(
+    data: ChangePasswordRequest,
+  ): Promise<ChangePasswordResponseDto | boolean> {
+    const response = await api.put<ChangePasswordResponseDto | boolean>(
+      "/auth/change-password",
+      data,
+    );
     return response.data;
   }
 

@@ -168,7 +168,7 @@ sequenceDiagram
 
 ## Password change
 
-Implemented in `AuthService.changePassword`. Like a reset, it revokes every access token of the user, including the one of the device making the request, which gets a new token in the response.
+Implemented in `AuthService.changePassword` on the server and `useChangePassword` in the app. Like a reset, it revokes every access token of the user, including the one of the device making the request, which gets a new token in the response.
 
 ```mermaid
 sequenceDiagram
@@ -184,6 +184,7 @@ sequenceDiagram
         API->>DB: In one transaction: update password and token_version + 1, read the new version
         API->>API: Sign a token with tv = new version
         API-->>App: { accessToken }
+        App->>App: useAuthStore.setToken (memory + AsyncStorage)
     end
 ```
 

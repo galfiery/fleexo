@@ -7,6 +7,7 @@ declare module "axios" {
   interface AxiosRequestConfig {
     _retriedAfterReconcile?: boolean;
     _skipReconcile?: boolean;
+    _retriedWithNewToken?: boolean;
   }
 }
 
@@ -95,6 +96,26 @@ function isAuthEndpoint(config?: InternalAxiosRequestConfig) {
   return AUTH_ENDPOINTS.some((path) => config?.url?.startsWith(path));
 }
 
+/**
+ * A 401 for a token the session has replaced since the request was sent:
+ * a password change revokes the old token, so requests still in flight with
+ * it fail. Such a request is replayed once with the current token instead of
+ * logging the user out.
+ */
+function sentWithReplacedToken(
+  error: AxiosError,
+  config?: InternalAxiosRequestConfig,
+) {
+  const token = authHandlers?.getToken();
+  return (
+    error.response?.status === 401 &&
+    !!config &&
+    !!token &&
+    !config._retriedWithNewToken &&
+    config.headers.Authorization !== `Bearer ${token}`
+  );
+}
+
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
@@ -105,6 +126,11 @@ api.interceptors.response.use(
       if (await reconcileSubscription()) {
         return api(config!);
       }
+    }
+
+    if (sentWithReplacedToken(error, config)) {
+      config!._retriedWithNewToken = true;
+      return api(config!);
     }
 
     const appError = normalizeApiError(error);
