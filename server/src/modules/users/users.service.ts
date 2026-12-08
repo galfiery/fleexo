@@ -59,6 +59,11 @@ export class UsersService {
     return UserMapper.toUserDetail(createdUser, SubscriptionPlan.STANDARD);
   }
 
+  /**
+   * Sets a new password and revokes every access token issued before: the
+   * same UPDATE increments `token_version`, so no token can outlive the
+   * password it was signed under (see JwtStrategy).
+   */
   async updateUserPassword(
     userId: string,
     newPassword: string,
@@ -66,7 +71,10 @@ export class UsersService {
     const hashedPassword = await this.hashPassword(newPassword);
     const result = await this.usersRepository.update(
       { id: userId },
-      { password: hashedPassword },
+      {
+        password: hashedPassword,
+        tokenVersion: () => 'token_version + 1',
+      },
     );
 
     return result.affected ? true : false;

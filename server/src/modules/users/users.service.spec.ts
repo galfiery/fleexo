@@ -1,3 +1,4 @@
+import bcrypt from 'bcrypt';
 import { IsNull } from 'typeorm';
 import { CurrenciesService } from '../currencies/currencies.service';
 import { createService } from '../../testing/create-service';
@@ -121,6 +122,38 @@ describe('UsersService.findBySocialId', () => {
 
     await expect(service.findBySocialId('googleId', '')).resolves.toBe(null);
     expect(usersRepository.findOne).not.toHaveBeenCalled();
+  });
+});
+
+describe('UsersService.updateUserPassword', () => {
+  function withUpdate(affected: number) {
+    const usersRepository: any = {
+      update: jest.fn().mockResolvedValue({ affected }),
+    };
+    const service = createService(UsersService, [[User, usersRepository]]);
+    return { service, usersRepository };
+  }
+
+  it('stores the hash and increments the token version in one update', async () => {
+    const { service, usersRepository } = withUpdate(1);
+
+    await expect(
+      service.updateUserPassword('u1', 'new-password'),
+    ).resolves.toBe(true);
+
+    expect(usersRepository.update).toHaveBeenCalledTimes(1);
+    const [where, values] = usersRepository.update.mock.calls[0];
+    expect(where).toEqual({ id: 'u1' });
+    await expect(bcrypt.compare('new-password', values.password)).resolves.toBe(
+      true,
+    );
+    expect(values.tokenVersion()).toBe('token_version + 1');
+  });
+
+  it('reports a missing user', async () => {
+    const { service } = withUpdate(0);
+
+    await expect(service.updateUserPassword('u1', 'x')).resolves.toBe(false);
   });
 });
 

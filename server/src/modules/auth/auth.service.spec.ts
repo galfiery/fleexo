@@ -86,7 +86,7 @@ describe('AuthService.resetPassword', () => {
     expect(resetTokenRepo.findOne).not.toHaveBeenCalled();
   });
 
-  it('still resets the password with a valid token, and marks it used', async () => {
+  it('resets the password with a valid token (revoking the tokens), and marks it used', async () => {
     const { service, resetTokenRepo, usersService } = buildService();
 
     await expect(
@@ -118,6 +118,47 @@ describe('AuthService.resetPassword', () => {
 
     await expect(
       service.resetPassword({ token: 'valid-token', newPassword: 'x' }),
+    ).resolves.toBe(false);
+    expect(usersService.updateUserPassword).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthService.changePassword', () => {
+  async function setup() {
+    const usersService: any = {
+      findById: jest.fn().mockResolvedValue({
+        id: 'user-1',
+        password: await bcrypt.hash('current-password', 4),
+      }),
+      updateUserPassword: jest.fn().mockResolvedValue(true),
+    };
+    const service = createService(AuthService, [[UsersService, usersService]]);
+    return { service, usersService };
+  }
+
+  it('sets the new password through updateUserPassword, which revokes the tokens', async () => {
+    const { service, usersService } = await setup();
+
+    await expect(
+      service.changePassword({ id: 'user-1' } as any, {
+        currentPassword: 'current-password',
+        newPassword: 'new-password',
+      }),
+    ).resolves.toBe(true);
+    expect(usersService.updateUserPassword).toHaveBeenCalledWith(
+      'user-1',
+      'new-password',
+    );
+  });
+
+  it('changes nothing, tokens included, with a wrong current password', async () => {
+    const { service, usersService } = await setup();
+
+    await expect(
+      service.changePassword({ id: 'user-1' } as any, {
+        currentPassword: 'wrong-password',
+        newPassword: 'new-password',
+      }),
     ).resolves.toBe(false);
     expect(usersService.updateUserPassword).not.toHaveBeenCalled();
   });

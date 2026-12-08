@@ -426,6 +426,8 @@ export class AuthService {
     if (!resetToken) return false;
     if (resetToken.expiresAt < new Date()) return false;
 
+    // Also revokes the tokens issued before: whoever had them may be the
+    // reason for the reset.
     const updated = await this.usersService.updateUserPassword(
       resetToken.userId,
       dto.newPassword,
@@ -456,6 +458,7 @@ export class AuthService {
       userFound.password,
     );
     if (!valid) return false;
+    // Also revokes every token issued before, this device's included.
     return await this.usersService.updateUserPassword(
       user.id,
       payload.newPassword,
