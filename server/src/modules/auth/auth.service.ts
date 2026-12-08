@@ -26,12 +26,16 @@ import appleSignin from 'apple-signin-auth';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { isDuplicateKeyError } from '../../common/database-errors';
 import { isLookupKey } from '../../common/lookup-key';
+import type { JwtPayload } from './strategies/jwt.strategy';
 
 const googleClient = new OAuth2Client(
   '776169445798-smdn48h9tvefcvvmjktu7i5ci5v127u5.apps.googleusercontent.com',
 );
 
 const MAX_VERIFICATION_ATTEMPTS = 5;
+
+/** The `token_version` of a new account: the column's default. */
+const NEW_ACCOUNT_TOKEN_VERSION = 0;
 
 /** For an email from a Google/Apple token, which no request schema checks. */
 function normalizeEmail(email: unknown): string {
@@ -77,8 +81,10 @@ export class AuthService {
   ) {}
 
   async login(username: string, password: string): Promise<LoginResponseDto> {
-    const user: UserDetail = await this.validateUser(username, password);
-    const accessToken: string = this.generateAccessToken(user);
+    const account = await this.validateUser(username, password);
+    const plan = await this.subscriptionsService.getCurrentPlan(account.id);
+    const user = UserMapper.toUserDetail(account, plan);
+    const accessToken = this.generateAccessToken(user, account.tokenVersion);
     return { accessToken, user };
   }
 
@@ -164,7 +170,10 @@ export class AuthService {
           identity.lastName,
         );
 
-    return { accessToken: this.generateAccessToken(user), user };
+    const tokenVersion = account
+      ? account.tokenVersion
+      : NEW_ACCOUNT_TOKEN_VERSION;
+    return { accessToken: this.generateAccessToken(user, tokenVersion), user };
   }
 
   /**
@@ -305,10 +314,10 @@ export class AuthService {
 
       await queryRunner.commitTransaction();
 
-      const accessToken = this.jwtService.sign({
-        sub: user.id,
-        email: user.email,
-      });
+      const accessToken = this.generateAccessToken(
+        user,
+        NEW_ACCOUNT_TOKEN_VERSION,
+      );
       return { accessToken, user };
     } catch (err) {
       await queryRunner.rollbackTransaction();
@@ -453,14 +462,24 @@ export class AuthService {
     );
   }
 
-  private generateAccessToken(user: UserDetail): string {
-    return this.jwtService.sign({
+  /**
+   * `tokenVersion` is the user's current `token_version`: the token stops
+   * working once that is incremented (see JwtStrategy).
+   */
+  private generateAccessToken(
+    user: Pick<UserDetail, 'id' | 'email'>,
+    tokenVersion: number,
+  ): string {
+    const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
-    });
+      tv: tokenVersion,
+    };
+    return this.jwtService.sign(payload);
   }
 
-  async validateUser(email: string, password: string) {
+  /** The account these credentials sign into. */
+  private async validateUser(email: string, password: string): Promise<User> {
     const user = await this.usersService.findByUsername(email);
 
     if (!user) throw new UnauthorizedException('Invalid credentials.');
@@ -484,7 +503,6 @@ export class AuthService {
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) throw new UnauthorizedException('Invalid credentials.');
 
-    const plan = await this.subscriptionsService.getCurrentPlan(user.id);
-    return UserMapper.toUserDetail(user, plan);
+    return user;
   }
 }

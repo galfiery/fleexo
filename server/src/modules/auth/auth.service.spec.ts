@@ -1,5 +1,6 @@
 import { UnauthorizedException } from '@nestjs/common';
 import appleSignin from 'apple-signin-auth';
+import bcrypt from 'bcrypt';
 import { JwtService } from '@nestjs/jwt';
 import { DataSource } from 'typeorm';
 import { createService } from '../../testing/create-service';
@@ -225,6 +226,7 @@ describe('AuthService registration', () => {
     expect(jwtService.sign).toHaveBeenCalledWith({
       sub: 'new-user',
       email: 'ada@example.com',
+      tv: 0,
     });
   });
 
@@ -324,12 +326,73 @@ describe('AuthService registration', () => {
   });
 });
 
+describe('AuthService.login', () => {
+  function setup(account: Record<string, unknown> | null) {
+    const usersService: any = {
+      findByUsername: jest.fn().mockResolvedValue(account),
+    };
+    const jwtService: any = { sign: jest.fn().mockReturnValue('jwt') };
+    const subscriptionsService: any = {
+      getCurrentPlan: jest.fn().mockResolvedValue('PREMIUM'),
+    };
+    const service = createService(AuthService, [
+      [UsersService, usersService],
+      [JwtService, jwtService],
+      [SubscriptionsService, subscriptionsService],
+    ]);
+    return { service, jwtService };
+  }
+
+  const account = async () => ({
+    id: 'user-1',
+    email: 'ada@example.com',
+    firstName: 'Ada',
+    password: await bcrypt.hash('right-password', 4),
+    tokenVersion: 2,
+  });
+
+  it("signs the account's token version into the token", async () => {
+    const { service, jwtService } = setup(await account());
+
+    await expect(
+      service.login('ada@example.com', 'right-password'),
+    ).resolves.toMatchObject({
+      accessToken: 'jwt',
+      user: { id: 'user-1', plan: 'PREMIUM' },
+    });
+    expect(jwtService.sign).toHaveBeenCalledWith({
+      sub: 'user-1',
+      email: 'ada@example.com',
+      tv: 2,
+    });
+  });
+
+  it('does not expose the token version in the user it returns', async () => {
+    const { service } = setup(await account());
+
+    const { user } = await service.login('ada@example.com', 'right-password');
+
+    expect(user).not.toHaveProperty('tokenVersion');
+  });
+
+  it('rejects a wrong password without signing a token', async () => {
+    const { service, jwtService } = setup(await account());
+
+    await expect(
+      service.login('ada@example.com', 'wrong-password'),
+    ).rejects.toThrow(new UnauthorizedException('Invalid credentials.'));
+    expect(jwtService.sign).not.toHaveBeenCalled();
+  });
+});
+
 describe('AuthService social login', () => {
   const existing = {
     id: 'victim',
     email: 'ada@example.com',
     googleId: null as string | null,
     appleId: null as string | null,
+    // Not the default: the token must carry the account's own version.
+    tokenVersion: 3,
   };
 
   /**
@@ -428,6 +491,7 @@ describe('AuthService social login', () => {
       expect(jwtService.sign).toHaveBeenCalledWith({
         sub: 'victim',
         email: 'ada@example.com',
+        tv: 3,
       });
     });
 
@@ -451,6 +515,7 @@ describe('AuthService social login', () => {
       expect(jwtService.sign).toHaveBeenCalledWith({
         sub: 'victim',
         email: 'ada@old-domain.com',
+        tv: 3,
       });
     });
 
@@ -481,6 +546,7 @@ describe('AuthService social login', () => {
       expect(jwtService.sign).toHaveBeenCalledWith({
         sub: 'victim',
         email: 'ada@example.com',
+        tv: 3,
       });
     });
 
@@ -518,11 +584,16 @@ describe('AuthService social login', () => {
     });
 
     it('creates an account for a new verified address', async () => {
-      const { service, usersService } = setup(null);
+      const { service, usersService, jwtService } = setup(null);
       google({ ...verified, email: 'New@Example.com' });
 
       await service.googleLogin('token');
 
+      expect(jwtService.sign).toHaveBeenCalledWith({
+        sub: 'new-user',
+        email: 'new@example.com',
+        tv: 0,
+      });
       expect(usersService.createUser).toHaveBeenCalledWith(
         expect.objectContaining({
           email: 'new@example.com',
@@ -625,6 +696,7 @@ describe('AuthService social login', () => {
       expect(jwtService.sign).toHaveBeenCalledWith({
         sub: 'victim',
         email: 'ada@old-domain.com',
+        tv: 3,
       });
     });
 

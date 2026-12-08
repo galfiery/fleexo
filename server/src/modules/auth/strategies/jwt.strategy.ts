@@ -6,9 +6,14 @@ import { UsersService } from '../../users/users.service';
 import { getJwtSecret } from '../jwt-secret';
 
 /** The claims signed into an access token. */
-interface JwtPayload {
+export interface JwtPayload {
   sub: string;
   email: string;
+  /**
+   * The user's `token_version` when the token was issued. Missing from the
+   * tokens issued before it existed, which count as version 0.
+   */
+  tv?: number;
 }
 
 @Injectable()
