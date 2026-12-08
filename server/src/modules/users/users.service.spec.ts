@@ -126,23 +126,27 @@ describe('UsersService.findBySocialId', () => {
 });
 
 describe('UsersService.updateUserPassword', () => {
-  function withUpdate(affected: number) {
-    const usersRepository: any = {
+  /** `row`: what the transaction reads back after the update. */
+  function setup(affected: number, row: Record<string, unknown> | null) {
+    const manager: any = {
       update: jest.fn().mockResolvedValue({ affected }),
+      findOne: jest.fn().mockResolvedValue(row),
+    };
+    const usersRepository: any = {
+      manager: { transaction: jest.fn(async (work: any) => work(manager)) },
     };
     const service = createService(UsersService, [[User, usersRepository]]);
-    return { service, usersRepository };
+    return { service, manager, usersRepository };
   }
 
   it('stores the hash and increments the token version in one update', async () => {
-    const { service, usersRepository } = withUpdate(1);
+    const { service, manager } = setup(1, { id: 'u1', tokenVersion: 3 });
 
-    await expect(
-      service.updateUserPassword('u1', 'new-password'),
-    ).resolves.toBe(true);
+    await service.updateUserPassword('u1', 'new-password');
 
-    expect(usersRepository.update).toHaveBeenCalledTimes(1);
-    const [where, values] = usersRepository.update.mock.calls[0];
+    expect(manager.update).toHaveBeenCalledTimes(1);
+    const [entity, where, values] = manager.update.mock.calls[0];
+    expect(entity).toBe(User);
     expect(where).toEqual({ id: 'u1' });
     await expect(bcrypt.compare('new-password', values.password)).resolves.toBe(
       true,
@@ -150,10 +154,25 @@ describe('UsersService.updateUserPassword', () => {
     expect(values.tokenVersion()).toBe('token_version + 1');
   });
 
-  it('reports a missing user', async () => {
-    const { service } = withUpdate(0);
+  it('returns the new version, read back in the same transaction', async () => {
+    const { service, manager, usersRepository } = setup(1, {
+      id: 'u1',
+      tokenVersion: 3,
+    });
 
-    await expect(service.updateUserPassword('u1', 'x')).resolves.toBe(false);
+    await expect(service.updateUserPassword('u1', 'x')).resolves.toBe(3);
+    expect(usersRepository.manager.transaction).toHaveBeenCalledTimes(1);
+    expect(manager.findOne).toHaveBeenCalledWith(User, {
+      select: { id: true, tokenVersion: true },
+      where: { id: 'u1' },
+    });
+  });
+
+  it('returns null for a missing user, without reading anything back', async () => {
+    const { service, manager } = setup(0, null);
+
+    await expect(service.updateUserPassword('u1', 'x')).resolves.toBe(null);
+    expect(manager.findOne).not.toHaveBeenCalled();
   });
 });
 

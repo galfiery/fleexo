@@ -1,7 +1,11 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { SocialIdField, UsersService } from '../users/users.service';
 import { JwtService } from '@nestjs/jwt';
-import { LoginResponseDto, RegisterResponseDto } from './dto/auth.dto';
+import {
+  ChangePasswordResponseDto,
+  LoginResponseDto,
+  RegisterResponseDto,
+} from './dto/auth.dto';
 import type {
   ChangePasswordInput,
   RegisterInput,
@@ -428,11 +432,11 @@ export class AuthService {
 
     // Also revokes the tokens issued before: whoever had them may be the
     // reason for the reset.
-    const updated = await this.usersService.updateUserPassword(
+    const tokenVersion = await this.usersService.updateUserPassword(
       resetToken.userId,
       dto.newPassword,
     );
-    if (!updated) return false;
+    if (tokenVersion === null) return false;
 
     await this.resetTokenRepo.update({ id: resetToken.id }, { used: true });
 
@@ -447,10 +451,15 @@ export class AuthService {
     return true;
   }
 
+  /**
+   * A new token for the device that made the change, or false (kept for the
+   * app, which only checks for a falsy answer) if the current password is
+   * wrong.
+   */
   async changePassword(
     user: User,
     payload: ChangePasswordInput,
-  ): Promise<boolean> {
+  ): Promise<ChangePasswordResponseDto | false> {
     const userFound = await this.usersService.findById(user.id);
     if (!userFound) return false;
     const valid = await bcrypt.compare(
@@ -458,11 +467,15 @@ export class AuthService {
       userFound.password,
     );
     if (!valid) return false;
-    // Also revokes every token issued before, this device's included.
-    return await this.usersService.updateUserPassword(
+    // Also revokes every token issued before, this device's included: it
+    // gets a new one, signed with the new version.
+    const tokenVersion = await this.usersService.updateUserPassword(
       user.id,
       payload.newPassword,
     );
+    if (tokenVersion === null) return false;
+
+    return { accessToken: this.generateAccessToken(userFound, tokenVersion) };
   }
 
   /**

@@ -234,6 +234,21 @@ describe('auth routes with a body schema', () => {
       });
     });
 
+    it.each([
+      ['the new token', { accessToken: 'new-jwt' }],
+      ['false for a wrong current password', false],
+    ])('answers with %s', async (_label, result) => {
+      service.changePassword.mockResolvedValueOnce(result);
+
+      const res = await send('put', 'change-password', {
+        currentPassword: 'old',
+        newPassword: 'password1',
+      }).expect(200);
+
+      // Parsed from the text: supertest shows a falsy JSON body as {}.
+      expect(JSON.parse(res.text)).toEqual(result);
+    });
+
     it('rejects a short new password', async () => {
       await send('put', 'change-password', {
         currentPassword: 'old',

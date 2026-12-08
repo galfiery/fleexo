@@ -63,21 +63,35 @@ export class UsersService {
    * Sets a new password and revokes every access token issued before: the
    * same UPDATE increments `token_version`, so no token can outlive the
    * password it was signed under (see JwtStrategy).
+   *
+   * Returns the new version, to sign a token that stays valid, or null if
+   * the user doesn't exist. It is read back in the same transaction: the
+   * UPDATE locks the row until the commit, so a concurrent reset cannot
+   * slip in a later version between the two.
    */
   async updateUserPassword(
     userId: string,
     newPassword: string,
-  ): Promise<boolean> {
+  ): Promise<number | null> {
     const hashedPassword = await this.hashPassword(newPassword);
-    const result = await this.usersRepository.update(
-      { id: userId },
-      {
-        password: hashedPassword,
-        tokenVersion: () => 'token_version + 1',
-      },
-    );
 
-    return result.affected ? true : false;
+    return this.usersRepository.manager.transaction(async (manager) => {
+      const result = await manager.update(
+        User,
+        { id: userId },
+        {
+          password: hashedPassword,
+          tokenVersion: () => 'token_version + 1',
+        },
+      );
+      if (!result.affected) return null;
+
+      const user = await manager.findOne(User, {
+        select: { id: true, tokenVersion: true },
+        where: { id: userId },
+      });
+      return user ? user.tokenVersion : null;
+    });
   }
 
   /**

@@ -38,7 +38,8 @@ function buildService() {
     update: jest.fn().mockResolvedValue(undefined),
   };
   const usersService: any = {
-    updateUserPassword: jest.fn().mockResolvedValue(true),
+    // The new token version.
+    updateUserPassword: jest.fn().mockResolvedValue(1),
     findById: jest
       .fn()
       .mockResolvedValue({ id: 'user-1', email: 'a@b.c', firstName: 'A' }),
@@ -108,6 +109,16 @@ describe('AuthService.resetPassword', () => {
     );
   });
 
+  it('answers false when the user is gone, leaving the token unused', async () => {
+    const { service, resetTokenRepo, usersService } = buildService();
+    usersService.updateUserPassword.mockResolvedValue(null);
+
+    await expect(
+      service.resetPassword({ token: 'valid-token', newPassword: 'x' }),
+    ).resolves.toBe(false);
+    expect(resetTokenRepo.update).not.toHaveBeenCalled();
+  });
+
   it('rejects an expired token', async () => {
     const { service, resetTokenRepo, usersService } = buildService();
     resetTokenRepo.findOne.mockResolvedValue({
@@ -128,39 +139,64 @@ describe('AuthService.changePassword', () => {
     const usersService: any = {
       findById: jest.fn().mockResolvedValue({
         id: 'user-1',
+        email: 'ada@example.com',
         password: await bcrypt.hash('current-password', 4),
       }),
-      updateUserPassword: jest.fn().mockResolvedValue(true),
+      // The version the update has just set.
+      updateUserPassword: jest.fn().mockResolvedValue(5),
     };
-    const service = createService(AuthService, [[UsersService, usersService]]);
-    return { service, usersService };
+    const jwtService: any = { sign: jest.fn().mockReturnValue('new-jwt') };
+    const service = createService(AuthService, [
+      [UsersService, usersService],
+      [JwtService, jwtService],
+    ]);
+    return { service, usersService, jwtService };
   }
+
+  const change = (service: AuthService, currentPassword: string) =>
+    service.changePassword({ id: 'user-1' } as any, {
+      currentPassword,
+      newPassword: 'new-password',
+    });
 
   it('sets the new password through updateUserPassword, which revokes the tokens', async () => {
     const { service, usersService } = await setup();
 
-    await expect(
-      service.changePassword({ id: 'user-1' } as any, {
-        currentPassword: 'current-password',
-        newPassword: 'new-password',
-      }),
-    ).resolves.toBe(true);
+    await change(service, 'current-password');
+
     expect(usersService.updateUserPassword).toHaveBeenCalledWith(
       'user-1',
       'new-password',
     );
   });
 
-  it('changes nothing, tokens included, with a wrong current password', async () => {
-    const { service, usersService } = await setup();
+  it('answers with a token signed with the new version', async () => {
+    const { service, jwtService } = await setup();
 
-    await expect(
-      service.changePassword({ id: 'user-1' } as any, {
-        currentPassword: 'wrong-password',
-        newPassword: 'new-password',
-      }),
-    ).resolves.toBe(false);
+    await expect(change(service, 'current-password')).resolves.toEqual({
+      accessToken: 'new-jwt',
+    });
+    expect(jwtService.sign).toHaveBeenCalledWith({
+      sub: 'user-1',
+      email: 'ada@example.com',
+      tv: 5,
+    });
+  });
+
+  it('answers false, changing nothing and signing nothing, with a wrong current password', async () => {
+    const { service, usersService, jwtService } = await setup();
+
+    await expect(change(service, 'wrong-password')).resolves.toBe(false);
     expect(usersService.updateUserPassword).not.toHaveBeenCalled();
+    expect(jwtService.sign).not.toHaveBeenCalled();
+  });
+
+  it('answers false when the user is gone by the time of the update', async () => {
+    const { service, usersService, jwtService } = await setup();
+    usersService.updateUserPassword.mockResolvedValue(null);
+
+    await expect(change(service, 'current-password')).resolves.toBe(false);
+    expect(jwtService.sign).not.toHaveBeenCalled();
   });
 });
 
