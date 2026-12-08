@@ -87,10 +87,24 @@ export class AuthService {
 
   async login(username: string, password: string): Promise<LoginResponseDto> {
     const account = await this.validateUser(username, password);
+    return this.sessionFor(account);
+  }
+
+  /**
+   * The session of an existing account: its details with its current plan,
+   * and a token signed with its `token_version`.
+   */
+  private async sessionFor(account: User): Promise<LoginResponseDto> {
     const plan = await this.subscriptionsService.getCurrentPlan(account.id);
-    const user = UserMapper.toUserDetail(account, plan);
-    const accessToken = this.generateAccessToken(user, account.tokenVersion);
-    return { accessToken, user };
+    return this.sessionForNew({
+      user: UserMapper.toUserDetail(account, plan),
+      tokenVersion: account.tokenVersion,
+    });
+  }
+
+  /** The session of an account just created, as createUser returned it. */
+  private sessionForNew({ user, tokenVersion }: CreatedUser): LoginResponseDto {
+    return { accessToken: this.generateAccessToken(user, tokenVersion), user };
   }
 
   async appleLogin(
@@ -162,23 +176,16 @@ export class AuthService {
       providerId,
       email,
     );
-    const { user, tokenVersion }: CreatedUser = account
-      ? {
-          user: UserMapper.toUserDetail(
-            account,
-            await this.subscriptionsService.getCurrentPlan(account.id),
-          ),
-          tokenVersion: account.tokenVersion,
-        }
-      : await this.createSocialAccount(
-          provider,
-          providerId,
-          email,
-          identity.firstName,
-          identity.lastName,
-        );
+    if (account) return this.sessionFor(account);
 
-    return { accessToken: this.generateAccessToken(user, tokenVersion), user };
+    const created = await this.createSocialAccount(
+      provider,
+      providerId,
+      email,
+      identity.firstName,
+      identity.lastName,
+    );
+    return this.sessionForNew(created);
   }
 
   /**
@@ -300,7 +307,7 @@ export class AuthService {
       // registerSchema already trimmed the names and normalized the email.
       // Social ids are only ever set from a verified Google/Apple token
       // (see googleLogin/appleLogin), never from a registration body.
-      const { user, tokenVersion } = await this.usersService.createUser(
+      const created = await this.usersService.createUser(
         {
           firstName: capitalize(payload.firstName),
           lastName: capitalize(payload.lastName),
@@ -313,14 +320,12 @@ export class AuthService {
       );
 
       await this.walletsService.createWallet(
-        { title: 'My wallet', ownerId: user.id, isDefault: true },
+        { title: 'My wallet', ownerId: created.user.id, isDefault: true },
         queryRunner.manager,
       );
 
       await queryRunner.commitTransaction();
-
-      const accessToken = this.generateAccessToken(user, tokenVersion);
-      return { accessToken, user };
+      return this.sessionForNew(created);
     } catch (err) {
       await queryRunner.rollbackTransaction();
       throw err;
