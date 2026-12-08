@@ -7,7 +7,8 @@ import { MailService } from '../mail/mail.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { AuthService } from './auth.service';
 import { PasswordResetToken } from './entities/password-reset-token.entity';
-import { JwtPayload, JwtStrategy } from './strategies/jwt.strategy';
+import { JwtPayload } from './jwt-payload';
+import { JwtStrategy } from './strategies/jwt.strategy';
 
 /**
  * The whole revocation cycle with real tokens: signed by AuthService through

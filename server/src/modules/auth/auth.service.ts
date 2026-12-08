@@ -34,7 +34,7 @@ import appleSignin from 'apple-signin-auth';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { isDuplicateKeyError } from '../../common/database-errors';
 import { isLookupKey } from '../../common/lookup-key';
-import type { JwtPayload } from './strategies/jwt.strategy';
+import { createJwtPayload } from './jwt-payload';
 
 const googleClient = new OAuth2Client(
   '776169445798-smdn48h9tvefcvvmjktu7i5ci5v127u5.apps.googleusercontent.com',
@@ -489,12 +489,7 @@ export class AuthService {
     user: Pick<UserDetail, 'id' | 'email'>,
     tokenVersion: number,
   ): string {
-    const payload: JwtPayload = {
-      sub: user.id,
-      email: user.email,
-      tv: tokenVersion,
-    };
-    return this.jwtService.sign(payload);
+    return this.jwtService.sign(createJwtPayload(user, tokenVersion));
   }
 
   /** The account these credentials sign into. */
