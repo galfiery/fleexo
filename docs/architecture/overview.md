@@ -91,7 +91,7 @@ flowchart LR
     develop -- release --> master[master branch]
 
     subgraph GitHub Actions
-        ci[CI<br/>typecheck, lint, test, build]
+        ci[CI<br/>audit, typecheck, lint, test, build]
         pages[Deploy links]
     end
 
@@ -107,4 +107,4 @@ flowchart LR
 - **Database**: MySQL. SSL is enabled with `DB_SSL=true` for hosted databases.
 - **Mobile**: built and submitted with EAS (`mobile/eas.json`, profiles `development`, `preview`, `production`). The `eas-build-post-install` script in `mobile/package.json` compiles `@fleexo/shared` after EAS installs the workspace, before Metro bundles the app.
 - **Links site**: `.github/workflows/deploy-links.yml` publishes `links/public` to GitHub Pages when files under `links/` change. Its default URL is `https://galfiery.github.io/fleexo`, configurable on the server with `LINKS_BASE_URL`.
-- **CI**: `.github/workflows/ci.yml` runs `typecheck`, `lint`, `test` and `build` for every pull request and every push to `master`.
+- **CI**: `.github/workflows/ci.yml` runs `pnpm audit --prod --audit-level high`, then `typecheck`, `lint`, `test` and `build`, for every pull request and every push to `master`.

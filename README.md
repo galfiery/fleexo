@@ -119,7 +119,10 @@ pnpm typecheck
 pnpm lint
 pnpm test
 pnpm build
+pnpm audit --prod --audit-level high
 ```
+
+The audit fails on high or critical advisories in the production dependencies.
 
 Server-specific commands:
 
@@ -148,7 +151,7 @@ Contributions are welcome. Every change to the project must go through a **Pull 
 4. Once reviewed and approved, the PR is merged into `develop`.
 5. After `develop` has been validated, the changes are merged into `master` as part of the project's release process.
 
-Make sure the CI checks (typecheck, lint, test, build) pass on your Pull Request.
+Make sure the CI checks (audit, typecheck, lint, test, build) pass on your Pull Request.
 
 ### Use of AI tools
 

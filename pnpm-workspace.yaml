@@ -14,6 +14,9 @@ nodeLinker: hoisted
 # Install scripts allowed to run.
 allowBuilds:
   "@nestjs/core": false
+  # Brought in by jest; its prebuilt binaries make the build-from-source
+  # script unnecessary.
+  "@parcel/watcher": false
   "@prisma/engines": true
   bcrypt: true
   prisma: true
