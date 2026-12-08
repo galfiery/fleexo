@@ -157,7 +157,7 @@ erDiagram
 | Table           | Purpose                                                                                                                                                                                                                                                |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `users`         | Account and profile. `password` is null for accounts that only use Google or Apple sign-in. `is_active` and `token_version` are checked on every request; incrementing `token_version` (password reset or change) revokes all the user's access tokens |
-| `currencies`    | Currency catalogue (`code`, `symbol`, display `priority`)                                                                                                                                                                                              |
+| `currencies`    | Currency catalogue (`code`, `symbol`, display `priority`). A migration seeds EUR, the default currency of new accounts, when the table is empty                                                                                                        |
 | `user_settings` | Weekly, monthly and yearly spending targets                                                                                                                                                                                                            |
 
 ### Personal finances
