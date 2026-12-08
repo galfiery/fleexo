@@ -77,6 +77,7 @@ erDiagram
         varchar apple_id UK
         char currency_id FK
         tinyint is_active
+        int token_version "signed into access tokens as tv"
         varchar app_version
     }
     wallets {
@@ -153,11 +154,11 @@ erDiagram
 
 ### Core
 
-| Table           | Purpose                                                                                                                             |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `users`         | Account and profile. `password` is null for accounts that only use Google or Apple sign-in. `is_active` is checked on every request |
-| `currencies`    | Currency catalogue (`code`, `symbol`, display `priority`)                                                                           |
-| `user_settings` | Weekly, monthly and yearly spending targets                                                                                         |
+| Table           | Purpose                                                                                                                                                                                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `users`         | Account and profile. `password` is null for accounts that only use Google or Apple sign-in. `is_active` and `token_version` are checked on every request; incrementing `token_version` (password reset or change) revokes all the user's access tokens |
+| `currencies`    | Currency catalogue (`code`, `symbol`, display `priority`)                                                                                                                                                                                              |
+| `user_settings` | Weekly, monthly and yearly spending targets                                                                                                                                                                                                            |
 
 ### Personal finances
 
@@ -187,11 +188,11 @@ erDiagram
 
 ### Subscriptions and notifications
 
-| Table            | Purpose                                                                                                                                               |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `subscriptions`  | Local mirror of the user's RevenueCat subscription, one row per user. The Premium plan is derived from it                                             |
+| Table            | Purpose                                                                                                                                                                                  |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `subscriptions`  | Local mirror of the user's RevenueCat subscription, one row per user. The Premium plan is derived from it                                                                                |
 | `webhook_events` | Ledger of received RevenueCat events, unique per `(provider, provider_event_id)`. Makes webhook processing idempotent and keeps failed and invalid (schema-rejected) events for recovery |
-| `notifications`  | In-app notifications as `type` + `params`, translated when read                                                                                       |
+| `notifications`  | In-app notifications as `type` + `params`, translated when read                                                                                                                          |
 
 ### Legacy
 
