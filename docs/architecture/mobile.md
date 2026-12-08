@@ -109,11 +109,16 @@ flowchart LR
 - **Response interceptor**:
   1. On a `403` while the device believes the user is Premium, calls `POST /subscriptions/reconcile` once and retries the request if the server confirms Premium. Concurrent 403s share the same reconcile call.
   2. Converts every error into an `AppError` with a `code` (`NETWORK_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR`, `TOO_MANY_REQUESTS`, `SERVER_ERROR`, `UNKNOWN_ERROR`).
-  3. On `UNAUTHORIZED` outside the login endpoints, logs the user out.
+  3. On a `401` for a request sent with a token the session has replaced since (see below), replays it once with the current token.
+  4. On `UNAUTHORIZED` outside the login endpoints, logs the user out.
+
+A password change revokes every access token on the server, this device's included, and `PUT /auth/change-password` answers with a new one. `useChangePassword` stores it with `useAuthStore.setToken`, which keeps the user and the session; requests still in flight with the old token are replayed by step 3 instead of logging the user out.
+
+The password endpoints answer a wrong current password and an invalid reset link with a `400` and a `code` from `AUTH_ERROR_CODES` (`@fleexo/shared`). `hasApiErrorCode` (`errors/hasApiErrorCode.ts`) recognizes them in the `AppError`, so `useChangePassword` and `useResetPassword` show their own message instead of a toast.
 
 The auth store registers its handlers with `configureApiAuth()` so that `api.ts` does not import the store (which would create an import cycle).
 
-> The base URL is currently hard-coded to the production server in `services/api.ts`.
+The base URL is read from `EXPO_PUBLIC_API_URL` (see [Configuration](#configuration)); `services/api.ts` throws at startup when it is missing.
 
 ### Server state: TanStack Query
 

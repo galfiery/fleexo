@@ -1,4 +1,9 @@
-import { GoneException, INestApplication } from '@nestjs/common';
+import {
+  BadRequestException,
+  GoneException,
+  INestApplication,
+} from '@nestjs/common';
+import { AUTH_ERROR_CODES } from '@fleexo/shared';
 import { ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 import { createControllerApp } from '../../testing/create-controller-app';
@@ -232,6 +237,34 @@ describe('auth routes with a body schema', () => {
         currentPassword: 'old',
         newPassword: 'password1',
       });
+    });
+
+    it('answers with the new token', async () => {
+      service.changePassword.mockResolvedValueOnce({ accessToken: 'new-jwt' });
+
+      const res = await send('put', 'change-password', {
+        currentPassword: 'old',
+        newPassword: 'password1',
+      }).expect(200);
+
+      expect(res.body).toEqual({ accessToken: 'new-jwt' });
+    });
+
+    it('answers a wrong current password with 400 and its code', async () => {
+      service.changePassword.mockRejectedValueOnce(
+        new BadRequestException({
+          statusCode: 400,
+          message: 'The current password is wrong.',
+          code: AUTH_ERROR_CODES.wrongPassword,
+        }),
+      );
+
+      const res = await send('put', 'change-password', {
+        currentPassword: 'old',
+        newPassword: 'password1',
+      }).expect(400);
+
+      expect(res.body.code).toBe(AUTH_ERROR_CODES.wrongPassword);
     });
 
     it('rejects a short new password', async () => {

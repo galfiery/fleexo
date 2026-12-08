@@ -1,3 +1,4 @@
+import bcrypt from 'bcrypt';
 import { IsNull } from 'typeorm';
 import { CurrenciesService } from '../currencies/currencies.service';
 import { createService } from '../../testing/create-service';
@@ -67,6 +68,23 @@ describe('UsersService.createUser', () => {
     expect(saved.password).toMatch(/^\$2/);
   });
 
+  it('returns the token_version of the saved row, read back by save()', async () => {
+    const { service, manager } = buildService();
+    manager.save.mockImplementation(async (_entity: any, data: any) => ({
+      ...data,
+      id: 'new-user',
+      tokenVersion: 3,
+    }));
+
+    const created = await service.createUser(base, manager);
+
+    expect(created.tokenVersion).toBe(3);
+    expect(created.user).toMatchObject({
+      id: 'new-user',
+      email: 'ada@example.com',
+    });
+  });
+
   it.each([
     ['googleId', 'google-1'],
     ['appleId', 'apple-1'],
@@ -120,6 +138,95 @@ describe('UsersService.findBySocialId', () => {
     const { service, usersRepository } = withRow({ id: 'u1', googleId: null });
 
     await expect(service.findBySocialId('googleId', '')).resolves.toBe(null);
+    expect(usersRepository.findOne).not.toHaveBeenCalled();
+  });
+});
+
+describe('UsersService.updateUserPassword', () => {
+  /** `row`: what the transaction reads back after the update. */
+  function setup(affected: number, row: Record<string, unknown> | null) {
+    const manager: any = {
+      update: jest.fn().mockResolvedValue({ affected }),
+      findOne: jest.fn().mockResolvedValue(row),
+    };
+    const usersRepository: any = {
+      manager: { transaction: jest.fn(async (work: any) => work(manager)) },
+    };
+    const service = createService(UsersService, [[User, usersRepository]]);
+    return { service, manager, usersRepository };
+  }
+
+  it('stores the hash and increments the token version in one update', async () => {
+    const { service, manager } = setup(1, { id: 'u1', tokenVersion: 3 });
+
+    await service.updateUserPassword('u1', 'new-password');
+
+    expect(manager.update).toHaveBeenCalledTimes(1);
+    const [entity, where, values] = manager.update.mock.calls[0];
+    expect(entity).toBe(User);
+    expect(where).toEqual({ id: 'u1' });
+    await expect(bcrypt.compare('new-password', values.password)).resolves.toBe(
+      true,
+    );
+    expect(values.tokenVersion()).toBe('token_version + 1');
+  });
+
+  it('returns the new version, read back in the same transaction', async () => {
+    const { service, manager, usersRepository } = setup(1, {
+      id: 'u1',
+      tokenVersion: 3,
+    });
+
+    await expect(service.updateUserPassword('u1', 'x')).resolves.toBe(3);
+    expect(usersRepository.manager.transaction).toHaveBeenCalledTimes(1);
+    expect(manager.findOne).toHaveBeenCalledWith(User, {
+      select: { id: true, tokenVersion: true },
+      where: { id: 'u1' },
+    });
+  });
+
+  it('returns null for a missing user, without reading anything back', async () => {
+    const { service, manager } = setup(0, null);
+
+    await expect(service.updateUserPassword('u1', 'x')).resolves.toBe(null);
+    expect(manager.findOne).not.toHaveBeenCalled();
+  });
+});
+
+describe('UsersService.getActiveTokenVersion', () => {
+  function withRow(row: Record<string, unknown> | null) {
+    const usersRepository: any = { findOne: jest.fn().mockResolvedValue(row) };
+    const service = createService(UsersService, [[User, usersRepository]]);
+    return { service, usersRepository };
+  }
+
+  it('reads the version of an active user, in one query', async () => {
+    const { service, usersRepository } = withRow({ id: 'u1', tokenVersion: 4 });
+
+    await expect(service.getActiveTokenVersion('u1')).resolves.toBe(4);
+    expect(usersRepository.findOne).toHaveBeenCalledTimes(1);
+    expect(usersRepository.findOne).toHaveBeenCalledWith({
+      select: { id: true, tokenVersion: true },
+      where: { id: 'u1', isActive: true },
+    });
+  });
+
+  it('returns 0 for a user still at the first version', async () => {
+    const { service } = withRow({ id: 'u1', tokenVersion: 0 });
+
+    await expect(service.getActiveTokenVersion('u1')).resolves.toBe(0);
+  });
+
+  it('returns null when no active user has that id', async () => {
+    const { service } = withRow(null);
+
+    await expect(service.getActiveTokenVersion('u1')).resolves.toBe(null);
+  });
+
+  it('never queries for an empty id', async () => {
+    const { service, usersRepository } = withRow({ id: 'u1', tokenVersion: 0 });
+
+    await expect(service.getActiveTokenVersion('')).resolves.toBe(null);
     expect(usersRepository.findOne).not.toHaveBeenCalled();
   });
 });

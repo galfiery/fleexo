@@ -30,6 +30,15 @@ export interface NewUser {
   appleId?: string | null;
 }
 
+/**
+ * An account just created, with the `token_version` the database gave it:
+ * what its first access token is signed with.
+ */
+export interface CreatedUser {
+  user: UserDetail;
+  tokenVersion: number;
+}
+
 @Injectable()
 export class UsersService {
   private static readonly BCRYPT_SALT_ROUNDS = 10;
@@ -43,7 +52,7 @@ export class UsersService {
   async createUser(
     userPayload: NewUser,
     manager: EntityManager,
-  ): Promise<UserDetail> {
+  ): Promise<CreatedUser> {
     await this.validateUserDoesNotExist(userPayload.email, manager);
 
     const hashedPassword = userPayload.password
@@ -56,20 +65,47 @@ export class UsersService {
       manager,
     );
 
-    return UserMapper.toUserDetail(createdUser, SubscriptionPlan.STANDARD);
+    // save() reads the columns with a default back from the row it inserted,
+    // token_version included.
+    return {
+      user: UserMapper.toUserDetail(createdUser, SubscriptionPlan.STANDARD),
+      tokenVersion: createdUser.tokenVersion,
+    };
   }
 
+  /**
+   * Sets a new password and revokes every access token issued before: the
+   * same UPDATE increments `token_version`, so no token can outlive the
+   * password it was signed under (see JwtStrategy).
+   *
+   * Returns the new version, to sign a token that stays valid, or null if
+   * the user doesn't exist. It is read back in the same transaction: the
+   * UPDATE locks the row until the commit, so a concurrent reset cannot
+   * slip in a later version between the two.
+   */
   async updateUserPassword(
     userId: string,
     newPassword: string,
-  ): Promise<boolean> {
+  ): Promise<number | null> {
     const hashedPassword = await this.hashPassword(newPassword);
-    const result = await this.usersRepository.update(
-      { id: userId },
-      { password: hashedPassword },
-    );
 
-    return result.affected ? true : false;
+    return this.usersRepository.manager.transaction(async (manager) => {
+      const result = await manager.update(
+        User,
+        { id: userId },
+        {
+          password: hashedPassword,
+          tokenVersion: () => 'token_version + 1',
+        },
+      );
+      if (!result.affected) return null;
+
+      const user = await manager.findOne(User, {
+        select: { id: true, tokenVersion: true },
+        where: { id: userId },
+      });
+      return user ? user.tokenVersion : null;
+    });
   }
 
   /**
@@ -207,10 +243,18 @@ export class UsersService {
     });
   }
 
-  async isActiveUser(id: string): Promise<boolean> {
-    if (!id) return false;
+  /**
+   * The `token_version` of an active user, or null if the account is gone or
+   * deactivated: what JwtStrategy checks a token against, in one query.
+   */
+  async getActiveTokenVersion(id: string): Promise<number | null> {
+    if (!id) return null;
 
-    return this.usersRepository.exists({ where: { id, isActive: true } });
+    const user = await this.usersRepository.findOne({
+      select: { id: true, tokenVersion: true },
+      where: { id, isActive: true },
+    });
+    return user ? user.tokenVersion : null;
   }
 
   async findByIds(ids: string[]): Promise<User[]> {

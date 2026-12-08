@@ -287,6 +287,7 @@ model users {
   google_id              String?                  @db.VarChar(255)
   apple_id               String?                  @db.VarChar(255)
   app_version            String?                  @db.VarChar(20)
+  token_version          Int                      @default(0)
   budgets                budgets[]
   expense_categories     expense_categories[]
   expense_has_users      expense_has_users[]

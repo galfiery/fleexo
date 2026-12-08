@@ -10,7 +10,7 @@ import type {
   ResetPasswordRequest,
   VerifyRegistrationRequest,
 } from "@fleexo/shared";
-import { LoginResponseDto } from "../dto/auth.dto";
+import { ChangePasswordResponseDto, LoginResponseDto } from "../dto/auth.dto";
 import { UserDetail } from "../dto/user.dto";
 
 const TOKEN_KEY = "token";
@@ -25,8 +25,14 @@ class AuthService {
     return data;
   }
 
-  async changePassword(data: ChangePasswordRequest): Promise<boolean> {
-    const response = await api.put<boolean>("/auth/change-password", data);
+  /** A wrong current password is a 400 with code WRONG_PASSWORD. */
+  async changePassword(
+    data: ChangePasswordRequest,
+  ): Promise<ChangePasswordResponseDto> {
+    const response = await api.put<ChangePasswordResponseDto>(
+      "/auth/change-password",
+      data,
+    );
     return response.data;
   }
 
@@ -55,9 +61,9 @@ class AuthService {
     return data;
   }
 
-  async resetPassword(data: ResetPasswordRequest): Promise<boolean> {
-    const response = await api.post<boolean>("/auth/reset-password", data);
-    return response.data;
+  /** An invalid or expired link is a 400 with code INVALID_RESET_TOKEN. */
+  async resetPassword(data: ResetPasswordRequest): Promise<void> {
+    await api.post("/auth/reset-password", data);
   }
 
   async googleLogin(idToken: string): Promise<LoginResponseDto> {

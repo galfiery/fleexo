@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { LoginResponseDto } from './dto/auth.dto';
+import { ChangePasswordResponseDto, LoginResponseDto } from './dto/auth.dto';
 import {
   appleLoginSchema,
   changePasswordSchema,
@@ -102,7 +102,7 @@ export class AuthController {
   @Throttle({ ip: { limit: 20, ttl: minutes(15) } })
   async resetPassword(
     @ZodBody(resetPasswordSchema) body: ResetPasswordInput,
-  ): Promise<boolean> {
+  ): Promise<true> {
     return this.authService.resetPassword(body);
   }
 
@@ -112,7 +112,7 @@ export class AuthController {
   async changePassword(
     @CurrentUser() user: User,
     @ZodBody(changePasswordSchema) body: ChangePasswordInput,
-  ): Promise<boolean> {
+  ): Promise<ChangePasswordResponseDto> {
     return await this.authService.changePassword(user, body);
   }
 

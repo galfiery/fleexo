@@ -80,10 +80,10 @@ sequenceDiagram
 
     App->>API: Request + Authorization: Bearer JWT
     API->>API: Verify signature and expiry
-    API->>DB: Is the user still active?
-    alt Valid
+    API->>DB: token_version of the user, if still active
+    alt Valid, and the token's tv matches
         API-->>App: 200
-    else Invalid token or inactive user
+    else Invalid or revoked token, or inactive user
         API-->>App: 401
         App->>App: Cancel queries, clear cache and session
         App-->>App: Router shows (auth) screens
@@ -159,10 +159,37 @@ sequenceDiagram
     Web->>App: Redirect to fleexo://reset-password?token=...
     U->>App: Enters the new password
     App->>API: POST /auth/reset-password (token + password)
-    API->>API: Check token unused and not expired, update password
-    API->>API: Mark token used
-    API->>Mail: Password changed confirmation
-    API-->>App: OK
+    API->>API: Check token unused and not expired
+    alt Unknown, used or expired token
+        API-->>App: 400 INVALID_RESET_TOKEN
+    else Valid
+        API->>DB: Update password and token_version + 1 (revokes all access tokens)
+        API->>API: Mark token used
+        API->>Mail: Password changed confirmation
+        API-->>App: true
+    end
+```
+
+## Password change
+
+Implemented in `AuthService.changePassword` on the server and `useChangePassword` in the app. Like a reset, it revokes every access token of the user, including the one of the device making the request, which gets a new token in the response.
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant API
+    participant DB as MySQL
+
+    App->>API: PUT /auth/change-password (current + new password)
+    API->>DB: Load the user, check the current password
+    alt Wrong current password (or none: Google/Apple only)
+        API-->>App: 400 WRONG_PASSWORD
+    else Correct
+        API->>DB: In one transaction: update password and token_version + 1, read the new version
+        API->>API: Sign a token with tv = new version
+        API-->>App: { accessToken }
+        App->>App: useAuthStore.setToken (memory + AsyncStorage)
+    end
 ```
 
 ## Premium subscription

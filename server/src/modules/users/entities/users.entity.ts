@@ -56,4 +56,11 @@ export class User {
 
   @Column({ name: 'is_active', default: true })
   isActive: boolean;
+
+  /**
+   * Signed into every access token as `tv`: incrementing it revokes all the
+   * tokens issued before (password reset or change).
+   */
+  @Column({ name: 'token_version', type: 'int', default: 0 })
+  tokenVersion: number;
 }

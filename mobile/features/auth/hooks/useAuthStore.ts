@@ -13,12 +13,13 @@ interface AuthState {
   setUser: (user: UserDetail | null) => void;
   loadToken: () => Promise<void>;
   startSession: (result: LoginResponseDto) => Promise<void>;
+  setToken: (token: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
 let isLoggingOut = false;
 
-const authStateCreator: StateCreator<AuthState> = (set) => ({
+const authStateCreator: StateCreator<AuthState> = (set, get) => ({
   token: null,
   user: null,
   isLoggedIn: false,
@@ -36,6 +37,17 @@ const authStateCreator: StateCreator<AuthState> = (set) => ({
     await AuthService.saveToken(accessToken);
     await AuthService.saveUser(user);
     set({ token: accessToken, user, isLoggedIn: true });
+  },
+
+  /**
+   * Replaces the token of the current session, keeping its user: after a
+   * password change, which revokes the old one. In memory first, so the
+   * requests sent from now on already use it.
+   */
+  setToken: async (token) => {
+    if (!get().isLoggedIn) return;
+    set({ token });
+    await AuthService.saveToken(token);
   },
 
   logout: async () => {

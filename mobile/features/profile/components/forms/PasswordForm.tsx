@@ -30,7 +30,8 @@ type PasswordErrors = Partial<
 export default function PasswordForm({ onSave, onCancel }: PasswordFormProps) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const { changePassword, isLoading, isSuccess, error } = useChangePassword();
+  const { changePassword, isLoading, isSuccess, errorKey } =
+    useChangePassword();
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -150,12 +151,10 @@ export default function PasswordForm({ onSave, onCancel }: PasswordFormProps) {
         </Text>
       )}
 
-      {error && (
+      {errorKey && (
         <View style={styles.errorBox}>
           <Text style={[styles.errorText, { color: colors.error }]}>
-            {(error as Error).message === "wrong_password"
-              ? t("forms.password.wrongCurrent")
-              : t("forms.password.error")}
+            {t(errorKey)}
           </Text>
         </View>
       )}

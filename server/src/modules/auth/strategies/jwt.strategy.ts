@@ -4,12 +4,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { UsersService } from '../../users/users.service';
 import { getJwtSecret } from '../jwt-secret';
-
-/** The claims signed into an access token. */
-interface JwtPayload {
-  sub: string;
-  email: string;
-}
+import { JwtPayload, tokenVersionOf } from '../jwt-payload';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -25,8 +20,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload) {
-    // A token outlives its account: reject it once that is gone or deactivated.
-    if (!(await this.usersService.isActiveUser(payload.sub)))
+    // A token outlives its account: reject it once that is gone or
+    // deactivated, or once a password reset or change has incremented the
+    // version it was signed with.
+    const version = await this.usersService.getActiveTokenVersion(payload.sub);
+    if (version === null || tokenVersionOf(payload) !== version)
       throw new UnauthorizedException();
 
     return { id: payload.sub, email: payload.email };

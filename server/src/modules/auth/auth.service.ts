@@ -1,11 +1,25 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { SocialIdField, UsersService } from '../users/users.service';
+import {
+  BadRequestException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import {
+  CreatedUser,
+  SocialIdField,
+  UsersService,
+} from '../users/users.service';
 import { JwtService } from '@nestjs/jwt';
-import { LoginResponseDto, RegisterResponseDto } from './dto/auth.dto';
-import type {
-  ChangePasswordInput,
-  RegisterInput,
-  ResetPasswordInput,
+import {
+  ChangePasswordResponseDto,
+  LoginResponseDto,
+  RegisterResponseDto,
+} from './dto/auth.dto';
+import {
+  AUTH_ERROR_CODES,
+  type AuthErrorCode,
+  type ChangePasswordInput,
+  type RegisterInput,
+  type ResetPasswordInput,
 } from '@fleexo/shared';
 import bcrypt from 'bcrypt';
 import { randomInt } from 'node:crypto';
@@ -26,12 +40,24 @@ import appleSignin from 'apple-signin-auth';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { isDuplicateKeyError } from '../../common/database-errors';
 import { isLookupKey } from '../../common/lookup-key';
+import { createJwtPayload } from './jwt-payload';
 
 const googleClient = new OAuth2Client(
   '776169445798-smdn48h9tvefcvvmjktu7i5ci5v127u5.apps.googleusercontent.com',
 );
 
 const MAX_VERIFICATION_ATTEMPTS = 5;
+
+/** A 400 whose `code` the app shows its own message for. */
+function authError(code: AuthErrorCode, message: string) {
+  return new BadRequestException({ statusCode: 400, message, code });
+}
+
+const invalidResetToken = () =>
+  authError(
+    AUTH_ERROR_CODES.invalidResetToken,
+    'The reset link is invalid or expired.',
+  );
 
 /** For an email from a Google/Apple token, which no request schema checks. */
 function normalizeEmail(email: unknown): string {
@@ -77,9 +103,25 @@ export class AuthService {
   ) {}
 
   async login(username: string, password: string): Promise<LoginResponseDto> {
-    const user: UserDetail = await this.validateUser(username, password);
-    const accessToken: string = this.generateAccessToken(user);
-    return { accessToken, user };
+    const account = await this.validateUser(username, password);
+    return this.sessionFor(account);
+  }
+
+  /**
+   * The session of an existing account: its details with its current plan,
+   * and a token signed with its `token_version`.
+   */
+  private async sessionFor(account: User): Promise<LoginResponseDto> {
+    const plan = await this.subscriptionsService.getCurrentPlan(account.id);
+    return this.sessionForNew({
+      user: UserMapper.toUserDetail(account, plan),
+      tokenVersion: account.tokenVersion,
+    });
+  }
+
+  /** The session of an account just created, as createUser returned it. */
+  private sessionForNew({ user, tokenVersion }: CreatedUser): LoginResponseDto {
+    return { accessToken: this.generateAccessToken(user, tokenVersion), user };
   }
 
   async appleLogin(
@@ -151,20 +193,16 @@ export class AuthService {
       providerId,
       email,
     );
-    const user = account
-      ? UserMapper.toUserDetail(
-          account,
-          await this.subscriptionsService.getCurrentPlan(account.id),
-        )
-      : await this.createSocialAccount(
-          provider,
-          providerId,
-          email,
-          identity.firstName,
-          identity.lastName,
-        );
+    if (account) return this.sessionFor(account);
 
-    return { accessToken: this.generateAccessToken(user), user };
+    const created = await this.createSocialAccount(
+      provider,
+      providerId,
+      email,
+      identity.firstName,
+      identity.lastName,
+    );
+    return this.sessionForNew(created);
   }
 
   /**
@@ -231,7 +269,7 @@ export class AuthService {
     email: string,
     firstName: unknown,
     lastName: unknown,
-  ): Promise<UserDetail> {
+  ): Promise<CreatedUser> {
     const base = {
       email,
       firstName: typeof firstName === 'string' ? firstName : '',
@@ -243,7 +281,7 @@ export class AuthService {
     await queryRunner.startTransaction();
 
     try {
-      const user = await this.usersService.createUser(
+      const created = await this.usersService.createUser(
         provider === 'googleId'
           ? { ...base, googleId: providerId }
           : { ...base, appleId: providerId },
@@ -251,12 +289,12 @@ export class AuthService {
       );
 
       await this.walletsService.createWallet(
-        { title: 'My wallet', ownerId: user.id, isDefault: true },
+        { title: 'My wallet', ownerId: created.user.id, isDefault: true },
         queryRunner.manager,
       );
 
       await queryRunner.commitTransaction();
-      return user;
+      return created;
     } catch (err) {
       await queryRunner.rollbackTransaction();
       // A concurrent sign-in with the same identity created it first: this
@@ -286,7 +324,7 @@ export class AuthService {
       // registerSchema already trimmed the names and normalized the email.
       // Social ids are only ever set from a verified Google/Apple token
       // (see googleLogin/appleLogin), never from a registration body.
-      const user = await this.usersService.createUser(
+      const created = await this.usersService.createUser(
         {
           firstName: capitalize(payload.firstName),
           lastName: capitalize(payload.lastName),
@@ -299,17 +337,12 @@ export class AuthService {
       );
 
       await this.walletsService.createWallet(
-        { title: 'My wallet', ownerId: user.id, isDefault: true },
+        { title: 'My wallet', ownerId: created.user.id, isDefault: true },
         queryRunner.manager,
       );
 
       await queryRunner.commitTransaction();
-
-      const accessToken = this.jwtService.sign({
-        sub: user.id,
-        email: user.email,
-      });
-      return { accessToken, user };
+      return this.sessionForNew(created);
     } catch (err) {
       await queryRunner.rollbackTransaction();
       throw err;
@@ -406,22 +439,31 @@ export class AuthService {
     );
   }
 
-  async resetPassword(dto: ResetPasswordInput): Promise<boolean> {
+  /**
+   * Answers `true`, not an empty body: app versions already in the stores
+   * read a falsy answer as an invalid link. A link that is unknown, used or
+   * expired answers 400 INVALID_RESET_TOKEN.
+   */
+  async resetPassword(dto: ResetPasswordInput): Promise<true> {
     // Without it, a missing token would match any unused reset token.
-    if (!isLookupKey(dto?.token)) return false;
+    if (!isLookupKey(dto?.token)) throw invalidResetToken();
 
     const resetToken = await this.resetTokenRepo.findOne({
       where: { token: dto.token, used: false },
     });
 
-    if (!resetToken) return false;
-    if (resetToken.expiresAt < new Date()) return false;
+    if (!resetToken || resetToken.expiresAt < new Date()) {
+      throw invalidResetToken();
+    }
 
-    const updated = await this.usersService.updateUserPassword(
+    // Also revokes the tokens issued before: whoever had them may be the
+    // reason for the reset.
+    const tokenVersion = await this.usersService.updateUserPassword(
       resetToken.userId,
       dto.newPassword,
     );
-    if (!updated) return false;
+    // The account was deleted since the link was sent.
+    if (tokenVersion === null) throw invalidResetToken();
 
     await this.resetTokenRepo.update({ id: resetToken.id }, { used: true });
 
@@ -436,31 +478,52 @@ export class AuthService {
     return true;
   }
 
+  /**
+   * A new token for the device that made the change. A wrong current
+   * password answers 400 WRONG_PASSWORD, and so does an account that only
+   * signs in with Google or Apple, which has none.
+   */
   async changePassword(
     user: User,
     payload: ChangePasswordInput,
-  ): Promise<boolean> {
+  ): Promise<ChangePasswordResponseDto> {
     const userFound = await this.usersService.findById(user.id);
-    if (!userFound) return false;
-    const valid = await bcrypt.compare(
-      payload.currentPassword,
-      userFound.password,
-    );
-    if (!valid) return false;
-    return await this.usersService.updateUserPassword(
+    // Deleted after JwtStrategy checked the token: the same answer it gives.
+    if (!userFound) throw new UnauthorizedException();
+
+    const valid =
+      !!userFound.password &&
+      (await bcrypt.compare(payload.currentPassword, userFound.password));
+    if (!valid) {
+      throw authError(
+        AUTH_ERROR_CODES.wrongPassword,
+        'The current password is wrong.',
+      );
+    }
+    // Also revokes every token issued before, this device's included: it
+    // gets a new one, signed with the new version.
+    const tokenVersion = await this.usersService.updateUserPassword(
       user.id,
       payload.newPassword,
     );
+    if (tokenVersion === null) throw new UnauthorizedException();
+
+    return { accessToken: this.generateAccessToken(userFound, tokenVersion) };
   }
 
-  private generateAccessToken(user: UserDetail): string {
-    return this.jwtService.sign({
-      sub: user.id,
-      email: user.email,
-    });
+  /**
+   * `tokenVersion` is the user's current `token_version`: the token stops
+   * working once that is incremented (see JwtStrategy).
+   */
+  private generateAccessToken(
+    user: Pick<UserDetail, 'id' | 'email'>,
+    tokenVersion: number,
+  ): string {
+    return this.jwtService.sign(createJwtPayload(user, tokenVersion));
   }
 
-  async validateUser(email: string, password: string) {
+  /** The account these credentials sign into. */
+  private async validateUser(email: string, password: string): Promise<User> {
     const user = await this.usersService.findByUsername(email);
 
     if (!user) throw new UnauthorizedException('Invalid credentials.');
@@ -484,7 +547,6 @@ export class AuthService {
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) throw new UnauthorizedException('Invalid credentials.');
 
-    const plan = await this.subscriptionsService.getCurrentPlan(user.id);
-    return UserMapper.toUserDetail(user, plan);
+    return user;
   }
 }
