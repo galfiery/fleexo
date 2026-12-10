@@ -103,7 +103,7 @@ flowchart LR
     master -.-> eas[EAS Build / Submit] --> stores[App Store / Google Play]
 ```
 
-- **Server**: hosted on Render. The environment is chosen with `NODE_ENV` (`local`, `development`, `production`), which selects the `.env.<NODE_ENV>` file read at startup. Variables already set in the environment take precedence. The server imports `@fleexo/shared`, so the build must compile it first: `pnpm turbo run build --filter=@fleexo/server...` (set in the Render dashboard, not in the repository).
+- **Server**: hosted on Render. The environment is chosen with `NODE_ENV` (`local`, `development`, `production`), which selects the `.env.<NODE_ENV>` file read at startup. Variables already set in the environment take precedence. The server imports `@fleexo/shared`, so the build must compile it first: `pnpm turbo run build --filter=@fleexo/server...` (set in the Render dashboard, not in the repository). The start command, `pnpm start:prod`, runs the compiled `node dist/main` and does not compile TypeScript at startup: `nest start` would rebuild on every boot and peak above the 512 MB memory limit of the Render instance (about 563 MB, against about 104 MB for `node dist/main`).
 - **Database**: MySQL. SSL is enabled with `DB_SSL=true` for hosted databases.
 - **Mobile**: built and submitted with EAS (`mobile/eas.json`, profiles `development`, `preview`, `production`). The `eas-build-post-install` script in `mobile/package.json` compiles `@fleexo/shared` after EAS installs the workspace, before Metro bundles the app.
 - **Links site**: `.github/workflows/deploy-links.yml` publishes `links/public` to GitHub Pages when files under `links/` change. Its default URL is `https://galfiery.github.io/fleexo`, configurable on the server with `LINKS_BASE_URL`.
