@@ -2,37 +2,49 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
+
+import { applyPatch } from '../../common/apply-patch';
+import { isDuplicateKeyError } from '../../common/database-errors';
 
 import { Group } from './entities/groups.entity';
 import { GroupHasUsersService } from '../group-has-users/group-has-users.service';
 import { UsersService } from '../users/users.service';
 import { ExpensesService } from '../expenses/expenses.service';
 import { ExpenseHasUsersService } from '../expense-has-users/expense-has-users.service';
+import { LinkedIdsService } from '../linked-ids/linked-ids.service';
 
-import { CreateGroupRequestDto } from './dto/create-group.dto';
-import { UpdateGroupRequestDto } from './dto/update-group.dto';
+import type {
+  CreateGroupExpenseInput,
+  CreateGroupInput,
+  UpdateGroupExpenseInput,
+  UpdateGroupInput,
+} from '@fleexo/shared';
 import { GroupBase, GroupDetail } from './dto/group.dto';
 import { UserBase } from '../users/dto/user.dto';
 import { ExpenseGroupDetail } from '../expenses/dto/expense.dto';
 import { resolveRecurringStatus } from '../expenses/mappers/expense.mapper';
 import { UserMapper } from '../users/mappers/user.mapper';
-import {
-  CreateExpenseGroupRequestDto,
-  UpdateExpenseGroupRequestDto,
-} from '../expenses/dto/create-expense-group.dto';
 import { Expense } from '../expenses/entities/expense.entity';
 import { CurrenciesService } from '../currencies/currencies.service';
 import { GroupMember, GroupOverview } from './dto/group-overview.dto';
+import { AcceptGroupInviteResponseDto } from './dto/accept-group-invite.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/dto/notification.dto';
+import {
+  CreatedGroupInvite,
+  GroupInvitesService,
+} from '../group-invites/group-invites.service';
 
 @Injectable()
 export class GroupsService {
+  private readonly logger = new Logger(GroupsService.name);
+
   constructor(
     @InjectRepository(Group)
     private readonly groupsRepo: Repository<Group>,
@@ -42,6 +54,9 @@ export class GroupsService {
     private readonly expenseHasUsersService: ExpenseHasUsersService,
     private readonly currenciesService: CurrenciesService,
     private readonly notificationsService: NotificationsService,
+    private readonly groupInvitesService: GroupInvitesService,
+    private readonly dataSource: DataSource,
+    private readonly linkedIdsService: LinkedIdsService,
   ) {}
 
   /** Best-effort display name for notification text — never the raw
@@ -55,7 +70,7 @@ export class GroupsService {
   }
 
   async createGroup(
-    dto: CreateGroupRequestDto,
+    dto: CreateGroupInput,
     ownerId: string,
   ): Promise<Omit<Group, 'owner'> & { owner: UserBase }> {
     const owner = await this.usersService.findById(ownerId);
@@ -67,7 +82,8 @@ export class GroupsService {
     const group = this.groupsRepo.create({
       id: uuidv4(),
       name: dto.name,
-      description: dto.description,
+      // null and undefined both leave the column NULL.
+      description: dto.description ?? null,
       icon: dto.icon,
       color: dto.color,
       currencyId: dto.currencyId,
@@ -88,7 +104,7 @@ export class GroupsService {
 
   async createExpenseGroup(
     groupId: string,
-    dto: CreateExpenseGroupRequestDto,
+    dto: CreateGroupExpenseInput,
     ownerId: string,
   ): Promise<boolean> {
     const group = await this.getGroupIfUserHasAccess(groupId, ownerId);
@@ -100,9 +116,10 @@ export class GroupsService {
         amount: dto.amount,
         date: dto.date,
         categoryId: dto.categoryId,
-        ownerId: dto.ownerId || ownerId,
       },
       ownerId,
+      // The payer becomes the expense owner (createExpense never reads it
+      // from the body).
       { groupId: group.id, payerId: dto.ownerId || ownerId },
     );
 
@@ -135,7 +152,7 @@ export class GroupsService {
 
   async updateExpenseGroup(
     userId: string,
-    dto: UpdateExpenseGroupRequestDto,
+    dto: UpdateGroupExpenseInput,
   ): Promise<boolean> {
     const expense = await this.expensesService.getExpenseEntityById(dto.id);
     if (!expense?.groupId) throw new NotFoundException('Expense not found');
@@ -150,6 +167,17 @@ export class GroupsService {
       expense.ownerId,
       ...currentUsers.map((u) => u.id),
     ]);
+
+    // The category must be the acting member's own or a system one. The
+    // edit form sends back the current category, which may belong to the
+    // member who created the expense: LinkedIdsService only checks it
+    // when it changes. Done before any write, so a rejected category leaves
+    // the participants untouched too.
+    await this.linkedIdsService.assertOwned(
+      { categoryId: dto.categoryId },
+      userId,
+      { category: 'usable', current: expense },
+    );
 
     await this.expenseHasUsersService.updateUsersForExpense(
       expense.id,
@@ -236,6 +264,9 @@ export class GroupsService {
         );
       }
 
+      // Links shared by someone who is no longer in the group stop working.
+      await this.groupInvitesService.revokeCreatedBy(groupId, userId);
+
       // transferOwnershipToEarliestMember already deleted both the
       // successor's and the outgoing owner's group_has_users rows, so
       // whatever's left in getUsersByGroupId is exactly "everyone
@@ -271,6 +302,7 @@ export class GroupsService {
     const remainingMembers =
       await this.groupUsersService.getUsersByGroupId(groupId);
     await this.groupUsersService.removeMembership(groupId, userId);
+    await this.groupInvitesService.revokeCreatedBy(groupId, userId);
 
     const recipientIds = [
       group.ownerId,
@@ -357,20 +389,32 @@ export class GroupsService {
   async updateGroup(
     groupId: string,
     userId: string,
-    dto: UpdateGroupRequestDto,
+    dto: UpdateGroupInput,
   ): Promise<string> {
     await this.getGroupOwnedOrFail(groupId, userId);
 
-    const { usersIds, currencyId, ...groupData } = dto;
+    // Only the fields listed here are written (a field left out keeps its
+    // value; description may be cleared with null), so the owner can't
+    // rewrite id, ownerId or createdAt even if the body carries them.
+    const changes: Partial<Group> = {};
+    applyPatch(changes, dto, {
+      name: 'required',
+      description: 'value',
+      icon: 'required',
+      color: 'required',
+    });
+    const { usersIds, currencyId } = dto;
 
     // Can only keep or remove current members; the app may send the owner
     // too, who isn't necessarily one. Checked before anything is written.
     let keptIds: string[] | undefined;
+    let removedIds: string[] = [];
     if (usersIds) {
       const members = await this.groupUsersService.getUsersByGroupId(groupId);
       const memberIds = members.map((m) => m.id);
       this.assertOnlyAllowedUsers(usersIds, [...memberIds, userId]);
       keptIds = usersIds.filter((id) => memberIds.includes(id));
+      removedIds = memberIds.filter((id) => !keptIds!.includes(id));
     }
 
     const currency = await this.currenciesService.getById(currencyId);
@@ -379,16 +423,18 @@ export class GroupsService {
     await this.groupsRepo
       .createQueryBuilder()
       .update(Group)
-      .set({
-        ...groupData,
-        currencyId: currencyId,
-      })
+      .set({ ...changes, currencyId })
       .where('id = :id', { id: groupId })
       .execute();
 
     if (keptIds) {
       const users = await this.usersService.findByIds(keptIds);
       await this.groupUsersService.updateUsersForGroup(groupId, users);
+    }
+
+    // A removed member must not get back in with a link they shared earlier.
+    for (const removedId of removedIds) {
+      await this.groupInvitesService.revokeCreatedBy(groupId, removedId);
     }
 
     return groupId;
@@ -475,6 +521,7 @@ export class GroupsService {
 
     await this.expensesService.deleteExpensesByGroupId(groupId);
     await this.groupUsersService.deleteUsersByGroupId(groupId);
+    await this.groupInvitesService.deleteByGroupId(groupId);
     await this.groupsRepo.delete(groupId);
 
     const recipientIds = members
@@ -541,37 +588,103 @@ export class GroupsService {
     };
   }
 
-  async inviteUserToGroup(groupId: string, userId: string): Promise<Group> {
-    const group = await this.groupsRepo.findOne({ where: { id: groupId } });
-    if (!group) throw new NotFoundException('Group not found');
+  /**
+   * Creates a single-use invite link for the group. Any member can invite;
+   * the token is returned once and only its hash is stored.
+   */
+  async createInvite(
+    groupId: string,
+    userId: string,
+  ): Promise<CreatedGroupInvite> {
+    await this.getGroupIfUserHasAccess(groupId, userId);
+    return this.groupInvitesService.create(groupId, userId);
+  }
+
+  /** Owner only: every pending invite link of the group stops working. */
+  async revokeInvites(
+    groupId: string,
+    userId: string,
+  ): Promise<{ revoked: number }> {
+    await this.getGroupOwnedOrFail(groupId, userId);
+    const revoked = await this.groupInvitesService.revokeAllForGroup(groupId);
+    return { revoked };
+  }
+
+  /**
+   * Joins the group the invite belongs to. Unknown, expired, revoked and
+   * already used tokens all get the same 404, so a token can't be probed.
+   * Opening an invite to a group you're already in doesn't use it up.
+   * Returns only the group id: the app just navigates to the group, and the
+   * raw entity (owner id, timestamps) has no business in this response.
+   */
+  async acceptInvite(
+    token: string,
+    userId: string,
+  ): Promise<AcceptGroupInviteResponseDto> {
+    const invite = await this.groupInvitesService.findUsable(token);
+    if (!invite) throw new NotFoundException('Invite not found or expired');
+
+    const group = await this.groupsRepo.findOne({
+      where: { id: invite.groupId },
+    });
+    if (!group) throw new NotFoundException('Invite not found or expired');
 
     const user = await this.usersService.findById(userId);
     if (!user) throw new NotFoundException('User not found');
 
-    const isMember = await this.groupUsersService.isUserInGroup(
-      groupId,
-      userId,
+    if (group.ownerId === userId) return { id: group.id };
+    if (await this.groupUsersService.isUserInGroup(group.id, userId))
+      return { id: group.id };
+
+    const existingMembers = await this.groupUsersService.getUsersByGroupId(
+      group.id,
     );
-    if (!isMember) {
-      const existingMembers =
-        await this.groupUsersService.getUsersByGroupId(groupId);
-      await this.groupUsersService.addUsersToGroup(group, [user]);
+    const recipientIds = [
+      group.ownerId,
+      ...existingMembers.map((m) => m.id),
+    ].filter((id) => id !== userId);
 
-      const recipientIds = [
-        group.ownerId,
-        ...existingMembers.map((m) => m.id),
-      ].filter((id) => id !== userId);
+    // One transaction: if adding the member fails, the invite is not used
+    // up and the same link still works on retry.
+    try {
+      await this.dataSource.transaction(async (manager) => {
+        const consumed = await this.groupInvitesService.consume(
+          invite.id,
+          manager,
+        );
+        if (!consumed)
+          throw new NotFoundException('Invite not found or expired');
 
-      if (recipientIds.length) {
+        await this.groupUsersService.addUsersToGroup(group, [user], manager);
+      });
+    } catch (err) {
+      // A concurrent request (e.g. another invite link to the same group)
+      // added the user first: the unique (group_id, user_id) index refused
+      // this row and the rollback gave the invite back. They're in, and
+      // that request already notified the group.
+      if (isDuplicateKeyError(err)) return { id: group.id };
+      throw err;
+    }
+
+    // Only after the commit, and best-effort: the user is already in the
+    // group, so a failed notification must not fail the request.
+    if (recipientIds.length) {
+      try {
         await this.notificationsService.createForUsers(
           recipientIds,
           NotificationType.GROUP_MEMBER_JOINED,
           { actorName: this.displayName(user), groupName: group.name },
         );
+      } catch (err) {
+        this.logger.warn(
+          `GROUP_MEMBER_JOINED notification failed for group ${group.id}: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
       }
     }
 
-    return group;
+    return { id: group.id };
   }
 
   private async getGroupIfUserHasAccess(
@@ -603,7 +716,7 @@ export class GroupsService {
    */
   private async assertExpenseUsersAllowed(
     group: Group,
-    dto: CreateExpenseGroupRequestDto,
+    dto: CreateGroupExpenseInput,
     alreadyOnExpense: string[] = [],
   ): Promise<void> {
     const members = await this.groupUsersService.getUsersByGroupId(group.id);

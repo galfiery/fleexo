@@ -1,7 +1,9 @@
 import { api } from "@/services/api";
-import { CreateExpenseRequestDto } from "../dto/create-expense.dto";
+import type {
+  CreateExpenseRequest,
+  UpdateExpenseRequest,
+} from "@fleexo/shared";
 import { ExpenseBase } from "../dto/expenses.dto";
-import { UpdateExpenseRequestDto } from "../dto/update-expense.dto";
 
 class ExpensesService {
   async getExpenses(): Promise<ExpenseBase[]> {
@@ -9,11 +11,11 @@ class ExpensesService {
     return response.data;
   }
 
-  async createExpense(dto: CreateExpenseRequestDto) {
+  async createExpense(dto: CreateExpenseRequest) {
     return api.post("/expenses", dto);
   }
 
-  async updateExpense(id: string, dto: UpdateExpenseRequestDto): Promise<any> {
+  async updateExpense(id: string, dto: UpdateExpenseRequest): Promise<any> {
     return api.patch(`/expenses/${id}`, dto);
   }
 

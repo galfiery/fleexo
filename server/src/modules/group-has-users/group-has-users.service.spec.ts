@@ -1,5 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { GroupHasUsersService } from './group-has-users.service';
+import { DataSource } from 'typeorm';
+import { createService } from '../../testing/create-service';
 import { GroupHasUsers } from './entities/group-has-users.entity';
 
 describe('GroupHasUsersService.removeMembership', () => {
@@ -12,9 +14,9 @@ describe('GroupHasUsersService.removeMembership', () => {
       transaction: jest.fn(async (cb: any) => cb(manager)),
     };
 
-    const groupUsersRepo: any = {};
-
-    const service = new GroupHasUsersService(groupUsersRepo, dataSource);
+    const service = createService(GroupHasUsersService, [
+      [DataSource, dataSource],
+    ]);
 
     return { service, manager, dataSource };
   }
@@ -67,7 +69,9 @@ describe('GroupHasUsersService.getUsersByGroupId', () => {
         },
       ]),
     };
-    const service = new GroupHasUsersService(repo, {} as any);
+    const service = createService(GroupHasUsersService, [
+      [GroupHasUsers, repo],
+    ]);
 
     const [user] = await service.getUsersByGroupId('group-1');
 

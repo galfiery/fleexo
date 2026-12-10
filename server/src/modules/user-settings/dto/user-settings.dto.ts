@@ -9,13 +9,3 @@ export class UserSettings {
   monthlyBudget: number;
   yearlyBudget: number;
 }
-
-export class UpdateUserSettingsDto {
-  firstName?: string;
-  lastName?: string;
-  alias?: string;
-  currencyId?: string;
-  weeklyBudget?: number;
-  monthlyBudget?: number;
-  yearlyBudget?: number;
-}

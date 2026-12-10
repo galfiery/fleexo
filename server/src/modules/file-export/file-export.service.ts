@@ -8,7 +8,6 @@ import {
 } from '../expenses-overview/dto/expense-overview.dto';
 import { User } from '../users/entities/users.entity';
 import PDFDocument from 'pdfkit';
-import axios from 'axios';
 
 // Palette mirrors the app's own brand tokens (features/theme/colors.ts) so
 // exported files read as an extension of the app, not a generic report.
@@ -345,14 +344,11 @@ export class FileExportService {
               lang,
             );
             try {
-              const barChartResponse = await axios.get(barChartUrl, {
-                responseType: 'arraybuffer',
-                timeout: 10000,
-              });
+              const barChartImage = await this.fetchChartImage(barChartUrl);
               // Explicit x, but y left undefined so the image stays "in
               // document flow" and doc.y auto-advances past it — a numeric y
               // would freeze doc.y and make later content overlap the chart.
-              doc.image(Buffer.from(barChartResponse.data), 50, undefined, {
+              doc.image(barChartImage, 50, undefined, {
                 width: 495,
               });
             } catch (err) {
@@ -426,19 +422,13 @@ export class FileExportService {
               user,
             );
             try {
-              const pieChartResponse = await axios.get(pieChartUrl, {
-                responseType: 'arraybuffer',
-                timeout: 10000,
-              });
+              const pieChartImage = await this.fetchChartImage(pieChartUrl);
               // Centered manually (x offset) rather than via `align: 'center'`,
               // which pdfkit only honors together with `fit`/`cover`. y is left
               // undefined (see the bar chart above) to keep it in document flow.
-              doc.image(
-                Buffer.from(pieChartResponse.data),
-                50 + (495 - 450) / 2,
-                undefined,
-                { width: 450 },
-              );
+              doc.image(pieChartImage, 50 + (495 - 450) / 2, undefined, {
+                width: 450,
+              });
             } catch (err) {
               console.error('Pie chart generation failed:', err);
               doc
@@ -1014,6 +1004,15 @@ export class FileExportService {
     } catch (error) {
       console.error('Error drawing key metrics:', error);
     }
+  }
+
+  /** Downloads a rendered chart image, failing on a non-2xx answer or after 10s. */
+  private async fetchChartImage(url: string): Promise<Buffer> {
+    const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) {
+      throw new Error(`Chart request failed with status ${response.status}`);
+    }
+    return Buffer.from(await response.arrayBuffer());
   }
 
   private generateModernBarChart(

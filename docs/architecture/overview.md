@@ -58,11 +58,11 @@ The repository is a [pnpm](https://pnpm.io/) workspace orchestrated by [Turborep
 | --------- | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `server/` | `@fleexo/server` | REST API                                                                                                         |
 | `mobile/` | `@fleexo/mobile` | Mobile app                                                                                                       |
-| `shared/` | `@fleexo/shared` | Placeholder for code shared between app and server. It has no code yet: DTOs are currently defined on each side. |
+| `shared/` | `@fleexo/shared` | Code shared between app and server: input schemas (Zod) and constants. Compiled with `tsc` to CommonJS in `dist/`. |
 
 `links/` and `design/` are not workspace packages: they hold static files only.
 
-Root scripts (`pnpm build`, `dev`, `lint`, `test`, `typecheck`) run the task with the same name in every package through Turborepo (`turbo.json`). `build`, `lint`, `test` and `typecheck` depend on the `build` of upstream packages; `dev` is persistent and not cached.
+Root scripts (`pnpm build`, `dev`, `lint`, `test`, `typecheck`) run the task with the same name in every package through Turborepo (`turbo.json`). `build`, `lint`, `test` and `typecheck` depend on the `build` of upstream packages, so `shared` is always compiled first; `dev` is persistent and not cached.
 
 The workspace uses `nodeLinker: hoisted` (a flat `node_modules`), because React Native tooling does not work with pnpm's default symlinked layout.
 
@@ -91,7 +91,7 @@ flowchart LR
     develop -- release --> master[master branch]
 
     subgraph GitHub Actions
-        ci[CI<br/>typecheck, lint, test, build]
+        ci[CI<br/>audit, typecheck, lint, test, build]
         pages[Deploy links]
     end
 
@@ -103,8 +103,8 @@ flowchart LR
     master -.-> eas[EAS Build / Submit] --> stores[App Store / Google Play]
 ```
 
-- **Server**: hosted on Render. The environment is chosen with `NODE_ENV` (`local`, `development`, `production`), which selects the `.env.<NODE_ENV>` file read at startup. Variables already set in the environment take precedence.
+- **Server**: hosted on Render. The environment is chosen with `NODE_ENV` (`local`, `development`, `production`), which selects the `.env.<NODE_ENV>` file read at startup. Variables already set in the environment take precedence. The server imports `@fleexo/shared`, so the build must compile it first: `pnpm turbo run build --filter=@fleexo/server...` (set in the Render dashboard, not in the repository).
 - **Database**: MySQL. SSL is enabled with `DB_SSL=true` for hosted databases.
-- **Mobile**: built and submitted with EAS (`mobile/eas.json`, profiles `development`, `preview`, `production`).
+- **Mobile**: built and submitted with EAS (`mobile/eas.json`, profiles `development`, `preview`, `production`). The `eas-build-post-install` script in `mobile/package.json` compiles `@fleexo/shared` after EAS installs the workspace, before Metro bundles the app.
 - **Links site**: `.github/workflows/deploy-links.yml` publishes `links/public` to GitHub Pages when files under `links/` change. Its default URL is `https://galfiery.github.io/fleexo`, configurable on the server with `LINKS_BASE_URL`.
-- **CI**: `.github/workflows/ci.yml` runs `typecheck`, `lint`, `test` and `build` for every pull request and every push to `master`.
+- **CI**: `.github/workflows/ci.yml` runs `pnpm audit --prod --audit-level high`, then `typecheck`, `lint`, `test` and `build`, for every pull request and every push to `master`.

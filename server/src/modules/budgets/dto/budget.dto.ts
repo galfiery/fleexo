@@ -17,29 +17,3 @@ export class BudgetBase {
   createdAt: Date;
   updatedAt: Date;
 }
-
-export class CreateBudgetDto {
-  title: string;
-  amount: number;
-  frequency: 'weekly' | 'monthly';
-  startDate: Date;
-  endDate: Date;
-  type: 'standard' | 'long';
-  walletId: string;
-  categoryId: string;
-  dayOfWeek?: number;
-  dayOfMonth?: number;
-}
-
-export class UpdateBudgetDto {
-  title?: string;
-  amount?: number;
-  frequency: 'weekly' | 'monthly';
-  startDate: Date;
-  endDate: Date;
-  type?: 'standard' | 'long';
-  walletId?: string;
-  categoryId?: string;
-  dayOfWeek?: number;
-  dayOfMonth?: number;
-}

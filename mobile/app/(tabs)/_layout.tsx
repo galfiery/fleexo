@@ -20,11 +20,11 @@ export default function TabLayout() {
   const router = useRouter();
   const segments = useSegments();
   const { colors } = useTheme();
-  const pendingInviteGroupId = usePendingInviteStore((s) => s.groupId);
+  const pendingInviteToken = usePendingInviteStore((s) => s.token);
 
   // An invite link opened while logged out: resume it now that we're in.
-  if (pendingInviteGroupId) {
-    return <Redirect href={`/invite/${pendingInviteGroupId}`} />;
+  if (pendingInviteToken) {
+    return <Redirect href={`/invite/${pendingInviteToken}`} />;
   }
 
   const currentTab = segments[segments.length - 1] ?? "index";

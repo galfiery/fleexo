@@ -1,12 +1,10 @@
 import { api } from "@/services/api";
-import {
-  SubmitFeedbackRequestDto,
-  SubmitFeedbackResponseDto,
-} from "../dto/feedback.dto";
+import type { FeedbackRequest } from "@fleexo/shared";
+import { SubmitFeedbackResponseDto } from "../dto/feedback.dto";
 
 class FeedbackService {
   async submitFeedback(message: string): Promise<SubmitFeedbackResponseDto> {
-    const payload: SubmitFeedbackRequestDto = { message };
+    const payload: FeedbackRequest = { message };
     const { data } = await api.post<SubmitFeedbackResponseDto>(
       "/feedback",
       payload,

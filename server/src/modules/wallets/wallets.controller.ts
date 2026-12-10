@@ -1,5 +1,4 @@
 import {
-  Body,
   Controller,
   Delete,
   Get,
@@ -13,8 +12,9 @@ import { WalletsService } from './wallets.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { WalletBase } from './dto/wallet.dto';
 import { User } from '../users/entities/users.entity';
-import { CreateWalletRequestDto } from './dto/create-wallet.dto';
-import { UpdateWalletRequestDto } from './dto/update-wallet.dto';
+import { walletSchema } from '@fleexo/shared';
+import type { WalletInput } from '@fleexo/shared';
+import { ZodBody } from '../../common/zod-body.decorator';
 import { ExpenseBase } from '../expenses/dto/expense.dto';
 import { RequirePremium } from '../subscriptions/decorators/require-premium.decorator';
 
@@ -40,7 +40,7 @@ export class WalletsController {
   @Post()
   async create(
     @CurrentUser() user: User,
-    @Body() dto: CreateWalletRequestDto,
+    @ZodBody(walletSchema) dto: WalletInput,
   ): Promise<WalletBase> {
     return this.walletsService.createWallet({
       title: dto.title,
@@ -52,7 +52,7 @@ export class WalletsController {
   async update(
     @Param('id') walletId: string,
     @CurrentUser() user: User,
-    @Body() dto: UpdateWalletRequestDto,
+    @ZodBody(walletSchema) dto: WalletInput,
   ): Promise<WalletBase> {
     return this.walletsService.updateWallet(user.id, walletId, dto);
   }

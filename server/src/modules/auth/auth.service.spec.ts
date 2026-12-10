@@ -1,6 +1,17 @@
 import { UnauthorizedException } from '@nestjs/common';
+import { AUTH_ERROR_CODES } from '@fleexo/shared';
 import appleSignin from 'apple-signin-auth';
+import bcrypt from 'bcrypt';
+import { JwtService } from '@nestjs/jwt';
+import { DataSource } from 'typeorm';
+import { createService } from '../../testing/create-service';
+import { UsersService } from '../users/users.service';
+import { WalletsService } from '../wallets/wallets.service';
+import { MailService } from '../mail/mail.service';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { AuthService } from './auth.service';
+import { EmailVerificationToken } from './entities/email-verification-token.entity';
+import { PasswordResetToken } from './entities/password-reset-token.entity';
 
 const mockGoogleVerify = jest.fn();
 jest.mock('google-auth-library', () => ({
@@ -28,7 +39,8 @@ function buildService() {
     update: jest.fn().mockResolvedValue(undefined),
   };
   const usersService: any = {
-    updateUserPassword: jest.fn().mockResolvedValue(true),
+    // The new token version.
+    updateUserPassword: jest.fn().mockResolvedValue(1),
     findById: jest
       .fn()
       .mockResolvedValue({ id: 'user-1', email: 'a@b.c', firstName: 'A' }),
@@ -36,21 +48,19 @@ function buildService() {
   const mailService: any = {
     sendPasswordChangedNotification: jest.fn().mockResolvedValue(undefined),
   };
-  const unused: any = {};
-
-  const service = new AuthService(
-    resetTokenRepo,
-    unused,
-    usersService,
-    unused,
-    unused,
-    unused,
-    mailService,
-    unused,
-  );
+  const service = createService(AuthService, [
+    [PasswordResetToken, resetTokenRepo],
+    [UsersService, usersService],
+    [MailService, mailService],
+  ]);
 
   return { service, resetTokenRepo, usersService };
 }
+
+/** The 400 a password endpoint answers for a case the app shows itself. */
+const authError = (code: string) => ({ status: 400, response: { code } });
+const invalidLink = authError(AUTH_ERROR_CODES.invalidResetToken);
+const wrongPassword = authError(AUTH_ERROR_CODES.wrongPassword);
 
 describe('AuthService.resetPassword', () => {
   it.each([
@@ -70,7 +80,7 @@ describe('AuthService.resetPassword', () => {
 
       await expect(
         service.resetPassword({ ...body, newPassword: 'new-password' } as any),
-      ).resolves.toBe(false);
+      ).rejects.toMatchObject(invalidLink);
       expect(resetTokenRepo.findOne).not.toHaveBeenCalled();
       expect(usersService.updateUserPassword).not.toHaveBeenCalled();
     },
@@ -79,11 +89,13 @@ describe('AuthService.resetPassword', () => {
   it('rejects a missing body', async () => {
     const { service, resetTokenRepo } = buildService();
 
-    await expect(service.resetPassword(undefined as any)).resolves.toBe(false);
+    await expect(service.resetPassword(undefined as any)).rejects.toMatchObject(
+      invalidLink,
+    );
     expect(resetTokenRepo.findOne).not.toHaveBeenCalled();
   });
 
-  it('still resets the password with a valid token, and marks it used', async () => {
+  it('resets the password with a valid token (revoking the tokens), and marks it used', async () => {
     const { service, resetTokenRepo, usersService } = buildService();
 
     await expect(
@@ -105,6 +117,16 @@ describe('AuthService.resetPassword', () => {
     );
   });
 
+  it('rejects the link when the user is gone, leaving it unused', async () => {
+    const { service, resetTokenRepo, usersService } = buildService();
+    usersService.updateUserPassword.mockResolvedValue(null);
+
+    await expect(
+      service.resetPassword({ token: 'valid-token', newPassword: 'x' }),
+    ).rejects.toMatchObject(invalidLink);
+    expect(resetTokenRepo.update).not.toHaveBeenCalled();
+  });
+
   it('rejects an expired token', async () => {
     const { service, resetTokenRepo, usersService } = buildService();
     resetTokenRepo.findOne.mockResolvedValue({
@@ -115,16 +137,111 @@ describe('AuthService.resetPassword', () => {
 
     await expect(
       service.resetPassword({ token: 'valid-token', newPassword: 'x' }),
-    ).resolves.toBe(false);
+    ).rejects.toMatchObject(invalidLink);
     expect(usersService.updateUserPassword).not.toHaveBeenCalled();
   });
 });
 
+describe('AuthService.changePassword', () => {
+  async function setup() {
+    const usersService: any = {
+      findById: jest.fn().mockResolvedValue({
+        id: 'user-1',
+        email: 'ada@example.com',
+        password: await bcrypt.hash('current-password', 4),
+      }),
+      // The version the update has just set.
+      updateUserPassword: jest.fn().mockResolvedValue(5),
+    };
+    const jwtService: any = { sign: jest.fn().mockReturnValue('new-jwt') };
+    const service = createService(AuthService, [
+      [UsersService, usersService],
+      [JwtService, jwtService],
+    ]);
+    return { service, usersService, jwtService };
+  }
+
+  const change = (service: AuthService, currentPassword: string) =>
+    service.changePassword({ id: 'user-1' } as any, {
+      currentPassword,
+      newPassword: 'new-password',
+    });
+
+  it('sets the new password through updateUserPassword, which revokes the tokens', async () => {
+    const { service, usersService } = await setup();
+
+    await change(service, 'current-password');
+
+    expect(usersService.updateUserPassword).toHaveBeenCalledWith(
+      'user-1',
+      'new-password',
+    );
+  });
+
+  it('answers with a token signed with the new version', async () => {
+    const { service, jwtService } = await setup();
+
+    await expect(change(service, 'current-password')).resolves.toEqual({
+      accessToken: 'new-jwt',
+    });
+    expect(jwtService.sign).toHaveBeenCalledWith({
+      sub: 'user-1',
+      email: 'ada@example.com',
+      tv: 5,
+    });
+  });
+
+  it('answers 400 WRONG_PASSWORD, changing nothing and signing nothing, with a wrong current password', async () => {
+    const { service, usersService, jwtService } = await setup();
+
+    await expect(change(service, 'wrong-password')).rejects.toMatchObject(
+      wrongPassword,
+    );
+    expect(usersService.updateUserPassword).not.toHaveBeenCalled();
+    expect(jwtService.sign).not.toHaveBeenCalled();
+  });
+
+  it('answers 400 WRONG_PASSWORD for an account without a password (Google/Apple only)', async () => {
+    const { service, usersService } = await setup();
+    usersService.findById.mockResolvedValue({
+      id: 'user-1',
+      email: 'ada@example.com',
+      password: null,
+    });
+
+    await expect(change(service, 'anything')).rejects.toMatchObject(
+      wrongPassword,
+    );
+    expect(usersService.updateUserPassword).not.toHaveBeenCalled();
+  });
+
+  it('answers 401 when the user is gone', async () => {
+    const { service, usersService } = await setup();
+    usersService.findById.mockResolvedValue(null);
+
+    await expect(change(service, 'current-password')).rejects.toThrow(
+      UnauthorizedException,
+    );
+    expect(usersService.updateUserPassword).not.toHaveBeenCalled();
+  });
+
+  it('answers 401 when the user is gone by the time of the update', async () => {
+    const { service, usersService, jwtService } = await setup();
+    usersService.updateUserPassword.mockResolvedValue(null);
+
+    await expect(change(service, 'current-password')).rejects.toThrow(
+      UnauthorizedException,
+    );
+    expect(jwtService.sign).not.toHaveBeenCalled();
+  });
+});
+
 describe('AuthService registration', () => {
+  // As verifyRegistrationSchema hands it over: the email already normalized.
   const body: any = {
     firstName: 'ada',
     lastName: 'lovelace',
-    email: ' Ada@Example.com ',
+    email: 'ada@example.com',
     password: 'secret-password',
     id: 'victim-id',
     googleId: 'forged-google',
@@ -135,9 +252,11 @@ describe('AuthService registration', () => {
   function setup() {
     const manager = {};
     const usersService: any = {
-      createUser: jest
-        .fn()
-        .mockResolvedValue({ id: 'new-user', email: 'ada@example.com' }),
+      createUser: jest.fn().mockResolvedValue({
+        // Not 0: the token must carry the version the row was created with.
+        user: { id: 'new-user', email: 'ada@example.com' },
+        tokenVersion: 7,
+      }),
     };
     const plain = (value: any) =>
       String(value).normalize('NFD').replace(/\p{M}/gu, '');
@@ -185,16 +304,13 @@ describe('AuthService registration', () => {
         manager,
       }),
     };
-    const service = new AuthService(
-      {} as any,
-      emailVerificationRepo,
-      usersService,
-      jwtService,
-      walletsService,
-      dataSource,
-      {} as any,
-      {} as any,
-    );
+    const service = createService(AuthService, [
+      [EmailVerificationToken, emailVerificationRepo],
+      [UsersService, usersService],
+      [JwtService, jwtService],
+      [WalletsService, walletsService],
+      [DataSource, dataSource],
+    ]);
 
     return {
       service,
@@ -225,7 +341,17 @@ describe('AuthService registration', () => {
     expect(jwtService.sign).toHaveBeenCalledWith({
       sub: 'new-user',
       email: 'ada@example.com',
+      tv: 7,
     });
+  });
+
+  it('leaves the body it is given as it is', async () => {
+    const { service } = setup();
+    const given = { ...body };
+
+    await service.verifyEmailAndRegister('123456', given);
+
+    expect(given).toEqual(body);
   });
 
   it.each([
@@ -315,12 +441,73 @@ describe('AuthService registration', () => {
   });
 });
 
+describe('AuthService.login', () => {
+  function setup(account: Record<string, unknown> | null) {
+    const usersService: any = {
+      findByUsername: jest.fn().mockResolvedValue(account),
+    };
+    const jwtService: any = { sign: jest.fn().mockReturnValue('jwt') };
+    const subscriptionsService: any = {
+      getCurrentPlan: jest.fn().mockResolvedValue('PREMIUM'),
+    };
+    const service = createService(AuthService, [
+      [UsersService, usersService],
+      [JwtService, jwtService],
+      [SubscriptionsService, subscriptionsService],
+    ]);
+    return { service, jwtService };
+  }
+
+  const account = async () => ({
+    id: 'user-1',
+    email: 'ada@example.com',
+    firstName: 'Ada',
+    password: await bcrypt.hash('right-password', 4),
+    tokenVersion: 2,
+  });
+
+  it("signs the account's token version into the token", async () => {
+    const { service, jwtService } = setup(await account());
+
+    await expect(
+      service.login('ada@example.com', 'right-password'),
+    ).resolves.toMatchObject({
+      accessToken: 'jwt',
+      user: { id: 'user-1', plan: 'PREMIUM' },
+    });
+    expect(jwtService.sign).toHaveBeenCalledWith({
+      sub: 'user-1',
+      email: 'ada@example.com',
+      tv: 2,
+    });
+  });
+
+  it('does not expose the token version in the user it returns', async () => {
+    const { service } = setup(await account());
+
+    const { user } = await service.login('ada@example.com', 'right-password');
+
+    expect(user).not.toHaveProperty('tokenVersion');
+  });
+
+  it('rejects a wrong password without signing a token', async () => {
+    const { service, jwtService } = setup(await account());
+
+    await expect(
+      service.login('ada@example.com', 'wrong-password'),
+    ).rejects.toThrow(new UnauthorizedException('Invalid credentials.'));
+    expect(jwtService.sign).not.toHaveBeenCalled();
+  });
+});
+
 describe('AuthService social login', () => {
   const existing = {
     id: 'victim',
     email: 'ada@example.com',
     googleId: null as string | null,
     appleId: null as string | null,
+    // Not the default: the token must carry the account's own version.
+    tokenVersion: 3,
   };
 
   /**
@@ -336,9 +523,11 @@ describe('AuthService social login', () => {
       findBySocialId: jest.fn().mockResolvedValue(linked),
       findByUsername: jest.fn().mockResolvedValue(account),
       linkSocialAccount: jest.fn().mockResolvedValue(true),
-      createUser: jest
-        .fn()
-        .mockResolvedValue({ id: 'new-user', email: 'new@example.com' }),
+      createUser: jest.fn().mockResolvedValue({
+        // Not 0: the token must carry the version the row was created with.
+        user: { id: 'new-user', email: 'new@example.com' },
+        tokenVersion: 7,
+      }),
     };
     const jwtService: any = { sign: jest.fn().mockReturnValue('jwt') };
     const dataSource: any = {
@@ -355,16 +544,13 @@ describe('AuthService social login', () => {
     const subscriptionsService: any = {
       getCurrentPlan: jest.fn().mockResolvedValue('STANDARD'),
     };
-    const service = new AuthService(
-      {} as any,
-      {} as any,
-      usersService,
-      jwtService,
-      { createWallet: jest.fn() } as any,
-      dataSource,
-      {} as any,
-      subscriptionsService,
-    );
+    const service = createService(AuthService, [
+      [UsersService, usersService],
+      [JwtService, jwtService],
+      [WalletsService, { createWallet: jest.fn() }],
+      [DataSource, dataSource],
+      [SubscriptionsService, subscriptionsService],
+    ]);
 
     return { service, usersService, jwtService, queryRunner };
   }
@@ -422,6 +608,7 @@ describe('AuthService social login', () => {
       expect(jwtService.sign).toHaveBeenCalledWith({
         sub: 'victim',
         email: 'ada@example.com',
+        tv: 3,
       });
     });
 
@@ -445,6 +632,7 @@ describe('AuthService social login', () => {
       expect(jwtService.sign).toHaveBeenCalledWith({
         sub: 'victim',
         email: 'ada@old-domain.com',
+        tv: 3,
       });
     });
 
@@ -475,6 +663,7 @@ describe('AuthService social login', () => {
       expect(jwtService.sign).toHaveBeenCalledWith({
         sub: 'victim',
         email: 'ada@example.com',
+        tv: 3,
       });
     });
 
@@ -512,11 +701,16 @@ describe('AuthService social login', () => {
     });
 
     it('creates an account for a new verified address', async () => {
-      const { service, usersService } = setup(null);
+      const { service, usersService, jwtService } = setup(null);
       google({ ...verified, email: 'New@Example.com' });
 
       await service.googleLogin('token');
 
+      expect(jwtService.sign).toHaveBeenCalledWith({
+        sub: 'new-user',
+        email: 'new@example.com',
+        tv: 7,
+      });
       expect(usersService.createUser).toHaveBeenCalledWith(
         expect.objectContaining({
           email: 'new@example.com',
@@ -619,6 +813,7 @@ describe('AuthService social login', () => {
       expect(jwtService.sign).toHaveBeenCalledWith({
         sub: 'victim',
         email: 'ada@old-domain.com',
+        tv: 3,
       });
     });
 

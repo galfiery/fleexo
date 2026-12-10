@@ -1,7 +1,7 @@
 import { UserDetail } from "@/features/auth/dto/user.dto";
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
 import { useState } from "react";
-import { UpdateUserSettingsDto } from "../dto/user-settings.dto";
+import type { UpdateUserSettingsRequest } from "@fleexo/shared";
 import UserSettingsService from "../services/user-settings.service";
 
 export function useUpdateUserSettings() {
@@ -10,7 +10,7 @@ export function useUpdateUserSettings() {
   const { setUser } = useAuthStore();
 
   const updateUserSettings = async (
-    payload: UpdateUserSettingsDto,
+    payload: UpdateUserSettingsRequest,
   ): Promise<UserDetail | null> => {
     try {
       setLoading(true);

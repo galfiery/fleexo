@@ -3,9 +3,13 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { handleAppError } from "@/errors/hooks/useAppError";
+import { formErrors } from "@/utils/formErrors";
+import {
+  checkForm,
+  feedbackSchema,
+  MAX_FEEDBACK_LENGTH as FEEDBACK_MAX_LENGTH,
+} from "@fleexo/shared";
 import FeedbackService from "../services/feedback.service";
-
-export const FEEDBACK_MAX_LENGTH = 2000;
 // How long the "Thanks!" confirmation stays visible before onSuccess fires
 // (closing the modal, if the caller asked for that) — long enough to
 // actually be seen, short enough not to feel stuck.
@@ -55,22 +59,20 @@ export function useFeedback(options: UseFeedbackOptions = {}) {
   const handleSubmit = useCallback(() => {
     if (mutation.isPending) return; // prevent double submission
 
-    const trimmed = message.trim();
-
-    if (!trimmed) {
-      setValidationError(t("forms.feedback.validation.required"));
-      return;
-    }
-
-    if (trimmed.length > FEEDBACK_MAX_LENGTH) {
-      setValidationError(
-        t("forms.feedback.validation.tooLong", { max: FEEDBACK_MAX_LENGTH }),
-      );
+    const { data, issues } = checkForm(feedbackSchema, { message });
+    if (!data) {
+      const errors = formErrors(issues, t, {
+        message: {
+          required: "forms.feedback.validation.required",
+          tooLong: "forms.feedback.validation.tooLong",
+        },
+      });
+      setValidationError(errors.message ?? null);
       return;
     }
 
     setValidationError(null);
-    mutation.mutate(trimmed);
+    mutation.mutate(data.message);
   }, [message, mutation, t]);
 
   return {
@@ -80,7 +82,8 @@ export function useFeedback(options: UseFeedbackOptions = {}) {
     isSubmitting: mutation.isPending,
     submitted,
     validationError,
-    charactersRemaining: FEEDBACK_MAX_LENGTH - message.length,
+    // Counted as the server will: feedbackSchema trims before its limit.
+    charactersRemaining: FEEDBACK_MAX_LENGTH - message.trim().length,
     maxLength: FEEDBACK_MAX_LENGTH,
   };
 }

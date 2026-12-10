@@ -5,7 +5,6 @@ import {
   Put,
   Patch,
   Delete,
-  Body,
   Param,
   Query,
   HttpCode,
@@ -16,7 +15,9 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../users/entities/users.entity';
 import { BudgetsService } from './budgets.service';
-import { CreateBudgetDto, UpdateBudgetDto } from './dto/budget.dto';
+import { createBudgetSchema, updateBudgetSchema } from '@fleexo/shared';
+import type { CreateBudgetInput, UpdateBudgetInput } from '@fleexo/shared';
+import { ZodBody } from '../../common/zod-body.decorator';
 
 @Controller('budgets')
 @UseGuards(JwtAuthGuard)
@@ -29,7 +30,10 @@ export class BudgetsController {
   }
 
   @Post()
-  create(@CurrentUser() user: User, @Body() dto: CreateBudgetDto) {
+  create(
+    @CurrentUser() user: User,
+    @ZodBody(createBudgetSchema) dto: CreateBudgetInput,
+  ) {
     return this.budgetsService.create(user.id, dto);
   }
 
@@ -37,7 +41,7 @@ export class BudgetsController {
   update(
     @Param('id') id: string,
     @CurrentUser() user: User,
-    @Body() dto: UpdateBudgetDto,
+    @ZodBody(updateBudgetSchema) dto: UpdateBudgetInput,
   ) {
     return this.budgetsService.update(id, user.id, dto);
   }

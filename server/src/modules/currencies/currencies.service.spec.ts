@@ -1,5 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
+import { createService } from '../../testing/create-service';
 import { CurrenciesService } from './currencies.service';
+import { Currency } from './entities/currency.entity';
 
 function buildService(currency: any = { id: 'eur', code: 'EUR' }) {
   const currencyRepo: any = {
@@ -7,7 +9,7 @@ function buildService(currency: any = { id: 'eur', code: 'EUR' }) {
     findOne: jest.fn().mockResolvedValue(currency),
   };
 
-  const service = new CurrenciesService(currencyRepo);
+  const service = createService(CurrenciesService, [[Currency, currencyRepo]]);
   return { service, currencyRepo };
 }
 

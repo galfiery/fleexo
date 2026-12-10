@@ -589,6 +589,19 @@ export default {
         title: "Invitation au groupe Fleexo",
         message:
           "Bonjour, je t'invite à rejoindre mon groupe sur Fleexo. Clique sur le lien pour rejoindre !",
+        expiryNote:
+          "Le lien ne fonctionne qu'une seule fois et expire dans 7 jours.",
+      },
+      invite: {
+        revokeLinks: "Désactiver les liens d'invitation",
+        revokeTitle: "Désactiver les liens d'invitation",
+        revokeMessage:
+          "Tous les liens d'invitation déjà partagés pour ce groupe cesseront de fonctionner. Vous pourrez en partager de nouveaux ensuite.",
+        revokeConfirm: "Désactiver",
+        revokeSuccess: "Liens d'invitation désactivés",
+        joining: "Connexion au groupe…",
+        invalid:
+          "Cette invitation n'est pas valide, a expiré ou a déjà été utilisée. Demandez un nouveau lien.",
       },
     },
     downloadAnalytics: {
@@ -712,6 +725,15 @@ export default {
       },
       error: "Une erreur est survenue. Veuillez réessayer.",
     },
+  },
+  // Generic field messages for forms checked with a shared schema (see
+  // utils/formErrors.ts); a form can override them per field.
+  validation: {
+    required: "Ce champ est obligatoire",
+    tooShort: "Doit contenir au moins {{min}} caractères",
+    tooLong: "Peut contenir au maximum {{max}} caractères",
+    outOfRange: "Valeur hors de la plage autorisée",
+    invalid: "Valeur non valide",
   },
   notifications: {
     title: "Notifications",

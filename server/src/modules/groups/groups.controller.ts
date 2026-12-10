@@ -1,5 +1,4 @@
 import {
-  Body,
   Controller,
   Delete,
   Get,
@@ -13,12 +12,21 @@ import { GroupsService } from './groups.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../users/entities/users.entity';
-import type { CreateGroupRequestDto } from './dto/create-group.dto';
-import type { UpdateGroupRequestDto } from './dto/update-group.dto';
 import {
-  CreateExpenseGroupRequestDto,
-  UpdateExpenseGroupRequestDto,
-} from '../expenses/dto/create-expense-group.dto';
+  acceptGroupInviteSchema,
+  createGroupExpenseSchema,
+  createGroupSchema,
+  updateGroupExpenseSchema,
+  updateGroupSchema,
+} from '@fleexo/shared';
+import type {
+  AcceptGroupInviteInput,
+  CreateGroupExpenseInput,
+  CreateGroupInput,
+  UpdateGroupExpenseInput,
+  UpdateGroupInput,
+} from '@fleexo/shared';
+import { ZodBody } from '../../common/zod-body.decorator';
 import { GroupOverview } from './dto/group-overview.dto';
 
 @Controller('groups')
@@ -27,8 +35,19 @@ export class GroupsController {
   constructor(private readonly groupsService: GroupsService) {}
 
   @Post()
-  create(@CurrentUser() user: User, @Body() dto: CreateGroupRequestDto) {
+  create(
+    @CurrentUser() user: User,
+    @ZodBody(createGroupSchema) dto: CreateGroupInput,
+  ) {
     return this.groupsService.createGroup(dto, user.id);
+  }
+
+  @Post('invites/accept')
+  acceptInvite(
+    @CurrentUser() user: User,
+    @ZodBody(acceptGroupInviteSchema) dto: AcceptGroupInviteInput,
+  ) {
+    return this.groupsService.acceptInvite(dto.token, user.id);
   }
 
   @Get('overview')
@@ -84,14 +103,19 @@ export class GroupsController {
   createExpense(
     @CurrentUser() user: User,
     @Param('groupId') groupId: string,
-    @Body() dto: CreateExpenseGroupRequestDto,
+    @ZodBody(createGroupExpenseSchema) dto: CreateGroupExpenseInput,
   ) {
     return this.groupsService.createExpenseGroup(groupId, dto, user.id);
   }
 
-  @Post(':id/invite')
-  async inviteUser(@CurrentUser() user: User, @Param('id') groupId: string) {
-    return this.groupsService.inviteUserToGroup(groupId, user.id);
+  @Post(':groupId/invites')
+  createInvite(@CurrentUser() user: User, @Param('groupId') groupId: string) {
+    return this.groupsService.createInvite(groupId, user.id);
+  }
+
+  @Delete(':groupId/invites')
+  revokeInvites(@CurrentUser() user: User, @Param('groupId') groupId: string) {
+    return this.groupsService.revokeInvites(groupId, user.id);
   }
 
   @Post(':groupId/leave')
@@ -106,7 +130,7 @@ export class GroupsController {
   async updateExpense(
     @CurrentUser() user: User,
     @Param('groupId') groupId: string,
-    @Body() dto: UpdateExpenseGroupRequestDto,
+    @ZodBody(updateGroupExpenseSchema) dto: UpdateGroupExpenseInput,
   ) {
     return this.groupsService.updateExpenseGroup(user.id, dto);
   }
@@ -124,7 +148,7 @@ export class GroupsController {
   update(
     @CurrentUser() user: User,
     @Param('id') id: string,
-    @Body() dto: UpdateGroupRequestDto,
+    @ZodBody(updateGroupSchema) dto: UpdateGroupInput,
   ) {
     return this.groupsService.updateGroup(id, user.id, dto);
   }

@@ -1,8 +1,7 @@
 import { useInvalidatingMutation } from "@/hooks/useInvalidatingMutation";
 import { queryKeys, staleAfter } from "@/services/queryKeys";
 import { useQuery } from "@tanstack/react-query";
-import { CreateWalletRequestDto } from "../dto/create-wallet.dto";
-import { UpdateWalletRequestDto } from "../dto/update-wallet.dto";
+import type { WalletRequest } from "@fleexo/shared";
 import WalletsService from "../services/wallets.service";
 
 export const useWalletsQuery = () => {
@@ -14,14 +13,13 @@ export const useWalletsQuery = () => {
 
 export const useCreateWalletMutation = () =>
   useInvalidatingMutation({
-    mutationFn: (dto: CreateWalletRequestDto) =>
-      WalletsService.createWallet(dto),
+    mutationFn: (dto: WalletRequest) => WalletsService.createWallet(dto),
     invalidateKeys: [queryKeys.wallets],
   });
 
 export const useUpdateWalletMutation = () =>
   useInvalidatingMutation({
-    mutationFn: ({ id, dto }: { id: string; dto: UpdateWalletRequestDto }) =>
+    mutationFn: ({ id, dto }: { id: string; dto: WalletRequest }) =>
       WalletsService.updateWallet(id, dto),
     invalidateKeys: [queryKeys.wallets],
   });

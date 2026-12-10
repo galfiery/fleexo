@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Not, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 
 import { GroupHasUsers } from './entities/group-has-users.entity';
@@ -17,11 +17,19 @@ export class GroupHasUsersService {
     private readonly dataSource: DataSource,
   ) {}
 
-  async addUsersToGroup(group: Group, users: User[]): Promise<void> {
+  /** Pass `manager` to enroll the insert in the caller's transaction. */
+  async addUsersToGroup(
+    group: Group,
+    users: User[],
+    manager?: EntityManager,
+  ): Promise<void> {
     if (!users?.length) return;
 
+    const repo = manager
+      ? manager.getRepository(GroupHasUsers)
+      : this.groupUsersRepo;
     const records = users.map((user) =>
-      this.groupUsersRepo.create({
+      repo.create({
         id: uuidv4(),
         groupId: group.id,
         userId: user.id,
@@ -30,7 +38,7 @@ export class GroupHasUsersService {
       }),
     );
 
-    await this.groupUsersRepo.save(records);
+    await repo.save(records);
   }
 
   async updateUsersForGroup(groupId: string, users: User[]): Promise<void> {

@@ -1,11 +1,11 @@
 import { useInvalidatingMutation } from "@/hooks/useInvalidatingMutation";
 import { staleAfter } from "@/services/queryKeys";
-import { CreateRecurringTransactionRequestDto } from "../dto/recurring-transaction.dto";
+import type { CreateRecurringTransactionRequest } from "@fleexo/shared";
 import RecurringTransactionsService from "../services/recurring-transactions.service";
 
 export function useCreateRecurringTransaction() {
   const { mutateAsync, loading } = useInvalidatingMutation({
-    mutationFn: (dto: CreateRecurringTransactionRequestDto) =>
+    mutationFn: (dto: CreateRecurringTransactionRequest) =>
       RecurringTransactionsService.create(dto),
     invalidateKeys: staleAfter.recurringTransaction,
   });

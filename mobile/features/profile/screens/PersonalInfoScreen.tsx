@@ -5,10 +5,16 @@ import InputField from "@/components/ui/InputField";
 import GlassCard from "@/components/ui/GlassCard";
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
 import { getInitials } from "@/features/auth/utils/user-display";
-import { UpdateUserSettingsDto } from "@/features/settings/dto/user-settings.dto";
+import {
+  MAX_ALIAS_LENGTH,
+  MAX_NAME_LENGTH,
+  updateUserSettingsSchema,
+  type UpdateUserSettingsRequest,
+} from "@fleexo/shared";
 import { useUpdateUserSettings } from "@/features/settings/hooks/useUpdateUserSettings";
 import { useUserSettings } from "@/features/settings/hooks/useUserSettings";
 import { useTheme } from "@/features/theme/useTheme";
+import { useSchemaValid } from "@/hooks/useSchemaValid";
 import { AtSign, Check, Key, Mail, User } from "lucide-react-native";
 import React, { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -29,7 +35,7 @@ export default function PersonalInfoScreen() {
   const { open } = useAppModal();
 
   const [formData, setFormData] = useState<
-    Pick<UpdateUserSettingsDto, "firstName" | "lastName" | "alias">
+    Pick<UpdateUserSettingsRequest, "firstName" | "lastName" | "alias">
   >({
     firstName: loggedUser?.firstName || "",
     lastName: loggedUser?.lastName || "",
@@ -45,6 +51,9 @@ export default function PersonalInfoScreen() {
       });
     }
   }, [userSettings]);
+
+  // Names can't be emptied: the server would refuse them.
+  const isFormValid = useSchemaValid(updateUserSettingsSchema, formData);
 
   const handleSave = async () => {
     await updateUserSettings(formData);
@@ -131,6 +140,7 @@ export default function PersonalInfoScreen() {
               icon={<User size={20} color={colors.primary} />}
               placeholder={t("pages.profile.personalInfoScreen.firstName")}
               value={formData.firstName || ""}
+              maxLength={MAX_NAME_LENGTH}
               onChangeText={(text) =>
                 setFormData({ ...formData, firstName: text })
               }
@@ -141,6 +151,7 @@ export default function PersonalInfoScreen() {
               icon={<User size={20} color={colors.primary} />}
               placeholder={t("pages.profile.personalInfoScreen.lastName")}
               value={formData.lastName || ""}
+              maxLength={MAX_NAME_LENGTH}
               onChangeText={(text) =>
                 setFormData({ ...formData, lastName: text })
               }
@@ -151,6 +162,7 @@ export default function PersonalInfoScreen() {
               icon={<AtSign size={20} color={colors.primary} />}
               placeholder="Alias"
               value={formData.alias || ""}
+              maxLength={MAX_ALIAS_LENGTH}
               onChangeText={(text) => setFormData({ ...formData, alias: text })}
               editable={true}
             />
@@ -184,7 +196,7 @@ export default function PersonalInfoScreen() {
           text={updating ? t("common.loading") : t("common.save")}
           fullWidth
           onPress={handleSave}
-          disabled={updating}
+          disabled={updating || !isFormValid}
         />
       </View>
     </ProfileScreenLayout>

@@ -1,15 +1,23 @@
-import axios from 'axios';
+import { ConfigService } from '@nestjs/config';
+import { NotificationsService } from '../notifications/notifications.service';
+import { UsersService } from '../users/users.service';
+import { createService } from '../../testing/create-service';
 import { SubscriptionsService } from './subscriptions.service';
+import { Subscription } from './entities/subscription.entity';
+import { WebhookEvent } from './entities/webhook-event.entity';
+import type { RevenueCatWebhookEvent } from './dto/revenuecat-webhook.schema';
 import {
   RevenueCatEventType,
-  RevenueCatWebhookEvent,
   SubscriptionPlan,
   SubscriptionStatus,
   WebhookEventStatus,
 } from './dto/subscription.dto';
 
-jest.mock('axios');
-const mockedAxios = axios as jest.Mocked<typeof axios>;
+const jsonResponse = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
 
 const INTERNAL_USER_ID = '69ae7059-e6a6-4b4f-94dd-66dccc4e4b7a';
 const OTHER_INTERNAL_USER_ID = 'a3c1f0d2-1111-4a2b-8c3d-000000000001';
@@ -39,13 +47,13 @@ describe('SubscriptionsService', () => {
     };
     const configService: any = { get: jest.fn().mockReturnValue(undefined) };
 
-    const service = new SubscriptionsService(
-      subscriptionsRepository,
-      webhookEventsRepository,
-      notificationsService,
-      usersService,
-      configService,
-    );
+    const service = createService(SubscriptionsService, [
+      [Subscription, subscriptionsRepository],
+      [WebhookEvent, webhookEventsRepository],
+      [NotificationsService, notificationsService],
+      [UsersService, usersService],
+      [ConfigService, configService],
+    ]);
 
     return {
       service,
@@ -57,8 +65,15 @@ describe('SubscriptionsService', () => {
     };
   }
 
+  let fetchMock: jest.SpiedFunction<typeof fetch>;
+
+  beforeEach(() => {
+    fetchMock = jest.spyOn(global, 'fetch');
+  });
+
   afterEach(() => {
     jest.clearAllMocks();
+    fetchMock.mockRestore();
   });
 
   describe('reconcileWithRevenueCat', () => {
@@ -71,7 +86,7 @@ describe('SubscriptionsService', () => {
       const plan = await service.reconcileWithRevenueCat(INTERNAL_USER_ID);
 
       expect(plan).toBe(SubscriptionPlan.STANDARD);
-      expect(mockedAxios.get).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('self-heals the local mirror when RevenueCat reports an active entitlement the mirror missed', async () => {
@@ -86,8 +101,8 @@ describe('SubscriptionsService', () => {
           currentPeriodEnd: new Date(Date.now() + 1000 * 60 * 60 * 24 * 20),
         }); // lookup inside the final getCurrentPlan
 
-      mockedAxios.get.mockResolvedValue({
-        data: {
+      fetchMock.mockResolvedValue(
+        jsonResponse({
           subscriber: {
             entitlements: {
               premium: {
@@ -109,8 +124,8 @@ describe('SubscriptionsService', () => {
               },
             },
           },
-        },
-      });
+        }),
+      );
 
       const plan = await service.reconcileWithRevenueCat(INTERNAL_USER_ID);
 
@@ -129,9 +144,9 @@ describe('SubscriptionsService', () => {
       configService.get.mockReturnValue('secret-key');
       subscriptionsRepository.findOne.mockResolvedValue(null);
 
-      mockedAxios.get.mockResolvedValue({
-        data: { subscriber: { entitlements: {}, subscriptions: {} } },
-      });
+      fetchMock.mockResolvedValue(
+        jsonResponse({ subscriber: { entitlements: {}, subscriptions: {} } }),
+      );
 
       const plan = await service.reconcileWithRevenueCat(INTERNAL_USER_ID);
 
@@ -145,12 +160,100 @@ describe('SubscriptionsService', () => {
         buildService();
       configService.get.mockReturnValue('secret-key');
       subscriptionsRepository.findOne.mockResolvedValue(null);
-      mockedAxios.get.mockRejectedValue(new Error('network error'));
+      fetchMock.mockRejectedValue(new TypeError('fetch failed'));
 
       const plan = await service.reconcileWithRevenueCat(INTERNAL_USER_ID);
 
       expect(plan).toBe(SubscriptionPlan.STANDARD);
       expect(subscriptionsRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the local mirror when RevenueCat answers with an error status', async () => {
+      const { service, subscriptionsRepository, configService } =
+        buildService();
+      configService.get.mockReturnValue('secret-key');
+      subscriptionsRepository.findOne.mockResolvedValue(null);
+      fetchMock.mockResolvedValue(
+        jsonResponse({ code: 7225, message: 'Invalid API key.' }, 401),
+      );
+
+      const plan = await service.reconcileWithRevenueCat(INTERNAL_USER_ID);
+
+      expect(plan).toBe(SubscriptionPlan.STANDARD);
+      expect(subscriptionsRepository.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('recordInvalidWebhook', () => {
+    const errors = [
+      { path: 'event.price', code: 'invalid_type', message: 'Expected number' },
+    ];
+
+    it('records the event as invalid, with its raw payload and the errors', async () => {
+      const { service, webhookEventsRepository, subscriptionsRepository } =
+        buildService();
+      const event = {
+        id: ' evt-9 ',
+        type: 'RENEWAL',
+        app_user_id: INTERNAL_USER_ID,
+        price: '2.99',
+      };
+
+      await service.recordInvalidWebhook({ event }, errors);
+
+      expect(webhookEventsRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: 'revenuecat',
+          providerEventId: 'evt-9',
+          eventType: 'RENEWAL',
+          rawAppUserId: INTERNAL_USER_ID,
+          userId: null,
+          status: WebhookEventStatus.INVALID,
+          errorMessage: 'event.price: Expected number',
+          payload: event,
+        }),
+      );
+      expect(subscriptionsRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('stores an event without a usable type as "unknown"', async () => {
+      const { service, webhookEventsRepository } = buildService();
+
+      await service.recordInvalidWebhook({ event: { id: 'evt-9' } }, errors);
+
+      expect(webhookEventsRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ eventType: 'unknown', rawAppUserId: null }),
+      );
+    });
+
+    it.each([
+      ['an event without id', { event: { type: 'RENEWAL' } }],
+      ['an event that is not an object', { event: 'RENEWAL' }],
+      ['a body that is not an object', 'RENEWAL'],
+    ])('only logs %s: there is no key to store it under', async (_c, body) => {
+      const { service, webhookEventsRepository } = buildService();
+
+      await service.recordInvalidWebhook(body, errors);
+
+      expect(webhookEventsRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('leaves a delivery already in the ledger as it is', async () => {
+      const { service, webhookEventsRepository } = buildService();
+      webhookEventsRepository.save.mockRejectedValue({ code: 'ER_DUP_ENTRY' });
+
+      await expect(
+        service.recordInvalidWebhook({ event: { id: 'evt-1' } }, errors),
+      ).resolves.toBeUndefined();
+    });
+
+    it('lets any other database error through', async () => {
+      const { service, webhookEventsRepository } = buildService();
+      webhookEventsRepository.save.mockRejectedValue(new Error('db down'));
+
+      await expect(
+        service.recordInvalidWebhook({ event: { id: 'evt-1' } }, errors),
+      ).rejects.toThrow('db down');
     });
   });
 

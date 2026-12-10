@@ -38,6 +38,7 @@ erDiagram
     users ||--o{ expense_categories : "owns (custom)"
     users ||--o{ groups : owns
     users ||--o{ group_has_users : "member of"
+    users ||--o{ group_invites : creates
     users ||--o{ expense_has_users : "shares"
     users ||--o| subscriptions : has
     users ||--o{ notifications : receives
@@ -45,6 +46,7 @@ erDiagram
     users }o--|| currencies : "default currency"
 
     groups ||--o{ group_has_users : has
+    groups ||--o{ group_invites : has
     groups ||--o{ expenses : contains
     groups ||--o{ recurring_transactions : contains
     groups }o--|| currencies : uses
@@ -75,6 +77,7 @@ erDiagram
         varchar apple_id UK
         char currency_id FK
         tinyint is_active
+        int token_version "signed into access tokens as tv"
         varchar app_version
     }
     wallets {
@@ -151,11 +154,11 @@ erDiagram
 
 ### Core
 
-| Table           | Purpose                                                                                                                             |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `users`         | Account and profile. `password` is null for accounts that only use Google or Apple sign-in. `is_active` is checked on every request |
-| `currencies`    | Currency catalogue (`code`, `symbol`, display `priority`)                                                                           |
-| `user_settings` | Weekly, monthly and yearly spending targets                                                                                         |
+| Table           | Purpose                                                                                                                                                                                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `users`         | Account and profile. `password` is null for accounts that only use Google or Apple sign-in. `is_active` and `token_version` are checked on every request; incrementing `token_version` (password reset or change) revokes all the user's access tokens |
+| `currencies`    | Currency catalogue (`code`, `symbol`, display `priority`). A migration seeds EUR, the default currency of new accounts, when the table is empty                                                                                                        |
+| `user_settings` | Weekly, monthly and yearly spending targets                                                                                                                                                                                                            |
 
 ### Personal finances
 
@@ -163,17 +166,18 @@ erDiagram
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `wallets`                | Separate sets of personal finances. Each user has one default wallet, created at registration                                                                                                                            |
 | `expenses`               | Every transaction. `is_income` distinguishes income from expenses. A row belongs either to a wallet (personal) or to a group                                                                                             |
-| `expense_categories`     | System categories (`owner_id` null) shared by everyone, plus custom ones owned by a user and optionally scoped to a wallet                                                                                               |
+| `expense_categories`     | System categories (`owner_id` null) shared by everyone, plus custom ones owned by a user and optionally scoped to a wallet. A migration seeds the system categories, `NONE` included, when there are none              |
 | `budgets`                | Spending limit for a category over a period (`frequency`, `start_date`, `end_date`). An expired budget is renewed as a **new row** for the next period, so history is kept and the threshold alert fires again           |
 | `recurring_transactions` | Template for a repeating expense or income. `next_occurrence_date` tracks the next one to generate. Generated rows in `expenses` point back to it; the unique key `(recurring_transaction_id, date)` prevents duplicates |
 
 ### Groups
 
-| Table               | Purpose                                                                 |
-| ------------------- | ----------------------------------------------------------------------- |
-| `groups`            | Shared group with one owner and its own currency                        |
-| `group_has_users`   | Group members. Join order decides who inherits ownership                |
-| `expense_has_users` | Participants of a group expense. The amount is split equally among them |
+| Table               | Purpose                                                                                                                |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `groups`            | Shared group with one owner and its own currency                                                                       |
+| `group_has_users`   | Group members, one row per (group, user). Join order decides who inherits ownership                                    |
+| `group_invites`     | Single-use invite links: SHA-256 of the token and expiry. Deleted once used or revoked, cascade-deleted with the group |
+| `expense_has_users` | Participants of a group expense. The amount is split equally among them                                                |
 
 ### Accounts and security
 
@@ -184,11 +188,11 @@ erDiagram
 
 ### Subscriptions and notifications
 
-| Table            | Purpose                                                                                                                                               |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `subscriptions`  | Local mirror of the user's RevenueCat subscription, one row per user. The Premium plan is derived from it                                             |
-| `webhook_events` | Ledger of received RevenueCat events, unique per `(provider, provider_event_id)`. Makes webhook processing idempotent and keeps failures for recovery |
-| `notifications`  | In-app notifications as `type` + `params`, translated when read                                                                                       |
+| Table            | Purpose                                                                                                                                                                                  |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `subscriptions`  | Local mirror of the user's RevenueCat subscription, one row per user. The Premium plan is derived from it                                                                                |
+| `webhook_events` | Ledger of received RevenueCat events, unique per `(provider, provider_event_id)`. Makes webhook processing idempotent and keeps failed and invalid (schema-rejected) events for recovery |
+| `notifications`  | In-app notifications as `type` + `params`, translated when read                                                                                                                          |
 
 ### Legacy
 

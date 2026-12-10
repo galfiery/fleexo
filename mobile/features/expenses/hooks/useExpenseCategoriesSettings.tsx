@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { syncExpenseCategoriesSchema } from "@fleexo/shared";
+import { useSchemaValid } from "@/hooks/useSchemaValid";
 import { ExpenseCategory } from "../types/expense";
 
 export type ExpenseCategoryRow = ExpenseCategory & {
@@ -42,7 +44,11 @@ export function useExpenseCategorySettings(
   };
 
   const visibleRows = rows.filter((r) => !r.deleted);
-  const hasInvalidRows = visibleRows.some((r) => !r.icon || !r.description);
+  // Same rules as the server's sync: a row that stays needs a name (up to
+  // 45 characters), an icon and a color; deleted rows may be empty.
+  const hasInvalidRows = !useSchemaValid(syncExpenseCategoriesSchema, {
+    categories: rows,
+  });
 
   return { rows, visibleRows, updateRow, markDeleted, addRow, hasInvalidRows };
 }

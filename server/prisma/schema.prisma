@@ -135,8 +135,23 @@ model group_has_users {
   groups     groups   @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "group_has_users_group_fk")
   users      users    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "group_has_users_user_fk")
 
+  @@unique([group_id, user_id], map: "group_has_users_group_user_unique")
   @@index([group_id], map: "group_fk_idx")
   @@index([user_id], map: "user_fk_idx")
+}
+
+model group_invites {
+  id                             String    @id @db.Char(36)
+  group_id                       String    @db.Char(36)
+  created_by                     String    @db.Char(36)
+  token_hash                     String    @unique(map: "group_invites_token_hash_unique") @db.Char(64)
+  expires_at                     DateTime  @db.Timestamp(0)
+  created_at                     DateTime  @db.Timestamp(0)
+  groups                         groups    @relation(fields: [group_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "group_invites_group_fk")
+  users_group_invites_created_by users     @relation("group_invites_created_by", fields: [created_by], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "group_invites_created_by_fk")
+
+  @@index([group_id], map: "group_invites_group_idx")
+  @@index([created_by], map: "group_invites_created_by_idx")
 }
 
 model groups {
@@ -151,6 +166,7 @@ model groups {
   currency_id            String                   @db.Char(36)
   expenses               expenses[]
   group_has_users        group_has_users[]
+  group_invites          group_invites[]
   currencies             currencies               @relation(fields: [currency_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "group_currency_fk")
   users                  users                    @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "user_group_fk")
   recurring_transactions recurring_transactions[]
@@ -271,12 +287,14 @@ model users {
   google_id              String?                  @db.VarChar(255)
   apple_id               String?                  @db.VarChar(255)
   app_version            String?                  @db.VarChar(20)
+  token_version          Int                      @default(0)
   budgets                budgets[]
   expense_categories     expense_categories[]
   expense_has_users      expense_has_users[]
   expenses               expenses[]
   group_has_users        group_has_users[]
   groups                 groups[]
+  group_invites_created  group_invites[]          @relation("group_invites_created_by")
   notifications          notifications[]
   password_reset_tokens  password_reset_tokens[]
   recurring_transactions recurring_transactions[]

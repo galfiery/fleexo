@@ -1,43 +1,18 @@
 import { BadRequestException } from '@nestjs/common';
-import { FeedbackService, FEEDBACK_MAX_LENGTH } from './feedback.service';
+import { MailService } from '../mail/mail.service';
+import { createService } from '../../testing/create-service';
+import { FeedbackService } from './feedback.service';
 
 describe('FeedbackService', () => {
   function buildService() {
     const mailService: any = {
       sendFeedbackEmail: jest.fn().mockResolvedValue(true),
     };
-    const service = new FeedbackService(mailService);
+    const service = createService(FeedbackService, [
+      [MailService, mailService],
+    ]);
     return { service, mailService };
   }
-
-  it('rejects an empty submission', async () => {
-    const { service } = buildService();
-    await expect(
-      service.submitFeedback('user-1', 'a@b.com', '   '),
-    ).rejects.toThrow(BadRequestException);
-  });
-
-  it('rejects a submission longer than the max length', async () => {
-    const { service } = buildService();
-    const tooLong = 'x'.repeat(FEEDBACK_MAX_LENGTH + 1);
-    await expect(
-      service.submitFeedback('user-1', 'a@b.com', tooLong),
-    ).rejects.toThrow(BadRequestException);
-  });
-
-  it('trims whitespace before sending', async () => {
-    const { service, mailService } = buildService();
-    await service.submitFeedback(
-      'user-1',
-      'a@b.com',
-      '  add multiple wallets please  ',
-    );
-    expect(mailService.sendFeedbackEmail).toHaveBeenCalledWith(
-      'user-1',
-      'a@b.com',
-      'add multiple wallets please',
-    );
-  });
 
   it('returns { success: true } on success', async () => {
     const { service } = buildService();
@@ -52,7 +27,9 @@ describe('FeedbackService', () => {
         .fn()
         .mockRejectedValue(new Error('SMTP auth failed: bad credentials')),
     };
-    const service = new FeedbackService(mailService);
+    const service = createService(FeedbackService, [
+      [MailService, mailService],
+    ]);
 
     await expect(
       service.submitFeedback('user-1', 'a@b.com', 'idea'),

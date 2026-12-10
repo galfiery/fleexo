@@ -7,6 +7,13 @@ import Button from "@/components/ui/Button";
 import FormKeyboardScreen from "@/components/ui/FormKeyboardScreen";
 import InputField from "@/components/ui/InputField";
 import { useChangePassword } from "@/features/auth/hooks/useChangePassword";
+import {
+  CONFIRM_PASSWORD_MESSAGES,
+  confirmPasswordError,
+  NEW_PASSWORD_MESSAGES,
+} from "@/features/auth/utils/authValidation";
+import { formErrors } from "@/utils/formErrors";
+import { changePasswordSchema, checkForm } from "@fleexo/shared";
 import { spacing } from "@/features/theme/spacing";
 import { fontSize } from "@/features/theme/typography";
 import { useTheme } from "@/features/theme/useTheme";
@@ -16,38 +23,38 @@ interface PasswordFormProps {
   onCancel: () => void;
 }
 
+type PasswordErrors = Partial<
+  Record<"currentPassword" | "newPassword" | "confirmPassword", string>
+>;
+
 export default function PasswordForm({ onSave, onCancel }: PasswordFormProps) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const { changePassword, isLoading, isSuccess, error } = useChangePassword();
+  const { changePassword, isLoading, isSuccess, errorKey } =
+    useChangePassword();
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<PasswordErrors>({});
 
   const validateForm = useCallback(() => {
-    const newErrors: Record<string, string> = {};
-
-    if (!currentPassword.trim())
-      newErrors.currentPassword = t(
-        "forms.password.validation.currentRequired",
-      );
-
-    if (!newPassword.trim())
-      newErrors.newPassword = t("forms.password.validation.newRequired");
-    else if (newPassword.length < 8)
-      newErrors.newPassword = t("forms.password.validation.minLength");
-
-    if (!confirmPassword.trim())
-      newErrors.confirmPassword = t(
-        "forms.password.validation.confirmRequired",
-      );
-    else if (newPassword !== confirmPassword)
-      newErrors.confirmPassword = t("forms.password.validation.mismatch");
+    const { data, issues } = checkForm(changePasswordSchema, {
+      currentPassword,
+      newPassword,
+    });
+    const newErrors: PasswordErrors = formErrors(issues, t, {
+      currentPassword: {
+        required: "forms.password.validation.currentRequired",
+      },
+      newPassword: NEW_PASSWORD_MESSAGES,
+    });
+    const confirm = confirmPasswordError(newPassword, confirmPassword);
+    if (confirm)
+      newErrors.confirmPassword = t(CONFIRM_PASSWORD_MESSAGES[confirm]);
 
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    return data !== undefined && !confirm;
   }, [currentPassword, newPassword, confirmPassword, t]);
 
   const isFormValid = useMemo(() => {
@@ -144,12 +151,10 @@ export default function PasswordForm({ onSave, onCancel }: PasswordFormProps) {
         </Text>
       )}
 
-      {error && (
+      {errorKey && (
         <View style={styles.errorBox}>
           <Text style={[styles.errorText, { color: colors.error }]}>
-            {(error as Error).message === "wrong_password"
-              ? t("forms.password.wrongCurrent")
-              : t("forms.password.error")}
+            {t(errorKey)}
           </Text>
         </View>
       )}

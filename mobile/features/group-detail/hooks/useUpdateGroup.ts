@@ -1,7 +1,7 @@
 import { handleAppError } from "@/errors/hooks/useAppError";
 import { queryKeys } from "@/services/queryKeys";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { UpdateGroupRequestDto } from "../../groups/dto/create-group.dto";
+import type { UpdateGroupRequest } from "@fleexo/shared";
 import { GroupBase } from "../../groups/dto/group.dto";
 import { useGroupsStore } from "../../groups/hooks/useGroupsStore";
 import GroupsService from "../../groups/services/groups.service";
@@ -11,7 +11,7 @@ export function useUpdateGroup() {
   const setSelectedGroup = useGroupsStore((state) => state.setSelectedGroup);
 
   const { mutateAsync, isPending } = useMutation({
-    mutationFn: ({ id, dto }: { id: string; dto: UpdateGroupRequestDto }) =>
+    mutationFn: ({ id, dto }: { id: string; dto: UpdateGroupRequest }) =>
       GroupsService.updateGroup(id, dto),
 
     onSuccess: async (_data, { id }) => {
@@ -33,7 +33,7 @@ export function useUpdateGroup() {
   });
 
   return {
-    updateGroup: (id: string, dto: UpdateGroupRequestDto) =>
+    updateGroup: (id: string, dto: UpdateGroupRequest) =>
       mutateAsync({ id, dto }),
     loading: isPending,
   };

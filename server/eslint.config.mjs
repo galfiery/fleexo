@@ -35,7 +35,7 @@ export default tseslint.config(
   {
     // Tests build partial mocks and reach into private members on purpose:
     // the type-safety rules meant for production code only add noise here.
-    files: ['**/*.spec.ts', 'test/**/*.ts'],
+    files: ['**/*.spec.ts', 'src/testing/**/*.ts', 'test/**/*.ts'],
     rules: {
       '@typescript-eslint/no-unsafe-assignment': 'off',
       '@typescript-eslint/no-unsafe-member-access': 'off',
@@ -46,6 +46,9 @@ export default tseslint.config(
       '@typescript-eslint/require-await': 'off',
       // expect(mock.method).toHaveBeenCalled() is the Jest idiom.
       '@typescript-eslint/unbound-method': 'off',
+      // Partial DTOs are cast (`as any`, `as Dto`) to mark them as test
+      // fixtures, even where the parameter would accept them as they are.
+      '@typescript-eslint/no-unnecessary-type-assertion': 'off',
     },
   },
 );

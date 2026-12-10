@@ -2,15 +2,15 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
 import { Repository } from 'typeorm';
-import { isUUID } from 'class-validator';
+import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
-import axios from 'axios';
 import { Subscription } from './entities/subscription.entity';
 import { WebhookEvent } from './entities/webhook-event.entity';
+import type { RevenueCatWebhookEvent } from './dto/revenuecat-webhook.schema';
+import type { ValidationErrorItem } from '../../common/zod-validation.pipe';
 import {
   BillingPeriod,
   RevenueCatEventType,
-  RevenueCatWebhookEvent,
   SubscriptionDetail,
   SubscriptionPlan,
   SubscriptionStatus,
@@ -26,6 +26,20 @@ function isDuplicateKeyError(err: unknown): boolean {
   const e = err as { code?: unknown; driverError?: { code?: unknown } } | null;
   return e?.code === 'ER_DUP_ENTRY' || e?.driverError?.code === 'ER_DUP_ENTRY';
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** A text field of an unvalidated event, trimmed and cut to its column. */
+const stringField = (
+  event: Record<string, unknown> | null,
+  key: string,
+  maxLength: number,
+): string | null => {
+  const value = event?.[key];
+  if (typeof value !== 'string') return null;
+  return value.trim().slice(0, maxLength) || null;
+};
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 const MONTHLY_RANGE_DAYS = [25, 45] as const;
@@ -53,6 +67,16 @@ interface RevenueCatSubscriberResponse {
     entitlements: Record<string, RevenueCatEntitlement>;
     subscriptions: Record<string, RevenueCatSubscriptionInfo>;
   };
+}
+
+/** A non-2xx answer from the RevenueCat REST API, with its body for the logs. */
+class RevenueCatHttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: string,
+  ) {
+    super(`RevenueCat responded with status ${status}`);
+  }
 }
 
 /**
@@ -94,6 +118,9 @@ const CANCELED_EVENT_TYPES = new Set<string>([
 ]);
 
 const EXPIRED_EVENT_TYPES = new Set<string>([RevenueCatEventType.EXPIRATION]);
+
+/** Our user ids are UUIDs; RevenueCat anonymous ids are not. */
+const internalUserId = z.uuid();
 
 @Injectable()
 export class SubscriptionsService {
@@ -239,7 +266,8 @@ export class SubscriptionsService {
 
       const record: Partial<Subscription> = {
         userId: resolvedUserId,
-        planId: event.product_id,
+        // Missing on some event types: keep the plan already stored.
+        planId: event.product_id ?? existing?.planId,
         status,
         paymentProvider: 'revenuecat',
         providerSubId:
@@ -338,7 +366,7 @@ export class SubscriptionsService {
     event: RevenueCatWebhookEvent,
   ): Promise<string | null> {
     const candidates = [event.app_user_id, event.original_app_user_id].filter(
-      (id): id is string => !!id && isUUID(id),
+      (id): id is string => !!id && internalUserId.safeParse(id).success,
     );
 
     for (const candidate of candidates) {
@@ -347,6 +375,54 @@ export class SubscriptionsService {
     }
 
     return null;
+  }
+
+  /**
+   * Records a webhook delivery that didn't match revenueCatWebhookSchema,
+   * so it is never processed but isn't lost either: stored as INVALID with
+   * the raw event and the validation errors, for a manual replay. Without
+   * an event id there is no key to store it under, so it is only logged.
+   * A delivery whose id is already in the ledger is left as it is.
+   */
+  async recordInvalidWebhook(
+    body: unknown,
+    errors: ValidationErrorItem[],
+  ): Promise<void> {
+    const errorMessage = errors
+      .map(({ path, message }) => `${path || '(body)'}: ${message}`)
+      .join('; ');
+    const event = isRecord(body) && isRecord(body.event) ? body.event : null;
+    const providerEventId = stringField(event, 'id', 255);
+
+    if (!providerEventId) {
+      this.logger.error(
+        `Invalid RevenueCat webhook body without an event id, not recorded: ${errorMessage}`,
+      );
+      return;
+    }
+
+    this.logger.error(
+      `Invalid RevenueCat webhook body, recorded as ${WebhookEventStatus.INVALID} (event_id=${providerEventId}): ${errorMessage}`,
+    );
+    try {
+      await this.webhookEventsRepository.save(
+        this.webhookEventsRepository.create({
+          id: uuidv4(),
+          provider: 'revenuecat',
+          providerEventId,
+          eventType: stringField(event, 'type', 100) ?? 'unknown',
+          rawAppUserId: stringField(event, 'app_user_id', 255),
+          userId: null,
+          status: WebhookEventStatus.INVALID,
+          errorMessage,
+          payload: event,
+          createdAt: new Date(),
+          processedAt: new Date(),
+        }),
+      );
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error;
+    }
   }
 
   /**
@@ -517,14 +593,15 @@ export class SubscriptionsService {
       const url = `https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(userId)}`;
       this.logger.log(`[reconcile] calling RevenueCat GET ${url}`);
 
-      const { data, status } = await axios.get<RevenueCatSubscriberResponse>(
-        url,
-        {
-          headers: { Authorization: `Bearer ${apiKey}` },
-        },
-      );
+      const response = await fetch(url, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+      if (!response.ok) {
+        throw new RevenueCatHttpError(response.status, await response.text());
+      }
+      const data = (await response.json()) as RevenueCatSubscriberResponse;
       this.logger.log(
-        `[reconcile] RevenueCat responded status=${status} userId=${userId}`,
+        `[reconcile] RevenueCat responded status=${response.status} userId=${userId}`,
       );
 
       const entitlement =
@@ -569,11 +646,17 @@ export class SubscriptionsService {
       // the HTTP status + response body here is what distinguishes a
       // bad/scope-limited key (401/403, with a body explaining why)
       // from a userId RevenueCat has simply never seen (404).
-      const isAxiosError = axios.isAxiosError(error);
+      // fetch rejects with a TypeError when no response arrives at all.
+      const isHttpError = error instanceof RevenueCatHttpError;
+      const status = isHttpError
+        ? error.status
+        : error instanceof TypeError
+          ? 'no-response'
+          : 'n/a';
       this.logger.warn(
-        `[reconcile] RevenueCat call failed for userId=${userId} status=${isAxiosError ? (error.response?.status ?? 'no-response') : 'n/a'}`,
-        isAxiosError
-          ? JSON.stringify(error.response?.data ?? error.message)
+        `[reconcile] RevenueCat call failed for userId=${userId} status=${status}`,
+        isHttpError
+          ? error.body
           : error instanceof Error
             ? error.message
             : String(error),

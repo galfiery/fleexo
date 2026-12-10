@@ -1,5 +1,12 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ExpenseCategoriesService } from './expense-categories.service';
+import { OwnershipService } from '../ownership/ownership.service';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
+import { Budget } from '../budgets/entities/budget.entity';
+import { Expense } from '../expenses/entities/expense.entity';
+import { Wallet } from '../wallets/entities/wallet.entity';
+import { createService } from '../../testing/create-service';
+import { ExpenseCategory } from './entities/expense-category.entity';
 
 describe('ExpenseCategoriesService', () => {
   function buildService() {
@@ -24,13 +31,24 @@ describe('ExpenseCategoriesService', () => {
     const subscriptionsService: any = {
       getCurrentPlan: jest.fn().mockResolvedValue('PREMIUM'),
     };
+    // Every wallet id is the user's own unless a test says otherwise.
+    const walletRepo: any = {
+      exists: jest.fn().mockResolvedValue(true),
+    };
 
-    const service = new ExpenseCategoriesService(
-      categoryRepo,
-      expenseRepo,
-      budgetRepo,
-      subscriptionsService,
-    );
+    const service = createService(ExpenseCategoriesService, [
+      [ExpenseCategory, categoryRepo],
+      [Expense, expenseRepo],
+      [Budget, budgetRepo],
+      [SubscriptionsService, subscriptionsService],
+      [
+        OwnershipService,
+        createService(OwnershipService, [
+          [Wallet, walletRepo],
+          [ExpenseCategory, categoryRepo],
+        ]),
+      ],
+    ]);
 
     return {
       service,
@@ -38,6 +56,7 @@ describe('ExpenseCategoriesService', () => {
       expenseRepo,
       budgetRepo,
       subscriptionsService,
+      walletRepo,
     };
   }
 
@@ -64,9 +83,9 @@ describe('ExpenseCategoriesService', () => {
       categoryRepo.find.mockResolvedValue([income]);
       subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
 
-      await expect(service.assertCategoryUsable('cat-income')).rejects.toThrow(
-        ForbiddenException,
-      );
+      await expect(
+        service.assertCategoryUsable('cat-income', 'user-1'),
+      ).rejects.toThrow(ForbiddenException);
     });
 
     it("allows a user's only (first) expense category — the free one — even when not Premium", async () => {
@@ -77,7 +96,7 @@ describe('ExpenseCategoriesService', () => {
       subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
 
       await expect(
-        service.assertCategoryUsable('cat-1'),
+        service.assertCategoryUsable('cat-1', 'user-1'),
       ).resolves.toBeUndefined();
     });
 
@@ -94,13 +113,13 @@ describe('ExpenseCategoriesService', () => {
 
       categoryRepo.findOne.mockResolvedValue(first);
       await expect(
-        service.assertCategoryUsable('cat-1'),
+        service.assertCategoryUsable('cat-1', 'user-1'),
       ).resolves.toBeUndefined();
 
       categoryRepo.findOne.mockResolvedValue(second);
-      await expect(service.assertCategoryUsable('cat-2')).rejects.toThrow(
-        ForbiddenException,
-      );
+      await expect(
+        service.assertCategoryUsable('cat-2', 'user-1'),
+      ).rejects.toThrow(ForbiddenException);
     });
 
     it('allows any number of expense categories while the owner is Premium', async () => {
@@ -111,7 +130,7 @@ describe('ExpenseCategoriesService', () => {
       subscriptionsService.getCurrentPlan.mockResolvedValue('PREMIUM');
 
       await expect(
-        service.assertCategoryUsable('cat-2'),
+        service.assertCategoryUsable('cat-2', 'user-1'),
       ).resolves.toBeUndefined();
     });
 
@@ -123,10 +142,50 @@ describe('ExpenseCategoriesService', () => {
       subscriptionsService.getCurrentPlan.mockResolvedValue('STANDARD');
 
       await expect(
-        service.assertCategoryUsable('cat-3'),
+        service.assertCategoryUsable('cat-3', 'user-1'),
       ).resolves.toBeUndefined();
       expect(subscriptionsService.getCurrentPlan).not.toHaveBeenCalled();
     });
+
+    it('only looks up a category owned by the user or a system one', async () => {
+      const { service, categoryRepo } = buildService();
+      categoryRepo.findOne.mockResolvedValue(cat({ id: 'cat-1' }));
+
+      await service.assertCategoryUsable('cat-1', 'user-1');
+
+      expect(categoryRepo.findOne).toHaveBeenCalledWith({
+        where: [
+          { id: 'cat-1', ownerId: 'user-1' },
+          {
+            id: 'cat-1',
+            ownerId: expect.objectContaining({ _type: 'isNull' }),
+          },
+        ],
+      });
+    });
+
+    it("rejects another user's category as not found", async () => {
+      const { service, categoryRepo, subscriptionsService } = buildService();
+      // Scoped query: another user's category doesn't come back.
+      categoryRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.assertCategoryUsable('someone-elses-cat', 'user-1'),
+      ).rejects.toThrow(NotFoundException);
+      expect(subscriptionsService.getCurrentPlan).not.toHaveBeenCalled();
+    });
+
+    it.each([undefined, null, ''])(
+      'rejects a blank category id (%p) without querying',
+      async (blank) => {
+        const { service, categoryRepo } = buildService();
+
+        await expect(
+          service.assertCategoryUsable(blank as any, 'user-1'),
+        ).rejects.toThrow(NotFoundException);
+        expect(categoryRepo.findOne).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('createCategory', () => {
@@ -139,7 +198,6 @@ describe('ExpenseCategoriesService', () => {
           code: 'FREELANCE',
           description: 'Freelance',
           isIncome: true,
-          ownerId: 'user-1',
           walletId: 'wallet-1',
           icon: '💼',
           color: '#fff',
@@ -157,7 +215,6 @@ describe('ExpenseCategoriesService', () => {
         code: 'GROCERIES',
         description: 'Groceries',
         isIncome: false,
-        ownerId: 'user-1',
         walletId: 'wallet-1',
         icon: '🛒',
         color: '#fff',
@@ -176,7 +233,6 @@ describe('ExpenseCategoriesService', () => {
           code: 'FUN',
           description: 'Fun',
           isIncome: false,
-          ownerId: 'user-1',
           walletId: 'wallet-1',
           icon: '🎉',
           color: '#fff',
@@ -197,7 +253,6 @@ describe('ExpenseCategoriesService', () => {
         code: 'FUN',
         description: 'Fun',
         isIncome: false,
-        ownerId: 'user-1',
         walletId: 'wallet-1',
         icon: '🎉',
         color: '#fff',
@@ -205,10 +260,105 @@ describe('ExpenseCategoriesService', () => {
 
       expect(categoryRepo.save).toHaveBeenCalled();
     });
+    it("rejects a walletId that isn't the user's own, without saving", async () => {
+      const { service, categoryRepo, walletRepo } = buildService();
+      walletRepo.exists.mockResolvedValue(false);
+
+      await expect(
+        service.createCategory('user-1', {
+          code: 'FUN',
+          description: 'Fun',
+          isIncome: false,
+          walletId: 'someone-elses-wallet',
+          icon: '🎉',
+          color: '#fff',
+        }),
+      ).rejects.toThrow(NotFoundException);
+      expect(walletRepo.exists).toHaveBeenCalledWith({
+        where: { id: 'someone-elses-wallet', ownerId: 'user-1' },
+      });
+      expect(categoryRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('does not check the wallet when no walletId is given', async () => {
+      const { service, categoryRepo, walletRepo } = buildService();
+
+      await service.createCategory('user-1', {
+        code: 'FUN',
+        description: 'Fun',
+        isIncome: false,
+        ownerId: 'user-1',
+        icon: '🎉',
+        color: '#fff',
+      } as any);
+
+      expect(walletRepo.exists).not.toHaveBeenCalled();
+      expect(categoryRepo.save).toHaveBeenCalled();
+    });
   });
 
   describe('syncCategories', () => {
     const owner: any = { id: 'user-1' };
+
+    it("rejects the whole batch when a new category uses a wallet that isn't the owner's", async () => {
+      const { service, categoryRepo, expenseRepo, walletRepo } = buildService();
+      categoryRepo.find.mockResolvedValue([cat({ id: 'cat-1' })]);
+      walletRepo.exists.mockResolvedValue(false);
+
+      await expect(
+        service.syncCategories(owner, [
+          { ...cat({ id: 'cat-1' }), deleted: true } as any,
+          {
+            id: 'new_1',
+            description: 'Fun',
+            icon: '🎉',
+            color: '#fff',
+            isIncome: false,
+            walletId: 'someone-elses-wallet',
+          } as any,
+        ]),
+      ).rejects.toThrow(NotFoundException);
+      expect(walletRepo.exists).toHaveBeenCalledWith({
+        where: { id: 'someone-elses-wallet', ownerId: 'user-1' },
+      });
+      expect(categoryRepo.save).not.toHaveBeenCalled();
+      expect(categoryRepo.delete).not.toHaveBeenCalled();
+      expect(expenseRepo.update).not.toHaveBeenCalled();
+    });
+
+    it("only checks new categories' wallets, not existing or deleted ones", async () => {
+      const { service, categoryRepo, walletRepo } = buildService();
+      categoryRepo.find.mockResolvedValue([
+        cat({ id: 'cat-1', walletId: 'wallet-old' }),
+      ]);
+
+      await service.syncCategories(owner, [
+        { ...cat({ id: 'cat-1' }), walletId: 'wallet-old' } as any,
+        {
+          id: 'new_1',
+          description: 'Gone',
+          icon: '🎉',
+          color: '#fff',
+          isIncome: false,
+          walletId: 'wallet-deleted',
+          deleted: true,
+        } as any,
+        {
+          id: 'new_2',
+          description: 'Fun',
+          icon: '🎉',
+          color: '#fff',
+          isIncome: false,
+          walletId: 'wallet-1',
+        } as any,
+      ]);
+
+      expect(walletRepo.exists).toHaveBeenCalledTimes(1);
+      expect(walletRepo.exists).toHaveBeenCalledWith({
+        where: { id: 'wallet-1', ownerId: 'user-1' },
+      });
+      expect(categoryRepo.save).toHaveBeenCalledTimes(1);
+    });
 
     it('rejects adding a new income category when the user is not Premium', async () => {
       const { service, subscriptionsService } = buildService();
@@ -385,6 +535,32 @@ describe('ExpenseCategoriesService', () => {
 
       expect(categoryRepo.update).toHaveBeenCalled();
       expect(categoryRepo.save).toHaveBeenCalled();
+    });
+
+    it("treats an id the owner doesn't have as a new category: never updates or deletes it", async () => {
+      const { service, categoryRepo, expenseRepo, subscriptionsService } =
+        buildService();
+      categoryRepo.find.mockResolvedValue([cat({ id: 'cat-1' })]);
+      subscriptionsService.getCurrentPlan.mockResolvedValue('PREMIUM');
+
+      await service.syncCategories(owner, [
+        {
+          id: 'someone-elses-cat',
+          description: 'Taken over',
+          icon: '🎉',
+          color: '#fff',
+          isIncome: false,
+        } as any,
+        { ...cat({ id: 'other-cat' }), deleted: true } as any,
+      ]);
+
+      expect(categoryRepo.update).not.toHaveBeenCalled();
+      expect(categoryRepo.delete).not.toHaveBeenCalled();
+      expect(expenseRepo.update).not.toHaveBeenCalled();
+      expect(categoryRepo.save).toHaveBeenCalledTimes(1);
+      const created = categoryRepo.save.mock.calls[0][0];
+      expect(created.id).not.toBe('someone-elses-cat');
+      expect(created.ownerId).toBe('user-1');
     });
   });
 });

@@ -53,6 +53,8 @@ Every feature module follows the same structure:
 | `subscriptions`          | `/subscriptions`          | Premium plan: RevenueCat webhook, reconcile, current plan, Premium guard                                                                 |
 | `mail`                   | none                      | Transactional emails through Nodemailer (internal)                                                                                       |
 | `feedback`               | `/feedback`               | User feedback, forwarded by email                                                                                                        |
+| `ownership`              | none                      | Checks that a wallet, budget or category id belongs to the user (internal)                                                               |
+| `linked-ids`             | none                      | Checks every category, wallet and budget id a request body links to a row, on create and update (internal)                               |
 
 ### Dependencies between modules
 
@@ -61,15 +63,16 @@ Arrows point from a module to the modules it imports. Internal-only modules are 
 ```mermaid
 flowchart TD
     auth --> users & wallets & expenses & groups & expenseCategories[expense-categories] & mail & subscriptions
-    groups --> users & groupHasUsers(group-has-users) & expenses & expenseHasUsers(expense-has-users) & currencies & notifications
-    expenses --> expenseHasUsers & users & recurring[recurring-transactions] & expenseCategories & notifications & currencies & budgets
+    groups --> users & groupHasUsers(group-has-users) & expenses & expenseHasUsers(expense-has-users) & currencies & notifications & linkedIds(linked-ids)
+    expenses --> expenseHasUsers & users & recurring[recurring-transactions] & linkedIds & notifications & currencies & budgets
     budgets -. forwardRef .-> expenses
-    budgets --> users & wallets & notifications
-    recurring --> groupHasUsers & subscriptions & notifications & currencies
+    budgets --> users & notifications & linkedIds
+    recurring --> groupHasUsers & subscriptions & notifications & currencies & linkedIds
     overview[expenses-overview] --> expenses & users & fileExport(file-export) & subscriptions
     wallets --> users & expenses & subscriptions
     userSettings[user-settings] --> users & subscriptions
-    expenseCategories --> subscriptions
+    linkedIds --> ownership(ownership) & expenseCategories
+    expenseCategories --> subscriptions & ownership
     subscriptions --> notifications & users
     users --> currencies
     feedback --> mail
@@ -85,21 +88,23 @@ flowchart TD
 flowchart LR
     req[HTTP request] --> throttle{AuthThrottlerGuard<br/>auth routes only}
     throttle --> jwt{JwtAuthGuard}
-    jwt -- "invalid / expired token,<br/>inactive user" --> e401[401]
+    jwt -- "invalid / expired / revoked token,<br/>inactive user" --> e401[401]
     jwt --> premium{PremiumGuard<br/>Premium routes only}
     premium -- Standard plan --> e403[403]
     premium --> ctrl[Controller] --> svc[Service] --> repo[TypeORM repository] --> db[(MySQL)]
 ```
 
 - **CORS** is open to any origin, since the only client is the mobile app.
-- **Validation**: there is no global `ValidationPipe`. Services check their input and ownership explicitly and throw Nest HTTP exceptions (`NotFoundException`, `ForbiddenException`, ...).
-- **Ownership**: every query is scoped by the authenticated user's id (`ownerId`, group membership). Resources the user cannot access answer `404` or `403`.
+- **Validation**: there is no global pipe. The shape of a request body is checked per route by `ZodValidationPipe` (`common/zod-validation.pipe.ts`) against a schema from `@fleexo/shared`, the same one the app's forms use. Controllers apply it through the `@ZodBody(schema)` parameter decorator (`common/zod-body.decorator.ts`): `@ZodBody(schema) body: SchemaInput`, with the type imported via `import type`. Keys the schema does not declare are dropped, so older app versions that send extra fields keep working. An invalid body answers `400 { statusCode: 400, message: 'Validation failed', errors: [{ path, code, message, kind, min?, max? }] }`, where `path` is the dotted field path (empty when the body itself is not an object), `code` is the Zod issue code and `message` is Zod's English text, meant for logs. `kind` (`required`, `tooShort`, `tooLong`, `outOfRange`, `invalid`) with its `min`/`max` describes the issue the way `checkForm` does for the app's forms (`fieldIssueOf` in `@fleexo/shared`), so a client can translate it. Every route with a body has a schema. The one exception to sharing is the RevenueCat webhook, whose lenient schema lives on the server (`subscriptions/dto/revenuecat-webhook.schema.ts`) because the app never sends it. Ownership and business rules always stay in the services, which throw Nest HTTP exceptions (`NotFoundException`, `ForbiddenException`, ...). Services trust the body as the schema parsed it (types, trimming, normalized emails, lengths) and do not check it again. The one exception is a value that keys a lookup by a secret, such as a reset token or a verification code: TypeORM drops `undefined` and `null` from `where`, so a missing key would match any row. Such values go through `isLookupKey` (`common/lookup-key.ts`) first.
+- **Ownership**: every query is scoped by the authenticated user's id (`ownerId`, group membership). Resources the user cannot access answer `404` or `403`. Ids that a request body links to another row (`categoryId`, `walletId`, `budgetId`) are checked the same way before saving, through `LinkedIdsService.assertOwned` (`linked-ids` module). On create it always checks the category and checks wallet and budget when present; on update it checks only the ids that change. Transactions (expenses, group expenses, recurring templates) need a usable category (`ExpenseCategoriesService.assertCategoryUsable`, which adds the Premium lock); budgets only an owned one. The row checks themselves live in `OwnershipService` (`ownership` module): `assertWalletOwned`, `assertBudgetOwned`, `assertCategoryOwned`. Someone else's id answers `404` with a generic message that never echoes the id. A category is checked by owner only, not by wallet: the owner's categories and system ones (`ownerId` null) are usable in any of the owner's wallets. `ownership` only registers repositories and imports no domain module, so any module can use it without creating a circular dependency; `linked-ids` is a separate module because it also needs `expense-categories`, which itself uses `ownership`.
 
 ## Authentication
 
-- **Access token**: a JWT signed with `JWT_SECRET`, valid for 60 days, with claims `sub` (user id) and `email`. There is no refresh token: the app logs out on a `401`.
+- **Access token**: a JWT signed with `JWT_SECRET`, valid for 60 days, with claims `sub` (user id), `email` and `tv` (the user's `token_version` when it was issued). The claims are defined once in `auth/jwt-payload.ts` (`JwtPayload`, `createJwtPayload`, `tokenVersionOf`), shared by signing and validation. Every token is signed by `AuthService.generateAccessToken`. There is no refresh token: the app logs out on a `401`.
 - **Secret**: read only in `auth/jwt-secret.ts`. The server refuses to start if `JWT_SECRET` is missing or shorter than 32 characters.
-- **Validation** (`auth/strategies/jwt.strategy.ts`): Passport extracts the bearer token, checks signature and expiry, then checks that the user still exists and is active. A token therefore stops working as soon as the account is deleted or deactivated.
+- **Validation** (`auth/strategies/jwt.strategy.ts`): Passport extracts the bearer token and checks signature and expiry. Then one query (`UsersService.getActiveTokenVersion`) reads the `token_version` of the user, if still active, and the token is rejected unless its `tv` matches. A token without `tv`, issued before the claim existed, counts as version 0 (`tokenVersionOf`). A token therefore stops working as soon as the account is deleted or deactivated, or its version is revoked.
+- **Revocation**: a password reset or change increments `users.token_version` in the same `UPDATE` that stores the new hash (`UsersService.updateUserPassword`), which revokes every token issued before. `PUT /auth/change-password` revokes the token of the device that made the request as well, so it answers `{ accessToken }`, a token signed with the new version. Logout is client-side only: the server has no logout endpoint.
+- **Password errors**: a wrong current password (`PUT /auth/change-password`, also for an account without a password) and a reset link that is unknown, used or expired (`POST /auth/reset-password`) answer `400 { statusCode, message, code }`, with `code` `WRONG_PASSWORD` or `INVALID_RESET_TOKEN` from `AUTH_ERROR_CODES` in `@fleexo/shared`. The app shows its own message for them. A successful reset still answers `true`, not an empty body: app versions already in the stores read a falsy answer as an invalid link.
 - **Login methods**:
   - Email and password, hashed with bcrypt. Registration requires a 6-digit code sent by email, with a limited number of attempts.
   - Google: the app sends the Google ID token, the server verifies it with `google-auth-library`.
@@ -114,7 +119,7 @@ flowchart LR
 
 The user's plan (`STANDARD` or `PREMIUM`) is derived from the local `subscriptions` table, a mirror of RevenueCat:
 
-- **Webhook** `POST /subscriptions/webhook/revenuecat`: protected by `WebhookAuthGuard`, which compares the `Authorization` header with `REVENUECAT_WEBHOOK_TOKEN` in constant time and rejects everything when the secret is not configured. Each event is first recorded in `webhook_events` by its RevenueCat id, so duplicate deliveries are ignored and failed ones are kept for recovery.
+- **Webhook** `POST /subscriptions/webhook/revenuecat`: protected by `WebhookAuthGuard`, which compares the `Authorization` header with `REVENUECAT_WEBHOOK_TOKEN` in constant time and rejects everything when the secret is not configured. Its body schema accepts missing or null fields and keeps keys it does not declare, so only a field of the wrong type or a missing `type` makes it invalid. Every authenticated delivery is answered 200, invalid ones included: a 400 would only make RevenueCat resend the same body until it gives up. An invalid event is recorded in `webhook_events` with status `invalid`, its raw payload and the validation errors (only logged when it has no id); a body without `event` is answered 200 and logged. Each event is first recorded in `webhook_events` by its RevenueCat id, so duplicate deliveries are ignored and failed ones are kept for recovery.
 - **Reconcile** `POST /subscriptions/reconcile`: called by the app when RevenueCat on the device reports Premium but the server does not. The server asks the RevenueCat REST API directly and never trusts the client's claim. It can grant access but never revoke it: revocation comes only from webhook events.
 - **Gating**:
   - Whole routes: `@RequirePremium()` or `@UseGuards(PremiumGuard)` (creating wallets, changing the default wallet, creating and resuming recurring transactions).

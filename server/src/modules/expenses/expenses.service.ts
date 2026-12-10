@@ -1,4 +1,3 @@
-import { ExpenseMapper } from './mappers/expense.mapper';
 import {
   forwardRef,
   Inject,
@@ -9,19 +8,20 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
+import { ExpenseMapper } from './mappers/expense.mapper';
 
-import { Expense } from './entities/expense.entity';
-import { ExpenseHasUsersService } from '../expense-has-users/expense-has-users.service';
-import { UsersService } from '../users/users.service';
-import { RecurringTransactionsService } from '../recurring-transactions/recurring-transactions.service';
-import { ExpenseCategoriesService } from '../expense-categories/expense-categories.service';
 import { BudgetsService } from '../budgets/budgets.service';
-import { NotificationsService } from '../notifications/notifications.service';
-import { NotificationType } from '../notifications/dto/notification.dto';
 import { CurrenciesService } from '../currencies/currencies.service';
+import { ExpenseHasUsersService } from '../expense-has-users/expense-has-users.service';
+import { LinkedIdsService } from '../linked-ids/linked-ids.service';
+import { NotificationType } from '../notifications/dto/notification.dto';
+import { NotificationsService } from '../notifications/notifications.service';
+import { RecurringTransactionsService } from '../recurring-transactions/recurring-transactions.service';
+import { UsersService } from '../users/users.service';
+import { Expense } from './entities/expense.entity';
 
-import { CreateExpenseRequestDto } from './dto/create-expense.dto';
-import { UpdateExpenseRequestDto } from './dto/update-expense.dto';
+import { applyPatch } from '../../common/apply-patch';
+import type { CreateExpenseInput, UpdateExpenseInput } from '@fleexo/shared';
 import { ExpenseBase, ExpenseDetail } from './dto/expense.dto';
 
 @Injectable()
@@ -32,7 +32,7 @@ export class ExpensesService {
     private readonly expenseHasUsersService: ExpenseHasUsersService,
     private readonly usersService: UsersService,
     private readonly recurringTransactionsService: RecurringTransactionsService,
-    private readonly expenseCategoriesService: ExpenseCategoriesService,
+    private readonly linkedIdsService: LinkedIdsService,
     @Inject(forwardRef(() => BudgetsService))
     private readonly budgetsService: BudgetsService,
     private readonly notificationsService: NotificationsService,
@@ -165,10 +165,11 @@ export class ExpensesService {
   /**
    * `groupContext` is only passed for group expenses: the group and the
    * member who paid, both already validated by the caller. They're never read
-   * from `dto`, which is the raw request body on POST /expenses.
+   * from `dto`, which on POST /expenses is the request body (validated by
+   * createExpenseSchema, which also drops any id or ownerId it carried).
    */
   async createExpense(
-    dto: CreateExpenseRequestDto,
+    dto: CreateExpenseInput,
     userId: string,
     groupContext?: { groupId: string; payerId: string },
   ): Promise<Expense> {
@@ -177,7 +178,12 @@ export class ExpensesService {
       throw new UnauthorizedException('User not found');
     }
 
-    await this.expenseCategoriesService.assertCategoryUsable(dto.categoryId);
+    // Someone else's wallet or budget would otherwise get this expense
+    // counted towards their budget (and trigger their threshold warning)
+    // or pin their wallet through expenses_wallet_fk.
+    await this.linkedIdsService.assertOwned(dto, userId, {
+      category: 'usable',
+    });
 
     // A client-supplied currencyId is honored when it resolves to a real
     // currency; blank/omitted falls back to the owner's own currency (see
@@ -187,14 +193,9 @@ export class ExpensesService {
       owner.currencyId,
     );
 
-    // Built from an explicit allowlist, not `...dto` — a create request
-    // must never be able to set `id` (or any other column not named here).
-    // Spreading the raw body previously let a client send `id:
-    // <someone-else's-expense-id>`; TypeORM's save() then issues an UPDATE
-    // instead of an INSERT for a primary key that already exists, silently
-    // hijacking/overwriting that row. `ownerId` and `groupId` never come
-    // from the body for the same reason: only from the authenticated user,
-    // or from the groupContext the caller has already validated.
+    // An explicit allowlist, never `...dto`: a client-sent `id` would turn
+    // save() into an UPDATE of someone else's row. `ownerId` and `groupId`
+    // come only from the authenticated user or the validated groupContext.
     const expense = this.expensesRepo.create({
       id: uuidv4(),
       description: dto.description,
@@ -226,24 +227,18 @@ export class ExpensesService {
 
   async updateExpense(
     expenseId: string,
-    dto: UpdateExpenseRequestDto,
+    dto: UpdateExpenseInput,
     userId: string,
   ): Promise<Expense> {
     const expense = await this.getExpenseOrFail(expenseId, userId);
 
-    // Only re-checked when the category is actually changing — editing any
-    // other field of a transaction that already sits on a (now) locked
-    // category must keep working; only *newly associating* one is blocked.
-    if (dto.categoryId && dto.categoryId !== expense.categoryId) {
-      await this.expenseCategoriesService.assertCategoryUsable(dto.categoryId);
-    }
+    await this.linkedIdsService.assertOwned(dto, userId, {
+      category: 'usable',
+      current: expense,
+    });
 
-    // currencyId is resolved through CurrenciesService.resolveCurrencyId
-    // rather than assigned directly — expenses.currency_id is a required
-    // (NOT NULL) FK to currencies.id, and the client can send it as
-    // `''`/`null` before the logged-in user's own currency has finished
-    // loading (see that method's own comment). This is what produced the
-    // production ER_NO_REFERENCED_ROW_2 error on expense_currency_fk.
+    // Resolved, not assigned: the client may send ''/null before its
+    // currency has loaded, and currency_id is a NOT NULL FK.
     if (dto.currencyId !== undefined) {
       expense.currencyId = await this.currenciesService.resolveCurrencyId(
         dto.currencyId,
@@ -251,25 +246,17 @@ export class ExpensesService {
       );
     }
 
-    // Every other field is applied individually rather than via
-    // `Object.assign(expense, dto, ...)` — that previously copied *every*
-    // property present in the request body onto the loaded entity, which
-    // is how a stray/incorrect `ownerId` in the payload could reassign
-    // ownership and fail expense_owner_fk (the production
-    // ER_NO_REFERENCED_ROW_2 incident on owner_id, mirroring the
-    // currency_id one above: both were the same "trust the whole body"
-    // defect, just surfacing on different columns). `ownerId` — along with
-    // `id` and `groupId` — is not part of UpdateExpenseRequestDto at all
-    // any more (see that DTO), so this loop has nothing to read even if a
-    // client sends one; ownership can only ever come from the
-    // authenticated user via getExpenseOrFail above.
-    if (dto.description !== undefined) expense.description = dto.description;
-    if (dto.amount !== undefined) expense.amount = dto.amount;
-    if (dto.categoryId !== undefined) expense.categoryId = dto.categoryId;
-    if (dto.date !== undefined) expense.date = dto.date;
-    if (dto.budgetId !== undefined) expense.budgetId = dto.budgetId;
-    if (dto.isIncome !== undefined) expense.isIncome = dto.isIncome;
-    if (dto.walletId !== undefined) expense.walletId = dto.walletId;
+    // Only the listed fields are read, never the whole body: ownership
+    // comes from the authenticated user via getExpenseOrFail.
+    applyPatch(expense, dto, {
+      description: 'value',
+      amount: 'required',
+      categoryId: 'required',
+      date: 'required',
+      isIncome: 'value',
+      budgetId: 'optionalRef',
+      walletId: 'optionalRef',
+    });
     expense.updatedAt = new Date();
 
     const saved = await this.expensesRepo.save(expense);
@@ -284,26 +271,29 @@ export class ExpensesService {
     return saved;
   }
 
-  async getExpensesByCategory(categoryId: string): Promise<Expense[]> {
-    return this.expensesRepo.find({ where: { categoryId } });
-  }
-
   async updateExpenseFields(
     expenseId: string,
-    fields: Partial<{
-      amount: number;
-      categoryId: string;
-      description?: string;
-      date: string;
-      ownerId: string;
-    }>,
+    fields: Partial<
+      Pick<
+        Expense,
+        'amount' | 'categoryId' | 'description' | 'date' | 'ownerId'
+      >
+    >,
   ): Promise<void> {
-    await this.getExpenseOrFail(expenseId);
+    const expense = await this.getExpenseOrFail(expenseId);
 
-    await this.expensesRepo.update(expenseId, {
-      ...fields,
-      updatedAt: new Date(),
+    // A blank amount, category, date or owner keeps the current value: their
+    // columns are NOT NULL, so writing it would fail in the database.
+    applyPatch(expense, fields, {
+      amount: 'required',
+      categoryId: 'required',
+      description: 'value',
+      date: 'required',
+      ownerId: 'required',
     });
+    expense.updatedAt = new Date();
+
+    await this.expensesRepo.save(expense);
   }
 
   async deleteExpense(

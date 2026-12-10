@@ -1,5 +1,4 @@
 import {
-  Body,
   Controller,
   Delete,
   Get,
@@ -16,10 +15,15 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../users/entities/users.entity';
 import { PremiumGuard } from '../subscriptions/guards/premium.guard';
 import { RecurringTransactionsService } from './recurring-transactions.service';
+import {
+  createRecurringTransactionSchema,
+  updateRecurringTransactionSchema,
+} from '@fleexo/shared';
 import type {
-  CreateRecurringTransactionRequestDto,
-  UpdateRecurringTransactionRequestDto,
-} from './dto/recurring-transaction.dto';
+  CreateRecurringTransactionInput,
+  UpdateRecurringTransactionInput,
+} from '@fleexo/shared';
+import { ZodBody } from '../../common/zod-body.decorator';
 
 @Controller('recurring-transactions')
 @UseGuards(JwtAuthGuard)
@@ -50,7 +54,8 @@ export class RecurringTransactionsController {
   @UseGuards(PremiumGuard)
   create(
     @CurrentUser() user: User,
-    @Body() dto: CreateRecurringTransactionRequestDto,
+    @ZodBody(createRecurringTransactionSchema)
+    dto: CreateRecurringTransactionInput,
   ) {
     return this.recurringTransactionsService.create(user.id, dto);
   }
@@ -60,7 +65,8 @@ export class RecurringTransactionsController {
   update(
     @CurrentUser() user: User,
     @Param('id') id: string,
-    @Body() dto: UpdateRecurringTransactionRequestDto,
+    @ZodBody(updateRecurringTransactionSchema)
+    dto: UpdateRecurringTransactionInput,
   ) {
     return this.recurringTransactionsService.update(id, user.id, dto);
   }
